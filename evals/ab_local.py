@@ -111,8 +111,9 @@ def sample_diverse(rows: list[dict], n: int, survey_of: dict[str, str], multi_qi
     return sorted(picked, key=lambda d: order[d["sid"]])
 
 
-def write_sample(n: int, seed: int, experiment: str) -> tuple[Path, str]:
-    """(golden file, sample tag). The hand-added labels.review field is dropped, as the notebook does."""
+def write_sample(n: int, seed: int, experiment: str, sids: list[str] | None = None) -> tuple[Path, str]:
+    """(golden file, sample tag). The hand-added labels.review field is dropped, as the notebook does.
+    `sids` picks those scenarios instead of a diverse sample (e.g. the clarify questions of one change, T3-69)."""
     rows = [json.loads(line) for line in open(ROOT / "evals/datasets/e2e_golden.jsonl", encoding="utf-8")]
     for d in rows:
         for t in d.get("turns", []):
@@ -121,8 +122,15 @@ def write_sample(n: int, seed: int, experiment: str) -> tuple[Path, str]:
     survey_of = {r["key"]: r["survey_name"] for r in csv.DictReader(open(ROOT / "data/tables.csv", encoding="utf-8-sig"))}
     calc = [json.loads(line) for line in open(ROOT / "evals/datasets/e2e_golden_calc.jsonl", encoding="utf-8")]
     multi = {c["qid"] for c in calc if c.get("table_keys")}
-    picked = sample_diverse(rows, n, survey_of, multi, seed)
-    tag = f"n{len(picked)}s{seed}" if len(picked) < len(rows) else "all"
+    if sids:
+        unknown = set(sids) - {d["sid"] for d in rows}
+        if unknown:
+            raise SystemExit(f"--sids not in the e2e golden: {sorted(unknown)}")
+        picked = [d for d in rows if d["sid"] in set(sids)]
+        tag = f"sids{len(picked)}"
+    else:
+        picked = sample_diverse(rows, n, survey_of, multi, seed)
+        tag = f"n{len(picked)}s{seed}" if len(picked) < len(rows) else "all"
     path = ROOT / "evals/datasets/ab" / f"{experiment}-{tag}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in picked), encoding="utf-8")
@@ -317,9 +325,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-smoke", action="store_true", help="skip the one-question check of each arm")
     ap.add_argument("--jaeger-ui", default="http://127.0.0.1:16686", help="'' = no Jaeger")
     ap.add_argument("--sample-only", action="store_true", help="write and describe the sample, run nothing")
+    ap.add_argument("--sids", help="comma-separated scenario ids (e.g. H002,H024) instead of --n; a file path holds one per line")
     args = ap.parse_args(argv)
 
-    golden, tag = write_sample(args.n, args.seed, args.experiment)
+    sids = None
+    if args.sids:
+        text = Path(args.sids).read_text(encoding="utf-8") if Path(args.sids).is_file() else args.sids
+        sids = [s.strip() for s in text.replace(",", "\n").splitlines() if s.strip()]
+    golden, tag = write_sample(args.n, args.seed, args.experiment, sids)
     if args.sample_only:
         return 0
     shas = {"base": git("rev-parse", args.base_ref), "after": git("rev-parse", args.after_ref)}
