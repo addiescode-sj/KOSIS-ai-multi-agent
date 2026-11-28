@@ -720,7 +720,7 @@ dev.sh는 Docker·PostgreSQL·Jaeger를 띄우고 `uv run --group embed --group 
 
 **1. 같은 조건으로 두 run을 만든다**
 - baseline은 **실험을 시작한 시점의 main**(SHA 고정)이고, after는 실험 브랜치다.
-- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다.
+- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 로컬 노트북 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다(저장소에 넣지 않는다: `colab/`은 gitignore. 없으면 `git show bd664bf:colab/t3_03_e2e_eval_gpu.ipynb > colab/t3_03_e2e_eval_gpu.ipynb`로 꺼낸다).
 - 두 트리는 각자 자기 실전 1·2 pin으로 돈다.
 - 로컬(Mac)에서는 `python -m evals.ab_local`이 같은 순서(두 worktree → base → after → compare → Jaeger 지표 → 비교 report.html)를 한 번에 돈다. 준비와 순서는 12장.
 - **Colab 결과를 로컬로**: 노트북은 run·비교가 끝날 때마다 Drive `MyDrive/kosis/reports/`에 복사한다. PC에서 `python scripts/pull_reports.py`를 실행하면 로컬 `evals/reports`에 로컬 run과 같은 형식·자리로 들어온다. 새 폴더만 복사하고 `ops_history.jsonl`에는 그 run의 줄만 `run_id` 기준 한 번 더한다. Drive 데스크톱 앱이 없으면 노트북 마지막 셀의 zip으로 `python scripts/pull_reports.py <zip>`을 쓴다.
@@ -767,7 +767,7 @@ python -m evals.compare --base evals/reports/<baseline run> --after evals/report
 
 ## 12. 로컬(Mac)에서 전→후 비교 — `python -m evals.ab_local`
 
-11장의 실험을 Mac 한 대에서 돌린다. 순서는 Colab 노트북(`colab/t3_03_e2e_eval_gpu.ipynb`)과 같다.
+11장의 실험을 Mac 한 대에서 돌린다. 순서는 로컬 Colab 노트북(`colab/t3_03_e2e_eval_gpu.ipynb`, 저장소 밖, 11장 참고)과 같다.
 Qwen은 GPU 서버 vLLM을 SSH 터널로 쓰고, 임베더·1차 리랭커는 Mac에서 돈다.
 
 ### 12.1 처음 한 번 준비

@@ -1,4 +1,5 @@
-"""Before -> after e2e experiment on this Mac, the same order as colab/t3_03_e2e_eval_gpu.ipynb:
+"""Before -> after e2e experiment on this Mac, the same order as the local Colab notebook colab/t3_03_e2e_eval_gpu.ipynb
+(kept out of the repo; README section 11 says how to get it):
 base -> after [-> A/A with --aa] -> evals.compare -> Jaeger node / ops metrics -> compare report.html.
 Steps to prepare and run: evals/README.md section 12.
 
