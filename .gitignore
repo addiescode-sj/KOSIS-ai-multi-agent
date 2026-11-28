@@ -38,6 +38,9 @@ frontend/next-env.d.ts
 # docs/research
 docs/research/
 
+# notebooks (Colab, Jupyter)
+colab/
+
 # Vector store (ChromaDB, rebuilt from data/)
 chroma/
 
