@@ -220,3 +220,25 @@ def test_a_null_or_unknown_missing_slot_keeps_the_judgment():
     got = parse_step('{"thought": "t", "action": "sufficient", "missing": null}', SufficiencyStep)
     assert got.action == "sufficient" and got.missing == []
     assert parse_step('{"thought": "t", "action": "retry", "missing": ["연도", "지표"]}', SufficiencyStep).missing == ["지표"]
+
+
+def test_a_string_missing_is_one_item_not_characters():
+    """T3-69: 8B가 missing을 문자열로 주면 한 항목으로 본다. "지표"는 남고, 설명 문장·dict는 빈 목록."""
+    from kosis_agent.graph.react import parse_step
+
+    read = lambda missing: parse_step('{"thought": "t", "action": "clarify", "missing": %s}' % missing, UnderstandStep).missing  # noqa: E731
+    assert read('"지표"') == ["지표"]
+    assert read('"지표: 혼인 건수, 지역: 전국 시군구, 기간: 2025년 11월"') == []
+    assert read('{"지표": "없음"}') == [] and read('["지표", "연도"]') == ["지표"] and read("null") == []
+
+
+def test_a_clarify_without_a_missing_slot_goes_to_search():
+    """T3-69: 빠진 슬롯을 말하지 못한 되묻기("KOSIS에 없을 것 같다")는 검색으로 가고, 바꾼 사실이 trace에 남는다."""
+    judge = FakeJudge(understand=UnderstandStep(thought="KOSIS에 없을 것 같음", action="clarify", missing=[]))
+    search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
+    out = graph(search, stat, judge).invoke({"messages": [("user", "2010년 경상남도 동남아 출신 결혼이민자 수")]})
+    assert search.questions == ["2010년 경상남도 동남아 출신 결혼이민자 수"] and out["outcome"] == "answered"
+    assert out["trace"][:2] == [{"step": "understand", "action": "clarify", "by": "llm", "thought": "KOSIS에 없을 것 같음"},
+                                {"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"}]
+    kept = FakeJudge(understand=UnderstandStep(thought="무엇을 세는지 없음", action="clarify", missing=["지표"]))
+    assert graph(Search(["101_A"]), Stat({}), kept).invoke({"messages": [("user", "통계 좀 보여줘")]})["outcome"] == "clarify"
