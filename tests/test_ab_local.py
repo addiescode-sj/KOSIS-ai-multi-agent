@@ -82,3 +82,12 @@ def test_bundle_copies_each_arms_run_files_and_writes_side_by_side_ops(tmp_path)
     assert ops["base"]["run"] == "b" and ops["after"]["jaeger_turn"] == {"p50_ms": 10.0}
     rows = {r["metric"]: r for r in _json.loads((cdir / "metrics.json").read_text())}
     assert abs(rows["턴 통과율 (툴·상태·수치 모두 맞음)"]["change"] - 0.1) < 1e-9 and rows["요청당 비용"]["change"] == -0.5
+
+
+def test_manifest_stage2_record_is_none_when_stage2_is_off():
+    from evals.run_eval import stage2_record
+
+    env = {"STAGE2_MODEL": "RedHatAI/Qwen3.8-27B-INT4", "STAGE2_BASE_URL": "http://127.0.0.1:18000/v1"}
+    assert stage2_record({**env, "STAGE2": "none"}) is None and stage2_record(env) is None   # unset = phase 2 default none
+    assert stage2_record({**env, "STAGE2": "gpt"}) == {"stage2": "gpt", "model": "RedHatAI/Qwen3.8-27B-INT4",
+                                                       "base_url": "http://127.0.0.1:18000/v1", "max_tokens": None}
