@@ -166,7 +166,7 @@ sequenceDiagram
 |---|---|
 | 오프라인 회귀 (구조 변경) | 대화 성공률·툴·파라미터·상태 지표 전·후 동일 |
 | 실서버 per10 (57턴, 규칙 우선 버전 `9b4819e`) | 정확도 개선 없음 (1~2턴 차이), 지연 p95 15.2s → 23.7s |
-| 실서버 (매 턴 Qwen 판단 버전) | 측정 예정 — `colab/t3_03_e2e_eval_gpu.ipynb` |
+| 실서버 (매 턴 Qwen 판단 버전) | 측정 예정 — 로컬 `evals.ab_local`(evals/README.md 12장) 또는 로컬 Colab 노트북 `colab/t3_03_e2e_eval_gpu.ipynb`(저장소 밖) |
 
 per10에서 오류는 수치·인자·상태(wrong_numbers 18 · wrong_args 7 · lost_state 7)에 몰려 있었다. 이 계층은 실전 1 계산·표 선택·지시어 해석이 정한다.
 그래서 "규칙이 판단 못 한 턴에만 Qwen" 구조를 **매 턴 Qwen이 먼저 판단**하도록 바꿨다(2026-11-24). 숫자는 [plans/T3-03.md](../plans/T3-03.md) Result에 쌓는다.

@@ -720,7 +720,7 @@ dev.sh는 Docker·PostgreSQL·Jaeger를 띄우고 `uv run --group embed --group 
 
 **1. 같은 조건으로 두 run을 만든다**
 - baseline은 **실험을 시작한 시점의 main**(SHA 고정)이고, after는 실험 브랜치다.
-- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다.
+- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 로컬 노트북 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다(저장소에 넣지 않는다: `colab/`은 gitignore. 없으면 `git show bd664bf:colab/t3_03_e2e_eval_gpu.ipynb > colab/t3_03_e2e_eval_gpu.ipynb`로 꺼낸다).
 - 두 트리는 각자 자기 실전 1·2 pin으로 돈다.
 - 로컬(Mac)에서는 `python -m evals.ab_local`이 같은 순서(두 worktree → base → after → compare → Jaeger 지표 → 비교 report.html)를 한 번에 돈다. 준비와 순서는 12장.
 - **Colab 결과를 로컬로**: 노트북은 run·비교가 끝날 때마다 Drive `MyDrive/kosis/reports/`에 복사한다. PC에서 `python scripts/pull_reports.py`를 실행하면 로컬 `evals/reports`에 로컬 run과 같은 형식·자리로 들어온다. 새 폴더만 복사하고 `ops_history.jsonl`에는 그 run의 줄만 `run_id` 기준 한 번 더한다. Drive 데스크톱 앱이 없으면 노트북 마지막 셀의 zip으로 `python scripts/pull_reports.py <zip>`을 쓴다.
@@ -767,7 +767,7 @@ python -m evals.compare --base evals/reports/<baseline run> --after evals/report
 
 ## 12. 로컬(Mac)에서 전→후 비교 — `python -m evals.ab_local`
 
-11장의 실험을 Mac 한 대에서 돌린다. 순서는 Colab 노트북(`colab/t3_03_e2e_eval_gpu.ipynb`)과 같다.
+11장의 실험을 Mac 한 대에서 돌린다. 순서는 로컬 Colab 노트북(`colab/t3_03_e2e_eval_gpu.ipynb`, 저장소 밖, 11장 참고)과 같다.
 Qwen은 GPU 서버 vLLM을 SSH 터널로 쓰고, 임베더·1차 리랭커는 Mac에서 돈다.
 
 ### 12.1 처음 한 번 준비
@@ -827,6 +827,7 @@ caffeinate -i uv run python -m evals.ab_local --n 0           # 3) 전체 120문
 | `--base-ref` / `--after-ref` | `9949fc96` / `main` | 비교할 두 커밋(브랜치·SHA) |
 | `--n` | `30` | 표본 문항 수. `0` = 골든 전체(120). 유형마다 최소 1문항이라 15보다 작게는 줄지 않는다 |
 | `--seed` | `0` | 같은 시드면 같은 표본 |
+| `--sids` | — | 표본 대신 이 문항만(`H002,H024` 또는 한 줄에 하나씩 적은 파일). 한 변경이 건드리는 문항만 빨리 잴 때 (T3-69) |
 | `--aa` | 끔 | baseline을 한 번 더 돌린다(A/A 세션 점검, 약 50분 추가). 처음 재는 baseline이나 지연이 이상하게 흔들릴 때 켠다 |
 | `--no-smoke` | — | 스모크를 건너뛴다 |
 | `--jaeger-ui ''` | — | Jaeger 없이 돌린다(노드 지표 없음) |
@@ -844,7 +845,7 @@ caffeinate -i uv run python -m evals.ab_local --n 0           # 3) 전체 120문
 | 위치 | 내용 |
 |---|---|
 | `evals/reports/<run_id>/` | 기존 e2e 결과(report.html·report.md·manifest.json·ops.json·results.jsonl) + `jaeger_ops.json` |
-| `evals/reports/compare-<base>-vs-<after>/` | compare.md·compare.json + **report.html** |
+| `evals/reports/compare-<base>-vs-<after>/` | compare.md·compare.json + **report.html** + `ops.json`(두 arm의 운영 지표·비용과 Jaeger 턴 지표) + `metrics.json`(report.html의 평가·운영·구조 지표를 base·after·변화로 나란히) + `base/`·`after/`(각 run 폴더의 results.jsonl·ops.json·jaeger_ops.json·manifest.json·report.md·report.html 복사본). 이 폴더 하나만 받아도 전체 결과를 볼 수 있다 |
 
 비교 `report.html`(`evals/ab_report.py`)은 한 페이지에 세 부분이다.
 - **① base · ② after 단일 run 결과**: 평가 지표(턴 통과·툴 선택·파라미터·상태·수치·결과 유형 일치·근거 없는 숫자·출처 누락), 운영 지표(ops.json 지연·비용·토큰·LLM 호출·툴 실패율, Jaeger 턴 지연·노드 span·error span), 결과 유형 정답×예측 표, 실패 단계 분포, 오류 코드, 노드별 턴당 시간, 결과↔Jaeger 대조, 문항별 표

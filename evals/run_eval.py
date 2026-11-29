@@ -79,6 +79,17 @@ def apply_settings(args) -> Path | None:
     return loaded
 
 
+def stage2_record(env) -> dict | None:
+    """The stage 2 re-ranker as it ran: None when STAGE2 is off (unset = phase 2 default "none"), else the switch and
+    STAGE2_MODEL / BASE_URL / MAX_TOKENS. Same off words as the search config (kosis_rag OFF)."""
+    from kosis_rag.schemas.resources import OFF
+
+    name = (env.get("STAGE2") or "none").strip().lower()
+    if name in OFF:
+        return None
+    return {"stage2": name, **{k.lower(): env.get(f"STAGE2_{k}") for k in ("MODEL", "BASE_URL", "MAX_TOKENS")}}
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
 
@@ -211,8 +222,9 @@ def main(argv: list[str] | None = None) -> Path:
         "vendor_phase2": git("-C", "vendor/phase2", "rev-parse", "HEAD"),
         "retriever": args.retriever if args.layer in ("l1", "ablation", "l012") else None,
         "top_k": args.k if args.layer in ("l1", "ablation", "l012", "ragas") else None,
-        # which stage 2 model / server / output cap ran (the key is not written)
-        "stage2_llm": {k.lower(): os.environ.get(f"STAGE2_{k}") for k in ("MODEL", "BASE_URL", "MAX_TOKENS")},
+        # which stage 2 model / server / output cap ran (the key is not written); None when STAGE2 is off, so a run with
+        # STAGE2=none does not show the .env model as if it had run (T3-69: the manifest named a re-ranker that never ran)
+        "stage2_llm": stage2_record(os.environ),
         "slot_source": "gold,pred" if args.layer == "l012" else args.slot_source if slotted else None,
         "slots": args.slots if slotted else None,
         "from_run": str(args.from_run) if args.from_run else None,

@@ -192,6 +192,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         got = safe(lambda: judge.understand(question, state.get("active_question"))) if judge else None
         decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
         trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
+        if decided.action == "clarify" and not decided.missing:
+            # 빠진 슬롯(지표·지역·기간)을 말하지 못한 되묻기는 검색으로 보낸다(T3-69). 8B가 "KOSIS에 표가 없을 것 같다"며
+            # 되묻던 경우다. 표가 없으면 검색 gate가 거절한다. 바꾼 사실은 trace에 남긴다(조용히 바꾸지 않음)
+            decided = decided.model_copy(update={"action": "search"})
+            trace.append({"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"})
         if decided.action == "template":
             kind = decided.kind or "not_statistics"
             # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
