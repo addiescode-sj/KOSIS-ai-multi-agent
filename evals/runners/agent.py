@@ -34,6 +34,7 @@ from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags
 
 from kosis_agent.observability.tracing import CHAT, ROOT_SPAN, TOOL_PREFIX, agent_turn, record_error, resource, short
 
+from evals.evaluators.agent.steps import step_labels
 from evals.evaluators.labels import state_labels
 from evals.schemas import AgentScenario
 
@@ -174,8 +175,11 @@ def run(graph, scenarios: list[AgentScenario], repeat: int = 1,
                         error = f"{type(e).__name__}: {e}"
                         record_error(root, e)  # T3-44: span gets a cut copy, the record keeps the full error
                 labels = state_labels(state, turn.question, had_table=active is not None) if isinstance(state, dict) and state else None
+                record = turn_record(list(memory.get_finished_spans()), answer, error)
+                # T3-70: the classification labels come from the classify_question tool record when the turn has one
+                labels = step_labels(labels, record["calls"], turn.question, had_table=active is not None)
                 active = state.get("active_table") if isinstance(state, dict) else active
-                records.append({**turn_record(list(memory.get_finished_spans()), answer, error), "run": r,
+                records.append({**record, "run": r,
                                 "labels": labels.model_dump(exclude_none=True) if labels else None})
                 progress(done, total, f"{thread} turn {i}", started, error)
                 if error:
@@ -243,7 +247,10 @@ def single_turns(graph, questions: list[tuple[str, str]], telemetry: tuple[Trace
         answer, error = _final_answer(state, error)
         search, stat = state.get("search"), state.get("stat")
         keys = [c.key for c in search.candidates] if search is not None else []
-        search_ms = sum(s["duration_ms"] for s in record["spans"] if s["name"] == TOOL_PREFIX + "search_tables")
+        # T3-70: the search is retrieve_candidates (parse … rerank1) + search_tables (rerank2 → gate). A prefetch the turn
+        # threw away is counted too: it is search time the turn spent
+        search_ms = sum(s["duration_ms"] for s in record["spans"]
+                        if s["name"] in (TOOL_PREFIX + "search_tables", TOOL_PREFIX + "retrieve_candidates"))
         rows.append({"qid": qid, "answer": answer, "error": error, "keys": keys,
                      "used_table": state.get("table_key") or (keys[0] if keys else None),
                      "spans": list(stat.spans) if stat is not None else [], "search_spans": nodes.spans,

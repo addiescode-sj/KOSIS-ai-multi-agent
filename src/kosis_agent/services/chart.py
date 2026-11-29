@@ -5,7 +5,7 @@ Vega-Lite는 쓰지 않는다(KOS-202). 응답의 차트는 그린 ChartSpec의 
 
 두 가지 입구가 있다.
 - chart_payload(spec): 사용자가 차트를 요청하지 않은 턴. 실전 1이 답과 함께 준 차트(이미 종류가 정해짐)를 그대로 보낸다.
-  이때 make_chart 툴을 부르면 하네스가 기대 툴 목록에 없는 호출(extra_call)로 감점한다.
+  이때 make_chart 툴을 부르면 사용자가 원하지 않은 결과(차트)를 만든 호출이라 하네스가 extra_call로 감점한다(T3-70 규칙).
 - make_chart 툴: 사용자가 차트를 요청했을 때("그 표로 막대그래프", "그래프로도 보여줘") 노드가 부른다. 실전 1 redraw가
   요청 종류로 다시 그리고, 그 데이터로 그릴 수 없으면 다른 종류로 그린 뒤 이유를 note로 남긴다.
   인자 chart_type은 하네스 채점 필드(evals/schemas.ARG_FIELDS)다. T3-07 ReAct에서도 같은 툴을 쓴다.

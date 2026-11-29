@@ -8,6 +8,10 @@
   source (citation, url, survey and table names, table id) and the lines Phase 1 code writes outside the parts
   (caveats '참고: ...', the refusal message) are cut out of the text first, verbatim. Search results, cell refs, item codes and tool arguments do
   not ground a number. Korean magnitudes are read as one number: '약 10만' = 100000 (within 5,000), '1억 2천만'.
+- llm_number_hallucination (T3-70): a summarize_stat answer whose numbers a model wrote (numbers_origin "model":
+  phase 1's chatbot fallback, compute skipped) holds a number that is in neither the answered table (its Parquet value
+  column, rounding allowed), the conversation's question numbers nor a year the sentence names ('2024년'). An LLM
+  stepping in (a plan the model filled, a fallback) is not an error by itself; a number it made up is.
 - missing_source: the final answer must carry survey_nm and tbl_nm of the source of every summarize_stat that
   answered in the turn (each multi-query sub-answer too). Refused / clarify turns, turns with no answer and turns
   that raised (run_failure, no final message) skip it.
@@ -17,6 +21,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+
+from collections.abc import Callable, Iterable
+from functools import lru_cache
+
+from pydantic import ValidationError
 
 from kosis_ai.schemas import Fact, Source, StatAnswer
 
@@ -159,6 +168,59 @@ def grounding(question: str, calls: list[dict]) -> Grounds:
     return g
 
 
+_YEAR = re.compile(r"((?:19|20)\d{2})(?=\s*년)")
+_LABEL_COLUMNS = ("period", "item_name", *(f"dim{i}_label" for i in range(1, 9)))
+
+
+@lru_cache(maxsize=256)
+def label_numbers(key: str) -> frozenset[str]:
+    """Digits a table's labels hold (periods, item names, classification labels: '1세대_부부', '65세 이상'): text, not
+    claims. Empty when the Parquet file cannot be read."""
+    import pyarrow.parquet as pq
+
+    from evals.schemas import ROOT
+
+    try:
+        table = pq.read_table(ROOT / "data" / "values" / f"{key}.parquet", columns=list(_LABEL_COLUMNS))
+    except (OSError, KeyError, ValueError):
+        return frozenset()
+    labels = {v for name in table.column_names for v in table.column(name).drop_null().unique().to_pylist()}
+    return frozenset(n for label in labels for n in calculation._NUMBER.findall(str(label)))
+
+
+def model_answers(calls: list[dict]) -> list[tuple[StatAnswer, str | None]]:
+    """(answer, table_key) of each answered summarize_stat whose numbers a model wrote (numbers_origin "model")."""
+    out = []
+    for c in calls:
+        result = c.get("result")
+        if c.get("name") != "summarize_stat" or not isinstance(result, dict) or result.get("numbers_origin") != "model":
+            continue
+        try:
+            answer = StatAnswer.model_validate(result)
+        except ValidationError:
+            continue
+        if answer.outcome == "answered":
+            out.append((answer, (c.get("args") or {}).get("table_key")))
+    return out
+
+
+def hallucinated_numbers(calls: list[dict], grounds: Grounds,
+                         values_of: Callable[[str], Iterable[float]] | None) -> list[str]:
+    """Numbers of model-written answers that the answered table does not hold (see the module docstring).
+
+    ponytail: a value the model derived (a ratio, a difference) is in no cell, so it counts as made up too. That is
+    the rule: phase 1 never verified it. A derivation check (recompute from cells) is the upgrade if it over-counts."""
+    out = []
+    for answer, key in model_answers(calls):
+        table = [] if not key or values_of is None else list(values_of(key))
+        labels = label_numbers(key) if key else frozenset()
+        g = Grounds(numbers=grounds.numbers | set(_YEAR.findall(answer.text)) | labels, facts=list(answer.result.facts),
+                    values=table, sources=[answer.source] if answer.source else [],
+                    code_lines={line for line in answer.text.splitlines() if line.startswith(CAVEAT_PREFIX)})
+        out += unsupported_final_numbers(answer.text, g)
+    return out
+
+
 def missing_sources(answer: str, answers: list[StatAnswer | None]) -> list[str]:
     """'org_tbl' of each answered summarize_stat whose survey and table names the final answer lacks
     ('?' for an answer with no source at all)."""
@@ -173,10 +235,15 @@ def missing_sources(answer: str, answers: list[StatAnswer | None]) -> list[str]:
     return out
 
 
-def grade_answer(record: dict, calls: list[dict], grounds: Grounds) -> tuple[dict, list[str]]:
-    """calls = the turn's final calls (alternate-table attempts set aside); grounds = the conversation so far."""
+def grade_answer(record: dict, calls: list[dict], grounds: Grounds,
+                 values_of: Callable[[str], Iterable[float]] | None = None) -> tuple[dict, list[str]]:
+    """calls = the turn's final calls (alternate-table attempts set aside); grounds = the conversation so far;
+    values_of(table_key) = every number of a table (llm_number_hallucination; None skips that check)."""
     text = record.get("answer") or ""
     unsupported = unsupported_final_numbers(text, grounds)
     missing = [] if record.get("error") else missing_sources(text, stat_answers(calls))  # a crash is run_failure only
-    errors = ["unsupported_final_number"] * bool(unsupported) + ["missing_source"] * bool(missing)
-    return {"unsupported_numbers": unsupported, "missing_sources": missing}, errors
+    made_up = hallucinated_numbers(calls, grounds, values_of)
+    errors = (["unsupported_final_number"] * bool(unsupported) + ["missing_source"] * bool(missing)
+              + ["llm_number_hallucination"] * bool(made_up))
+    return {"unsupported_numbers": unsupported, "missing_sources": missing, "llm_numbers": bool(model_answers(calls)),
+            "hallucinated_numbers": made_up}, errors

@@ -62,9 +62,13 @@ def test_missing_and_extra_calls_are_counted_apart():
     calls = agent.oracle_records(CHAT, CALC)[0]["calls"]
     missing = grade(CHAT, _oracle_with(0, calls=calls[1:]))[0]  # no search_tables
     assert missing["missing"] == {"search_tables": 1} and missing["extra"] == {} and "missing_call" in missing["errors"]
-    extra = grade(CHAT, _oracle_with(0, calls=[calls[0], *calls]))[0]  # searched twice
-    assert extra["extra"] == {"search_tables": 1} and extra["order_ok"] and not extra["tools_ok"]
-    assert extra["errors"] == ["extra_call"]
+    # T3-70: a second search is an optional call (gathers, puts nothing in front of the user): no extra_call
+    searched = grade(CHAT, _oracle_with(0, calls=[calls[0], *calls]))[0]
+    assert searched["extra"] == {} and searched["tools_ok"] and searched["errors"] == []
+    # a second answer (summarize_stat: numbers and a sentence) the golden does not expect is extra_call
+    extra = grade(CHAT, _oracle_with(0, calls=[*calls, calls[1]]))[0]
+    assert extra["extra"] == {"summarize_stat": 1} and extra["order_ok"] and not extra["tools_ok"]
+    assert "extra_call" in extra["errors"]
     swapped = grade(CHAT, _oracle_with(0, calls=calls[::-1]))[0]
     assert swapped["errors"] == ["wrong_order"] and not swapped["order_ok"]
 

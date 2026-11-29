@@ -1,4 +1,15 @@
-"""Tool calls of a turn: which tools ran, in which order, with which arguments (alternate-table attempts set aside)."""
+"""Tool calls of a turn: which tools ran, in which order, with which arguments (alternate-table attempts set aside).
+
+T3-70: tools come in three kinds (user rule, plans/T3-70.md):
+- required: the golden expect.tools. A missing one is missing_call.
+- optional (OPTIONAL_TOOLS): pipeline steps that gather or judge and put nothing in front of the user: the step tools
+  (classify_question, rewrite_question, retrieve_candidates, review_answer) and search_tables. Calling one the golden
+  does not list is never extra_call. Step tools are set aside before every other grader (STEP_TOOLS) and graded on
+  their own in steps.py (decisions vs gold labels, wasted calls).
+- output tools: everything else (summarize_stat: numbers and the answer sentence, make_chart, combine_values). Calling
+  one the golden does not expect, or more often than it expects, is extra_call: e.g. computing an answer for a
+  question no table can answer, or drawing a chart on a turn that must refuse.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +26,15 @@ def _norm(value: Any) -> Any:
     return [str(v) for v in value] if isinstance(value, (list, tuple, set)) else str(value)
 
 
+STEP_TOOLS = frozenset({"classify_question", "rewrite_question", "retrieve_candidates", "review_answer"})
+OPTIONAL_TOOLS = STEP_TOOLS | {"search_tables"}
+
+
+def action_calls(calls: list[dict]) -> list[dict]:
+    """The calls every grader but steps.py reads: step tool calls set aside (T3-70)."""
+    return [c for c in calls if c.get("name") not in STEP_TOOLS]
+
+
 def _gave_up(call: dict) -> bool:
     """A summarize_stat call that did not answer from its table: refused, or the tool failed."""
     result = call.get("result")
@@ -28,9 +48,10 @@ def final_calls(calls: list[dict]) -> list[dict]:
     an attempt the agent moved on from; the later call stands for it (A refused -> B refused -> C answered leaves C).
     So a turn that answers from an alternate table is graded only on its final table and answer: lost_state when that
     table is not the expected one, wrong_numbers when the answer is wrong, never extra_call / false_refusal for the
-    attempts. A repeated summarize_stat on the same table is not an attempt and still counts as a call."""
+    attempts. A repeated summarize_stat on the same table is not an attempt and still counts as a call.
+    Step tool calls are dropped first (action_calls, T3-70)."""
     out: list[dict] = []
-    for call in calls:
+    for call in action_calls(calls):
         prev = out[-1] if out else None
         if (prev is not None and prev["name"] == call["name"] == "summarize_stat" and _gave_up(prev)
                 and (prev.get("args") or {}).get("table_key") != (call.get("args") or {}).get("table_key")):
@@ -48,10 +69,12 @@ def _subsequence(want: list[str], got: list[str]) -> bool:
 
 
 def grade_tools(expect: TurnExpect, calls: list[dict]) -> tuple[dict, list[str]]:
-    """Names (exact order and in-order subsequence), missing / extra calls per tool, and each graded argument field
-    vs the same tool's k-th call with the L2 slot rule (table_key also accepts expect.alt_table_keys)."""
+    """Missing required calls, extra output calls (T3-70: optional tools never count as extra), the expected names as
+    an in-order subsequence, and each graded argument field vs the same tool's k-th call with the L2 slot rule
+    (table_key also accepts expect.alt_table_keys). tools_ok = no missing, no extra, in order."""
     want, got = [c.name for c in expect.tools], [c["name"] for c in calls]
-    missing, extra = Counter(want) - Counter(got), Counter(got) - Counter(want)
+    missing = Counter(want) - Counter(got)
+    extra = Counter({name: n for name, n in (Counter(got) - Counter(want)).items() if name not in OPTIONAL_TOOLS})
     seen: Counter = Counter()
     args = []
     for call in expect.tools:
@@ -63,14 +86,15 @@ def grade_tools(expect: TurnExpect, calls: list[dict]) -> tuple[dict, list[str]]
             ok = pred is not None and (field_correct(field, gold, value)
                                        or (field == "table_key" and value in expect.alt_table_keys))
             args.append({"tool": call.name, "field": field, "ok": ok})
+    order_ok = _subsequence(want, got)
     errors = []
     if missing:
         errors.append("missing_call")
     if extra:
         errors.append("extra_call")
-    if not missing and not extra and want != got:
+    if not missing and not extra and not order_ok:
         errors.append("wrong_order")
     if any(not a["ok"] for a in args):
         errors.append("wrong_args")
-    return {"tools_ok": want == got, "order_ok": _subsequence(want, got), "missing": dict(missing), "extra": dict(extra),
-            "args": args}, errors
+    return {"tools_ok": not missing and not extra and order_ok, "order_ok": order_ok, "missing": dict(missing),
+            "extra": dict(extra), "args": args}, errors
