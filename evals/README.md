@@ -845,7 +845,7 @@ caffeinate -i uv run python -m evals.ab_local --n 0           # 3) 전체 120문
 | 위치 | 내용 |
 |---|---|
 | `evals/reports/<run_id>/` | 기존 e2e 결과(report.html·report.md·manifest.json·ops.json·results.jsonl) + `jaeger_ops.json` |
-| `evals/reports/compare-<base>-vs-<after>/` | compare.md·compare.json + **report.html** |
+| `evals/reports/compare-<base>-vs-<after>/` | compare.md·compare.json + **report.html** + `ops.json`(두 arm의 운영 지표·비용과 Jaeger 턴 지표) + `metrics.json`(report.html의 평가·운영·구조 지표를 base·after·변화로 나란히) + `base/`·`after/`(각 run 폴더의 results.jsonl·ops.json·jaeger_ops.json·manifest.json·report.md·report.html 복사본). 이 폴더 하나만 받아도 전체 결과를 볼 수 있다 |
 
 비교 `report.html`(`evals/ab_report.py`)은 한 페이지에 세 부분이다.
 - **① base · ② after 단일 run 결과**: 평가 지표(턴 통과·툴 선택·파라미터·상태·수치·결과 유형 일치·근거 없는 숫자·출처 누락), 운영 지표(ops.json 지연·비용·토큰·LLM 호출·툴 실패율, Jaeger 턴 지연·노드 span·error span), 결과 유형 정답×예측 표, 실패 단계 분포, 오류 코드, 노드별 턴당 시간, 결과↔Jaeger 대조, 문항별 표

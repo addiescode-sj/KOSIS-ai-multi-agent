@@ -315,7 +315,8 @@ def arm_section(num: str, key: str, arm: dict, ui: str | None) -> str:
         check = '<p class="note">Jaeger에서 이 run의 trace를 읽지 못함 (Jaeger가 꺼졌거나 재시작돼 trace가 사라짐). 지표는 jaeger_ops.json 값.</p>'
     meta = (f'run <code>{esc(m["run_id"])}</code> · git <code>{esc(m["git"][:8])}</code> · 실전 1 <code>{esc(m.get("vendor_phase1", "")[:7])}</code> · '
             f'실전 2 <code>{esc(m.get("vendor_phase2", "")[:7])}</code> · 모델 {esc(", ".join(arm["ops"].get("models") or []))} · '
-            f'<a href="../{esc(arm["run"].name)}/report.html">기존 run report.html</a>')
+            f'<a href="{key}/report.html">run report.html</a> · 원본 <a href="{key}/results.jsonl">results.jsonl</a> · '
+            f'<a href="{key}/ops.json">ops.json</a> (이 폴더의 <code>{key}/</code>에 복사)')
     return "".join([
         f'<h2 class="sec" id="{key}"><span class="armtag" style="background:var({color})"></span>{num} {esc(title)} — 단일 run 결과</h2>',
         f'<div class="meta">{meta}</div>',
@@ -460,9 +461,33 @@ def render(base: dict, after: dict, cmp: dict, cdir: Path, ui: str | None) -> st
             f'<body><div class="viz-root"><main>{head}{body}</main></div>{SCRIPT}</body></html>')
 
 
+RUN_FILES = ("results.jsonl", "ops.json", "jaeger_ops.json", "manifest.json", "report.md", "report.html")
+
+
+def bundle(cdir: Path, arms: dict[str, dict]) -> None:
+    """Make the compare folder self-contained: each arm's run files under <compare>/<arm>/, plus
+    ops.json (both arms' ops.json and Jaeger turn metrics) and metrics.json (every metric of the page, base vs after)."""
+    import shutil
+
+    for key, arm in arms.items():
+        (cdir / key).mkdir(exist_ok=True)
+        for name in RUN_FILES:
+            if (arm["run"] / name).exists():
+                shutil.copy2(arm["run"] / name, cdir / key / name)
+    ops = {key: {"run": arm["run"].name, "ops": arm["ops"], "jaeger_turn": (arm["jops"] or {}).get("turn")} for key, arm in arms.items()}
+    (cdir / "ops.json").write_text(json.dumps(ops, ensure_ascii=False, indent=2), encoding="utf-8")
+    specs = {key: metric_spec(arm) for key, arm in arms.items()}
+    rows = []
+    for (group, label, kind, better, vb), (*_, va) in zip(specs["base"], specs["after"]):
+        rows.append({"group": group, "metric": label, "kind": kind, "better": better, "base": vb, "after": va,
+                     "change": None if vb is None or va is None else va - vb})
+    (cdir / "metrics.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def write(base_run: Path, after_run: Path, cdir: Path, ui: str | None) -> Path:
     base, after = load_arm(base_run, ui), load_arm(after_run, ui)
     cmp = json.loads((cdir / "compare.json").read_text(encoding="utf-8")) if (cdir / "compare.json").exists() else {}
+    bundle(cdir, {"base": base, "after": after})
     out = cdir / "report.html"
     out.write_text(render(base, after, cmp, cdir, ui), encoding="utf-8")
     return out

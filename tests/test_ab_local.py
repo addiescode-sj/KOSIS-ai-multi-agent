@@ -57,3 +57,28 @@ def test_failure_stage_first_matching_rule_and_node_path_top_level_only():
                                  s("x", "search", 4, "r"), s("t", "execute_tool search_tables", 5, "x"), s("k", "rerank2", 6, "t"),
                                  s("f", "finalize", 7, "r")]})
     assert t["path"] == ["understand", "search", "finalize"] and t["llm"] == 1 and t["outcome"] == "answered"
+
+
+def test_bundle_copies_each_arms_run_files_and_writes_side_by_side_ops(tmp_path):
+    import json as _json
+
+    from evals.ab_report import bundle
+
+    def arm(name, pass_rate, cost):
+        run = tmp_path / name
+        run.mkdir()
+        for f in ("results.jsonl", "ops.json", "manifest.json"):
+            (run / f).write_text("{}\n")
+        summary = {"n_turns": 2, "turn_pass": pass_rate, "tool_selection": 1, "param_accuracy": 1, "state_accuracy": 1,
+                   "numeric_accuracy": 1, "unsupported_final_number_turns": 0, "missing_source_turns": 0}
+        return {"run": run, "m": {"summary": summary}, "ops": {"tool_calls": 2, "llm_calls": 4, "cost": {"per_request_mean": cost}},
+                "jops": {"turn": {"p50_ms": 10.0}}}
+
+    cdir = tmp_path / "compare-x"
+    cdir.mkdir()
+    bundle(cdir, {"base": arm("b", 0.1, 1.0), "after": arm("a", 0.2, 0.5)})
+    assert sorted(p.name for p in (cdir / "base").iterdir()) == ["manifest.json", "ops.json", "results.jsonl"]
+    ops = _json.loads((cdir / "ops.json").read_text())
+    assert ops["base"]["run"] == "b" and ops["after"]["jaeger_turn"] == {"p50_ms": 10.0}
+    rows = {r["metric"]: r for r in _json.loads((cdir / "metrics.json").read_text())}
+    assert abs(rows["턴 통과율 (툴·상태·수치 모두 맞음)"]["change"] - 0.1) < 1e-9 and rows["요청당 비용"]["change"] == -0.5
