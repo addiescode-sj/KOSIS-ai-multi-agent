@@ -1,4 +1,4 @@
-"""search_tables 툴: 실전 2 검색 모듈(kosis_rag.api.SearchModule)을 LangChain 툴로 감싼다 (T3-23).
+"""search_tables · retrieve_candidates 툴: 실전 2 검색 모듈(kosis_rag.api.SearchModule)을 LangChain 툴로 감싼다 (T3-23, T3-70).
 
 실전 2 검색 그래프(parse → condition → [embed] → retrieve_* → fuse → [rerank1] → [rerank2] → gate)는 고치지 않는다.
 SearchSteps를 넘기면(T3-60) 메인 그래프 candidates 노드가 rerank1까지 먼저 돌려 둔 후보에 rerank2 → gate만 돈다
@@ -86,3 +86,29 @@ def make_search_tables_tool(search: Any, steps: SearchSteps | None = None) -> Ba
     if getattr(stage2, "model", None):
         search_tables.metadata = {STAGE2_MODEL: stage2.model}
     return search_tables
+
+
+PREFETCH = "kosis.prefetch"  # retrieve_candidates 호출 config metadata: understand 판단과 동시에 미리 찾는 호출 (T3-70)
+MAX_SHOWN = 10  # 툴 결과에 남기는 후보 키 수 (span 크기)
+
+
+def make_retrieve_candidates_tool(steps: SearchSteps) -> BaseTool:
+    """retrieve_candidates 툴 (T3-70): 실전 2 검색의 후보 몫(parse → condition → [embed] → 목록들 → fuse → [rerank1]).
+
+    T3-60에서 search_tables 밖으로 나눈 몫이다. 그때는 "툴 span이 없어서 extra_call이 생기지 않는다"며 노드 안에 두었다.
+    이제 툴이고, 채점은 이 툴을 선택 툴로 본다(불러도 감점 없음, 버려진 미리 검색은 낭비 지표 wasted_candidate_turns로 셈).
+    config metadata에 PREFETCH가 있으면 미리 검색이다: 진행 이벤트를 바로 내지 않고 결과를 보관함에 두지 않는다
+    (search_steps가 candidates 노드에서 꺼낼 때 낸다). 검색 모듈이 나눠 돌 수 없으면(테스트 가짜) 아무것도 하지 않는다.
+    """
+
+    @tool("retrieve_candidates", response_format="content_and_artifact")
+    def retrieve_candidates(question: str, config: RunnableConfig) -> tuple[dict, Any]:
+        """KOSIS 통계표 후보를 찾는다(질의 해석 → BM25·dense 목록 → 합치기 → 1차 리랭커). 고르기·거절은 search_tables가 한다."""
+        prefetch = bool((config.get("metadata") or {}).get(PREFETCH))
+        state = steps.collect(question, config, prefetch=prefetch)
+        keys = [d.metadata.get("key") for d in state.docs] if state is not None else []
+        content = {"question": question, "prefetch": prefetch, "deferred": state is None,
+                   "n_candidates": len(keys), "candidates": keys[:MAX_SHOWN]}
+        return content, state
+
+    return retrieve_candidates

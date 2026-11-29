@@ -23,10 +23,12 @@ TOOL_PREFIX = "execute_tool "
 CHAT = "chat"  # gen_ai.operation.name of every LLM call span: the eval ops count LLM calls the same way (T3-31)
 CONVERSATION_ID_MAX = 64  # request_logs.conversation_id is VARCHAR(64); a sha256 hex digest is exactly 64
 
-# The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the three tools;
+# The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the tools (step tools
+# classify_question · rewrite_question · review_answer fall to "agent");
 # phase 1 and 2 nodes inside a tool take the tool's stage.
 STAGES = {
     "search": "search", "search_tables": "search",
+    "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
     "context": "agent", "multi": "agent", "finalize": "agent",

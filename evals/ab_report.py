@@ -212,6 +212,8 @@ def metric_spec(arm: dict) -> list[tuple[str, str, str, str | None, object]]:
         ("평가 지표", "결과 유형 일치 (답함·거절·되묻기)", "pct", "up", lab.get("acc")),
         ("평가 지표", "근거 없는 숫자가 있는 턴 비율", "pct", "down", s["unsupported_final_number_turns"] / n if n else None),
         ("평가 지표", "출처가 빠진 턴 비율", "pct", "down", (s.get("missing_source_turns") or 0) / n if n else None),
+        ("평가 지표", "LLM 숫자 환각 턴 비율 (T3-70)", "pct", "down", (s.get("llm_hallucination_turns") or 0) / n if n else None),
+        ("평가 지표", "버려진 후보 검색이 있는 턴 비율 (T3-70)", "pct", "down", (s.get("wasted_candidate_turns") or 0) / n if n else None),
         ("운영 지표 (ops.json)", "요청당 지연 p50", "ms", "down", (o.get("latency_ms") or {}).get("p50")),
         ("운영 지표 (ops.json)", "요청당 지연 p95", "ms", "down", (o.get("latency_ms") or {}).get("p95")),
         ("운영 지표 (ops.json)", "요청당 비용", "krw", "down", (o.get("cost") or {}).get("per_request_mean")),

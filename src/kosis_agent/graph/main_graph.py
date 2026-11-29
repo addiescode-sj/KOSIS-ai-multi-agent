@@ -19,28 +19,32 @@
     (rewrite ─(충분)→ candidates. understand가 판단을 시작할 때 원문으로 candidates 몫을 미리 돌린다: prefetch)
 
 노드별 역할:
-- understand 이번 턴 상태를 비우고 질의를 이해한다. 매 턴 Qwen이 먼저 판단한다(Judge.understand, 규칙 판단 없음).
+- understand 이번 턴 상태를 비우고 질의를 이해한다(classify_question 툴, T3-70). 매 턴 Qwen이 먼저 판단한다(Judge.understand).
              search·rewrite면 그다음 직전 표 재사용(read_turn 이월·지시어)과 분해(split_question)를 본다. 되묻기 다음 턴이면 rewrite로 보낸다(pending_clarify).
              옵션 B면 규칙이 나눈 멀티쿼리를 Qwen이 한 번 검토한다(Judge.split: 같은 지표 비교면 합침).
              T3-60: read_turn 전에 후속 질문 규칙(graph/followup.py)을 본다. 지표만 바꾼 이월("이혼은?")과 직전 표에 없는
              시도("서울은?")는 다시 쓴 문장으로 새로 찾고, 시도를 더한 비교("부산이랑 비교해줘")는 직전 표에 묻는다.
              prefetch가 켜져 있으면 판단(Qwen)을 시작할 때 원문으로 candidates 몫을 옆 스레드에서 미리 돌린다.
-- rewrite    검색에 쓸 한 문장으로 다시 쓴다(Judge.rewrite, 원문·이전 문장 낱말만 → grounded). 옵션 B면 Qwen이 충분성을
+- rewrite    rewrite_question 툴(T3-70): 검색에 쓸 한 문장으로 다시 쓴다(Judge.rewrite, 원문·이전 문장 낱말만 → grounded). 옵션 B면 Qwen이 충분성을
              판단해(Judge.sufficiency) 불충분하면 1회 더 쓴다. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장을 쓴다.
-- candidates 실전 2 검색의 후보 몫(parse → 목록들 → fuse → rerank1, LLM 없음, T3-60). 툴이 아니다(span 없음, 채점 그대로).
+- candidates 실전 2 검색의 후보 몫(parse → 목록들 → fuse → rerank1, LLM 없음, T3-60): retrieve_candidates 툴(T3-70).
              새 질문은 사용자 원문으로, 재작성·이월 턴만 다시 쓴 문장으로 찾는다. 같은 원문을 미리 찾아 뒀으면 그것을 쓴다.
 - search     search_tables 툴: candidates가 찾아 둔 후보에 2차 리랭커 → gate(retrieval/search_steps.py). 2차 리랭커·gate
              결과(route·picked)가 "답할 수 있음/없음" 검수다(LLM 추가 호출 없음).
 - statistics summarize_stat 툴(실전 1). 숫자와 답 문장은 실전 1이 만든다.
-- multi      멀티쿼리 턴(T3-28).
+- multi      멀티쿼리 턴(T3-28). 하위 질문마다 retrieve_candidates → search_tables(단일 턴과 같은 두 단계, T3-70).
 - chart      사용자가 차트를 요청했으면 make_chart 툴로 요청한 종류를 그리고, 아니면 실전 1이 준 ChartSpec을
-             그대로 보낸다(툴 아님: 요청하지 않은 툴 호출은 하네스가 extra_call로 감점). Vega-Lite는 없다(KOS-202).
+             그대로 보낸다(dict 변환뿐이라 툴로 감싸지 않음. 차트는 summarize_stat 안 실전 1 chart 노드가 만든다. 요청하지 않은
+             차트를 make_chart로 그리면 결과를 만드는 툴의 불필요한 호출 = extra_call). Vega-Lite는 없다(KOS-202).
 - review     코드 검수: 출처 줄(chatTemplate = 실전 1 답 + `출처: KOSIS / 조사명 / 통계표명`)이 없으면 코드가 붙이고,
-             실전 1 숫자 검증(numbers_verified)과 요청한 차트가 그려졌는지 기록한다. 툴을 부르지 않는다.
+             실전 1 숫자 검증(numbers_verified)과 요청한 차트가 그려졌는지 기록한다(review_answer 툴, T3-70, LLM 없음).
 - finalize   outcome과 답 메시지를 정한다. 답 문장은 실전 1·2 문장 또는 코드 고정 문장만 쓴다(LLM 문장 생성 없음).
 
 노드는 실전 1·2를 직접 부르지 않고 LangChain 툴을 거친다(`execute_tool <name>` span = agent 계층 채점 근거).
-판단 단계(understand·rewrite·review)는 툴이 아니다. 툴로 만들면 agent 채점이 extra_call로 감점한다.
+판단 단계도 툴이다(T3-70, graph/step_tools.py): classify_question(understand) · rewrite_question(rewrite) ·
+retrieve_candidates(candidates·미리 검색) · review_answer(review). 채점은 이들과 search_tables를 "선택" 툴로 보고 감점하지
+않는다. 결과를 만드는 툴(summarize_stat·make_chart·combine_values)을 골든에 없는데 부른 경우만 extra_call이다
+(evals/evaluators/agent/tools.py, docs/pipeline-tracing-map.md 5장).
 """
 
 from __future__ import annotations
@@ -54,12 +58,14 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
-from kosis_agent.graph.context import LLMReader, Mode, chart_request, read_turn
-from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
-from kosis_agent.graph.multiquery import SplitReader, split_question
-from kosis_agent.graph.react import (TEMPLATES, Judge, Steps, UnderstandStep, clarify_text, grounded, safe)
+from kosis_agent.graph.context import LLMReader, Mode, chart_request
+from kosis_agent.graph.followup import RegionsOf
+from kosis_agent.graph.multiquery import SplitReader
+from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState
-from kosis_agent.retrieval.search import make_search_tables_tool, together_keys
+from kosis_agent.graph.step_tools import make_step_tools
+from kosis_agent.retrieval.search import (PREFETCH, make_retrieve_candidates_tool, make_search_tables_tool,
+                                          together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
@@ -167,12 +173,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                                               summarize_many=summarize_many)
     make_chart = make_chart_tool()
     combine_values = make_combine_values_tool()
+    retrieve_candidates = make_retrieve_candidates_tool(search_steps)
     parse = parse or default_parser(search)
     regions_of = regions_of or default_regions_of(search)
     judge = judge if steps != "off" else None
+    classify_question, rewrite_question, review_answer = make_step_tools(
+        judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of)
 
     def understand_node(state: AgentState, config: RunnableConfig) -> dict:
-        """Thought → Action: template | clarify | rewrite | search(·reuse·chart·multi). 이번 턴 상태를 비운다."""
+        """Thought → Action: template | clarify | rewrite | search(·reuse·chart·multi). 이번 턴 상태를 비운다.
+        분류는 classify_question 툴이 한다(T3-70). 노드는 툴 결과를 이번 턴 상태에 옮긴다."""
         question = state["messages"][-1].content
         fresh = {"question": question, "resolved_question": question, "interpreted_by": "none", "reused_table": False,
                  "carried_over": False, "fallback_searched": False, "chart_requested": chart_request(question)[0],
@@ -182,67 +192,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "search_question": None, "trace": []}
-        if pending := state.get("pending_clarify"):  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
-            source = f"원래 질문: {pending}\n되묻기에 대한 답: {question}"
-            return {**fresh, "intent": "rewrite", "rewrite_source": source,
-                    "trace": [{"step": "understand", "action": "rewrite", "by": "rule", "thought": "되묻기에 대한 답"}]}
-        if prefetch:  # 판단(Qwen)을 기다리는 동안 원문으로 검색 후보를 미리 찾는다. 안 쓰면 finalize에서 버린다
-            search_steps.prefetch(question, config)
-        # ReAct가 매 턴 먼저 판단한다(규칙 판단 없음). LLM이 없거나 장애면 search(= ReAct 전 동작, 범위 밖은 gate가 거절)
-        got = safe(lambda: judge.understand(question, state.get("active_question"))) if judge else None
-        decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
-        trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
-        if decided.action == "clarify" and not decided.missing:
-            # 빠진 슬롯(지표·지역·기간)을 말하지 못한 되묻기는 검색으로 보낸다(T3-69). 8B가 "KOSIS에 표가 없을 것 같다"며
-            # 되묻던 경우다. 표가 없으면 검색 gate가 거절한다. 바꾼 사실은 trace에 남긴다(조용히 바꾸지 않음)
-            decided = decided.model_copy(update={"action": "search"})
-            trace.append({"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"})
-        if decided.action == "template":
-            kind = decided.kind or "not_statistics"
-            # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
-            return {**fresh, "intent": "template", "template": kind, "refusal_reason": "out_of_scope", "trace": trace}
-        if decided.action == "clarify":
-            return {**fresh, "intent": "clarify", "missing": list(decided.missing), "trace": trace}
-        # search·rewrite: 직전 표를 다시 쓰는 턴(지시어·이월·차트만, T3-27)인지 본다
-        # 후속 질문 규칙(T3-60)이 먼저 보고, 해당하지 않으면 기존 해석(read_turn)이 정한다
-        reading = follow_up(question, state.get("active_question"), parse) if state.get("active_table") else None
-        if reading is None:
-            reading = read_turn(question, active_table=state.get("active_table"),
-                                active_question=state.get("active_question"), parse=parse, mode=interpreter, llm=llm)
-        if (reading.use_previous_table and not reading.chart_only
-                and region_gap(reading.resolved_question, state.get("active_table"), parse, regions_of)):
-            reading = reading.model_copy(update={"use_previous_table": False})  # 직전 표에 없는 시도: 새로 찾음
-        wants_chart = reading.chart_only or reading.chart_type is not None or chart_request(question)[0]
-        # 다시 쓴 문장으로 새로 찾는 턴(지표만 바꾼 이월, 직전 표에 없는 시도): candidates가 resolved_question으로 찾는다
-        search_again = (not reading.use_previous_table and not reading.chart_only
-                        and reading.resolved_question != question)
-        # 이월 턴 = 직전 표를 쓰되 질문을 다시 쓴 턴(또는 위의 새로 찾는 턴). 지시어 턴("그 표에서 …")은 원문을 그대로 쓴다.
-        carried = ((reading.use_previous_table or search_again) and not reading.chart_only
-                   and reading.resolved_question != question)
-        base = {**fresh, "resolved_question": reading.resolved_question, "interpreted_by": reading.by,
-                "reused_table": reading.use_previous_table, "carried_over": carried, "chart_requested": wants_chart,
-                "chart_type": reading.chart_type, "chart_only": reading.chart_only}
-        if reading.use_previous_table:
-            action = "chart_only" if reading.chart_only else "reuse"
-            trace.append({"step": "context", "action": action, "by": reading.by, "thought": "직전 표를 다시 씀"})
-            return {**base, "intent": "search", "trace": trace}
-        if search_again:  # 조건을 채운 독립 질문이 이미 있으므로 재작성·분해 없이 그 문장으로 찾는다
-            trace.append({"step": "context", "action": "search_again", "by": reading.by,
-                          "thought": "직전 조건을 채운 문장으로 새로 찾음"})
-            return {**base, "intent": "search", "trace": trace}
-        if decided.action == "rewrite":
-            return {**base, "intent": "rewrite", "rewrite_source": f"질문: {question}", "trace": trace}
-        split = split_question(question, parse, splitter)
-        subs = split.sub_questions if len(split.sub_questions) > 1 else []
-        if subs and split.by == "rule" and steps == "b" and judge is not None:
-            # 규칙 분해 오류는 대부분 같은 표 비교를 과분해한 것(plans/T3-46.md: rag → rewrite 14)이라 한 번 검토한다
-            review = safe(lambda: judge.split(question, subs))
-            if review is not None:
-                trace.append({"step": "split", "action": review.action, "by": "llm", "thought": review.thought})
-                if review.action == "merge":
-                    subs = []
-        return {**base, "sub_questions": subs, "combine_op": split.op if subs else None,
-                "split_by": split.by if subs else None, "trace": trace}
+        pending = state.get("pending_clarify")
+        if prefetch and not pending:  # 판단(Qwen)을 기다리는 동안 원문으로 검색 후보를 미리 찾는다. 안 쓰면 finalize에서 버린다
+            ahead = {**config, "metadata": {**(config.get("metadata") or {}), PREFETCH: True}}
+            search_steps.prefetch(question, config,
+                                  lambda: call_tool(retrieve_candidates, {"question": question}, ahead).artifact)
+        args = {"question": question, "previous_question": state.get("active_question"),
+                "previous_table": state.get("active_table"), "pending_question": pending}
+        decided = call_tool(classify_question, args, config).artifact
+        return {**fresh, **decided}
 
     def after_understand(state: AgentState) -> str:
         if state["intent"] in ("template", "clarify"):
@@ -255,28 +213,19 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return "multi"
         return "statistics" if state["reused_table"] else "candidates"
 
-    def rewrite_node(state: AgentState) -> dict:
-        """Action Input = 검색에 쓸 한 문장. 원문·이전 문장 낱말만(grounded). 옵션 B면 충분성을 판단한다."""
-        source, feedback = state["rewrite_source"], state.get("rewrite_feedback")
-        tries = state.get("rewrite_tries", 0) + 1
-        fallback = source.split("\n")[-1].split(": ", 1)[-1]  # LLM 없이: 되묻기 답이면 원 질문 + 답, 아니면 원문
-        if "되묻기에 대한 답" in source:
-            fallback = " ".join(line.split(": ", 1)[-1] for line in source.split("\n"))
-        got = safe(lambda: judge.rewrite(source, feedback)) if judge else None
-        if got is not None and grounded(got.question, source, parse):
-            question, by, thought = got.question, "llm", got.thought
-        else:
-            question, by, thought = fallback, "rule", "원문(·되묻기 답)을 그대로 이어 씀"
-        trace = step(state, "rewrite", "rewrite", by, thought)
-        update = {"resolved_question": question, "rewritten": True, "rewrite_tries": tries}
-        verdict = safe(lambda: judge.sufficiency(question)) if (judge and steps == "b") else None
-        if verdict is None or verdict.action == "sufficient":
-            trace.append({"step": "sufficiency", "action": "sufficient", "by": "llm" if verdict else "none",
-                          "thought": verdict.thought if verdict else ""})
+    def rewrite_node(state: AgentState, config: RunnableConfig) -> dict:
+        """Action Input = 검색에 쓸 한 문장(rewrite_question 툴, T3-70). 원문·이전 문장 낱말만(grounded).
+        옵션 B면 툴이 충분성도 판단한다."""
+        args = {"source": state["rewrite_source"], "feedback": state.get("rewrite_feedback")}
+        got = call_tool(rewrite_question, args, config).artifact
+        trace = step(state, "rewrite", "rewrite", got["by"], got["thought"])
+        update = {"resolved_question": got["question"], "rewritten": True, "rewrite_tries": state.get("rewrite_tries", 0) + 1}
+        trace.append({"step": "sufficiency", "action": got["sufficiency"], "by": got["sufficiency_by"],
+                      "thought": got["sufficiency_thought"]})
+        if got["sufficiency"] == "sufficient":
             return {**update, "intent": "search", "trace": trace}
-        trace.append({"step": "sufficiency", "action": "retry", "by": "llm", "thought": verdict.thought})
-        return {**update, "intent": "rewrite", "missing": list(verdict.missing),
-                "rewrite_feedback": f"불충분: {verdict.thought}", "trace": trace}
+        return {**update, "intent": "rewrite", "missing": got["missing"],
+                "rewrite_feedback": f"불충분: {got['sufficiency_thought']}", "trace": trace}
 
     def after_rewrite(state: AgentState) -> str:
         if state["intent"] == "search":
@@ -284,7 +233,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         return "rewrite" if state["rewrite_tries"] < MAX_REWRITES else "finalize"
 
     def candidates_node(state: AgentState, config: RunnableConfig) -> dict:
-        """검색 후보 몫(T3-60): rerank1까지 돌려 보관한다(LLM 없음, 툴 아님). 고르기·거절은 search 노드의 툴이 한다.
+        """검색 후보 몫(T3-60): retrieve_candidates 툴이 rerank1까지 돌려 보관한다(LLM 없음, T3-70부터 툴). 고르기·거절은
+        search 노드의 search_tables 툴이 한다.
 
         - 새 질문: 사용자 원문으로 찾는다(LLM의 영향을 재작성·이월 턴으로 좁힘). 미리 찾아 둔 원문 결과가 있으면 쓴다.
         - 재작성 턴: rewrite가 만든 문장(grounded)으로 찾는다.
@@ -293,7 +243,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         """
         fallback = bool(state.get("carried_over") and (state["attempts"] or not state.get("reused_table")))
         question = state["resolved_question"] if (fallback or state.get("rewritten")) else state["question"]
-        search_steps.retrieve_candidates(question, config)
+        if not search_steps.use_prefetched(question, config):  # 미리 찾은 같은 질문이 있으면 툴을 다시 부르지 않는다
+            call_tool(retrieve_candidates, {"question": question}, config)
         update: dict = {"search_question": question}
         if fallback:  # 이제부터 직전 표가 아니라 새 검색 후보에서 고른다
             update.update(reused_table=False, fallback_searched=True)
@@ -352,7 +303,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         - 하위 질문 하나가 검색 거절·실전 1 거절이면 나머지는 답하고, 그 하위 질문에는 거절 문장을 붙인다(지어내지 않음).
         """
         subs = state["sub_questions"]
-        searches: list[SearchOutput] = [call_tool(search_tables, {"question": q}, config).artifact for q in subs]
+        searches: list[SearchOutput] = []
+        for q in subs:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
+            call_tool(retrieve_candidates, {"question": q}, config)
+            searches.append(call_tool(search_tables, {"question": q}, config).artifact)
         keys = [(candidate_keys(o) or [None])[0] if o.route == "found" else None for o in searches]
         degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searches for s in o.spans)
         base = {"search": searches[-1], "degraded": degraded,
@@ -447,20 +401,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     def after_chart(state: AgentState) -> str:
         return "finalize" if state["chart_only"] else "review"
 
-    def review_node(state: AgentState) -> dict:
-        """코드 검수(툴 없음): 답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가."""
+    def review_node(state: AgentState, config: RunnableConfig) -> dict:
+        """코드 검수(review_answer 툴, T3-70): 답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가."""
         answer = state["stat"].answer
-        text, checks = answer.text, {"numbers_verified": answer.numbers_verified}
-        source = answer.source
-        cited = source is not None and source.survey_nm in text and source.tbl_nm in text
-        checks["source"] = cited
-        if source is not None and not cited:  # 출처는 코드가 만든 citation()을 붙인다(LLM 아님)
-            text = f"{text}\n\n출처: {source.citation()}"
-        # 시각화할 수 없는 경우(차트 데이터 없음)는 통과로 본다. 요청했는데 못 그렸으면 chart_note가 이유를 말한다.
-        checks["chart"] = state.get("chart") is not None or state["stat"].chart is None
-        ok = checks["source"] and checks["chart"]
-        thought = "" if ok else ", ".join(k for k in ("source", "chart") if not checks[k]) + " 보완"
-        return {"answer_text": text, "review": checks, "trace": step(state, "review", "pass" if ok else "fixed", "code", thought)}
+        args = {"text": answer.text, "source": answer.source.model_dump(mode="json") if answer.source else None,
+                "numbers_verified": answer.numbers_verified, "chart_drawn": state.get("chart") is not None,
+                "chart_available": state["stat"].chart is not None}
+        got = call_tool(review_answer, args, config).artifact
+        return {"answer_text": got["text"], "review": got["review"],
+                "trace": step(state, "review", "pass" if got["ok"] else "fixed", "code", got["thought"])}
 
     def finalize_node(state: AgentState, config: RunnableConfig) -> dict:
         """outcome과 답 메시지를 정한다. 답한 표는 다음 턴의 "그 표"(active_table)가 되고, 해석된 질문과 차트 데이터는

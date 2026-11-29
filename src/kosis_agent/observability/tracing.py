@@ -60,6 +60,20 @@ def resource(environment: str, **attributes: Any) -> Resource:
                             **{k: v for k, v in attributes.items() if v is not None}})
 
 
+# T3-70: phase 1 step records (StatOutput.spans) -> the live phase 1 graph node(s) that ran that step. A record is drawn
+# as a child of that node span, at the node's start (phase 1's own clock starts before its graph, so records placed by
+# the tool's start drift early). First name that ran wins (plan_multi_llm is the multi-table graph's plan node).
+STEP_NODES = {
+    "analyze.rules": ("plan_rules",),
+    "analyze.llm_fill": ("plan_fill_llm",), "analyze.llm_fill_retry": ("plan_fill_llm",),
+    "analyze.llm_plan": ("plan_write_llm", "plan_multi_llm"), "event_lookup": ("plan_write_llm", "plan_multi_llm"),
+    "analyze.llm_plan_retry": ("plan_write_llm", "plan_multi_llm"),
+    "compose": ("compose_llm",), "fallback_chatbot": ("fallback_chatbot",),
+}
+# Steps whose "error" status means "the rules could not do it, an LLM takes over" (a hand-off, not a failure): drawn
+# without ERROR status, with kosis.step.handoff=true (T3-70: they made span_error_turn_rate read as a failure rate).
+HANDOFF_STEPS = frozenset({"analyze.rules"})
+
 MAX_ERROR_TEXT = 2048  # span에 남기는 오류 문자열(메시지·스택트레이스·상태 설명)의 최대 길이 (T3-44)
 
 
@@ -133,7 +147,7 @@ class LiveSpans(BaseCallbackHandler):
         self._started: dict[UUID, tuple[str, float]] = {}  # chat model run -> (model, perf_counter) (메트릭)
         self._models: dict[UUID, str] = {}  # tool run -> stage 2 model (search_tables metadata)
         self._top: UUID | None = None  # 그래프 최상위 실행 (부모 없는 첫 chain) = 이 턴
-        self._tool_nodes: dict[UUID, set[str]] = {}  # tool run -> 그 안에서 실시간으로 연 노드 이름 (단계 기록 중복 방지)
+        self._tool_nodes: dict[UUID, dict[str, list[Span]]] = {}  # tool run -> 그 안에서 실시간으로 연 노드 (이름 -> span)
         meter = meter or metrics.NoOpMeter("kosis-agent")
         self._token_usage = meter.create_histogram(
             "gen_ai.client.token.usage", unit="{token}", description="Number of input and output tokens used")
@@ -203,12 +217,12 @@ class LiveSpans(BaseCallbackHandler):
             self._parents[run_id] = parent_run_id
             return
         self._nodes.add(run_id)
-        self._open(node, run_id, parent_run_id)
+        span = self._open(node, run_id, parent_run_id)
         up = parent_run_id  # 이 노드를 품은 툴 (실전 1·2 그래프는 툴 안에서 돈다)
         while up is not None and up not in self._tool_nodes:
             up = self._parents.get(up)
         if up is not None:
-            self._tool_nodes[up].add(node)
+            self._tool_nodes[up].setdefault(node, []).append(span)
 
     def on_chain_end(self, outputs, *, run_id: UUID, **kwargs: Any) -> None:
         if run_id == self._top:
@@ -226,7 +240,7 @@ class LiveSpans(BaseCallbackHandler):
         name = kwargs.get("name") or (serialized or {}).get("name") or "tool"
         if (model := (kwargs.get("metadata") or {}).get(STAGE2_MODEL)) is not None:
             self._models[run_id] = model
-        self._tool_nodes[run_id] = set()
+        self._tool_nodes[run_id] = {}
         self._open(TOOL_PREFIX + name, run_id, parent_run_id, **{
             "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name,
             "gen_ai.tool.call.id": kwargs.get("tool_call_id"),
@@ -236,17 +250,21 @@ class LiveSpans(BaseCallbackHandler):
         span = self._spans.get(run_id)
         if span is not None:
             steps = getattr(getattr(output, "artifact", None), "spans", None)
-            self._step_spans(span, steps, self._tool_nodes.get(run_id, set()))
+            self._step_spans(span, steps, self._tool_nodes.get(run_id, {}))
             self._stage2_span(span, steps, self._models.pop(run_id, None))
         self._tool_nodes.pop(run_id, None)
         self._end(run_id, **{"gen_ai.tool.call.result": to_json(output)})
 
-    def _step_spans(self, tool_span: Span, steps: list[dict] | None, live: set[str] = frozenset()) -> None:
-        """툴 안쪽 단계 기록(실전 1 StatOutput.spans: name·start_ms·duration_ms·status·attributes)을 툴 span의 자식으로 남긴다.
+    def _step_spans(self, tool_span: Span, steps: list[dict] | None, live: dict[str, list[Span]] | None = None) -> None:
+        """툴 안쪽 단계 기록(실전 1 StatOutput.spans: name·start_ms·duration_ms·status·attributes)을 span으로 남긴다.
 
-        live = 이 툴 안에서 콜백으로 이미 연 노드 이름. 실전 1 그래프 노드(judge·compute 등)는 실시간 node span으로 열리므로
-        같은 이름의 단계 기록은 다시 만들지 않는다(T3-32에서 발견: judge가 두 번 찍힘). LLM 단계는 토큰 속성이 기록에만
+        live = 이 툴 안에서 콜백으로 이미 연 노드(이름 -> span). 실전 1 그래프 노드(judge·compute 등)는 실시간 node span으로
+        열리므로 같은 이름의 단계 기록은 다시 만들지 않는다(T3-32에서 발견: judge가 두 번 찍힘). LLM 단계는 토큰 속성이 기록에만
         있으므로 이름이 겹쳐도 남긴다.
+
+        T3-70: 같은 일을 한 실시간 노드가 있으면(STEP_NODES: analyze.llm_fill → plan_fill_llm 등) 기록을 그 노드 span의
+        자식으로, 그 노드 시작 시각 기준으로 놓는다. 한 노드의 기록끼리 간격은 실전 1 시계 그대로다. 노드가 없으면 예전처럼
+        툴 span 아래, 툴 시작 기준이다. HANDOFF_STEPS(analyze.rules)의 error는 규칙 → LLM 넘김이라 ERROR로 찍지 않는다.
 
         실전 1 HCX 호출은 LangChain 모델이 아니라서(urllib) on_chat_model_start가 불리지 않는다. 그래서 실전 1이 이미
         재 둔 단계 시간을 끝난 뒤에 옮긴다(T3-30). start_ms·duration_ms가 없는 기록(실전 2 trace 항목 등)은 건너뛴다.
@@ -256,14 +274,17 @@ class LiveSpans(BaseCallbackHandler):
         재시도 단계(analyze.llm_plan_retry 등)도 호출 하나로 센다. 한 단계 안의 추가 요청(JSON 형식 재시도·HTTP 재시도)은
         실전 1이 llm.attempts(그 단계의 모델 요청 수)로 남기고 호출 수에는 넣지 않는다.
         """
+        live = live or {}
         started = getattr(tool_span, "start_time", None)  # 기록하지 않는 span(NoOp)에는 시작 시각이 없다
-        context = trace.set_span_in_context(tool_span)
+        placed: list[tuple[dict, Span | None, dict, bool]] = []
         for step in steps or []:
             if not isinstance(step, dict) or "start_ms" not in step or "duration_ms" not in step:
                 continue
             attributes = {k: v for k, v in (step.get("attributes") or {}).items()
                           if isinstance(v, (str, bool, int, float))}
             error = step.get("status") == "error"
+            if error and step.get("name") in HANDOFF_STEPS:
+                error, attributes["kosis.step.handoff"] = False, True
             if (model := attributes.get("gen_ai.request.model")) is not None:
                 attributes["gen_ai.operation.name"] = CHAT
                 if error:  # 실전 1 llm.status (format_error | timeout | api_error | input_too_long)가 실패 이유
@@ -275,12 +296,35 @@ class LiveSpans(BaseCallbackHandler):
                 continue  # 같은 단계가 이미 실시간 node span으로 있다
             if started is None:
                 continue
-            begin = started + int(float(step["start_ms"]) * 1e6)
-            span = self.tracer.start_span(str(step.get("name", "step")), context=context, start_time=begin,
-                                          attributes=attributes)
+            node = self._node_of(step, live, started)
+            placed.append((step, node, attributes, error))
+        first: dict[int, float] = {}  # node span id -> 그 노드에 놓인 첫 기록의 start_ms
+        for step, node, _, _ in placed:
+            if node is not None:
+                first.setdefault(id(node), float(step["start_ms"]))
+        for step, node, attributes, error in placed:
+            if node is None:
+                begin, parent = started + int(float(step["start_ms"]) * 1e6), tool_span
+            else:
+                begin = node.start_time + int((float(step["start_ms"]) - first[id(node)]) * 1e6)
+                parent = node
+            span = self.tracer.start_span(str(step.get("name", "step")), context=trace.set_span_in_context(parent),
+                                          start_time=begin, attributes=attributes)
             if error:
                 span.set_status(Status(StatusCode.ERROR))
             span.end(end_time=begin + int(float(step["duration_ms"]) * 1e6))
+
+    @staticmethod
+    def _node_of(step: dict, live: dict[str, list[Span]], started: int) -> Span | None:
+        """기록 하나가 속한 실시간 노드 span: STEP_NODES의 이름으로 연 노드 중, 툴 시작 기준 추정 시각에 시작이 가장 가까운 것
+        (compose_llm처럼 같은 노드가 여러 번 돈 경우). 없으면 None."""
+        names = STEP_NODES.get(str(step.get("name")), ())
+        spans = next((live[n] for n in names if live.get(n)), [])
+        spans = [s for s in spans if getattr(s, "start_time", None) is not None]
+        if not spans:
+            return None
+        guess = started + int(float(step["start_ms"]) * 1e6)
+        return min(spans, key=lambda s: abs(s.start_time - guess))
 
     def _stage2_span(self, tool_span: Span, steps: list[dict] | None, model: str | None) -> None:
         """실전 2 rerank2 항목(SearchOutput.spans: node·seconds·stage2_*)을 툴 span 아래 `chat <model>` span으로 남긴다.

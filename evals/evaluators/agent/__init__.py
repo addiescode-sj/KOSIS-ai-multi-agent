@@ -43,7 +43,8 @@ from evals.evaluators.agent.chart import grade_chart, table_numbers, turn_values
 from evals.evaluators import alternates
 from evals.evaluators.agent.numbers import AlternateOf, combined_value, grade_numbers, stat_answer, stat_answers, turn_alternates
 from evals.evaluators.agent.state import STATE_TOOLS, first_key, grade_state, refused, refused_parts, state_key
-from evals.evaluators.agent.tools import final_calls, grade_tools
+from evals.evaluators.agent.steps import step_record
+from evals.evaluators.agent.tools import action_calls, final_calls, grade_tools
 from evals.schemas import AgentScenario, CalcItem, TurnExpect
 
 __all__ = ["ERRORS", "Grounds", "STATE_TOOLS", "aggregate", "combined_value", "final_calls", "first_key", "grade_conversation",
@@ -53,8 +54,9 @@ __all__ = ["ERRORS", "Grounds", "STATE_TOOLS", "aggregate", "combined_value", "f
 ERRORS = {  # error -> what it means (report legend)
     "run_failure": "턴 실행 실패 (예외)",
     "missing_call": "정답에 있는 툴을 부르지 않음",
-    "extra_call": "정답에 없는 툴을 부름 (불필요 호출)",
-    "wrong_order": "툴은 맞는데 순서가 다름",
+    "extra_call": "결과를 만드는 툴(summarize_stat·make_chart·combine_values)을 정답에 없는데(또는 더 많이) 부름. "
+                  "판단·검색 단계 툴과 search_tables는 불러도 감점 없음 (T3-70)",
+    "wrong_order": "정답 툴이 정답 순서로 나오지 않음 (선택 툴은 사이에 끼어도 됨)",
     "wrong_args": "툴 인자 필드가 정답과 다름",
     "lost_state": "턴이 끝난 표가 정답 표와 다름 (지시어·조건 이월 실패 포함)",
     "missed_refusal": "거절해야 할 턴에 답함",
@@ -62,6 +64,8 @@ ERRORS = {  # error -> what it means (report legend)
     "wrong_numbers": "summarize_stat 답이 L3 채점에서 PASS가 아님",
     "unsupported_final_number": "최종 답 문장에 질문·사실 값·합산 결과에 없는 숫자 (반올림·만·천·억 단위 허용)",
     "missing_source": "답한 summarize_stat의 출처(조사명·통계표명)가 최종 답에 없음",
+    "llm_number_hallucination": "LLM이 숫자를 쓴 답(실전 1 numbers_origin=model, 계산 모듈 건너뜀)에 답한 표·질문에 없는 숫자 "
+                                "(반올림 허용). LLM 개입 자체는 오류가 아님 (T3-70)",
     "chart_data_mismatch": "차트(그린 ChartSpec 점)에 summarize_stat 사실 값이 아닌 숫자가 그려짐",
     "wrong_chart_type": "차트 종류 말이 없는 턴에서 그린 차트 계열(막대·꺾은선·원형)이 기대 종류와 다름",
 }
@@ -86,7 +90,7 @@ def grade_turn(expect: TurnExpect, record: dict, calc: dict[str, CalcItem], cell
     T3-42: tables that hold every golden cell value of the turn's calc_qid(s) (evaluators.alternates), plus `carried`
     (accepted earlier in the conversation for the same expected table), count as right for state and tool arguments,
     as they do for the numbers. value_alternates lists them."""
-    every = record.get("calls") or []
+    every = action_calls(record.get("calls") or [])  # T3-70: step tools are read by steps.py, not by these graders
     calls = final_calls(every)
     found = sorted(set(turn_alternates(expect, calls, calc, alternate_of)) | set(carried))
     if found:
@@ -96,10 +100,11 @@ def grade_turn(expect: TurnExpect, record: dict, calc: dict[str, CalcItem], cell
     numbers, number_errors = grade_numbers(expect, record, calls, calc, cells_of, alternate_of)
     chart, chart_errors = grade_chart(expect, calls, chart_facts if chart_facts is not None else turn_values(calls) or [],
                                       values_of)
-    answer, answer_errors = grade_answer(record, calls, grounds)
+    answer, answer_errors = grade_answer(record, calls, grounds, values_of)
     errors = (["run_failure"] * bool(record.get("error")) + tool_errors + state_errors + number_errors + chart_errors
               + answer_errors)
-    return {**tools, **state, **numbers, "expected_table": expect.table_key, "alt_attempts": len(every) - len(calls),
+    return {**tools, **state, **numbers, **step_record(record.get("calls") or []),
+            "expected_table": expect.table_key, "alt_attempts": len(every) - len(calls),
             "value_alternates": found,
             **chart, **answer, "errors": errors, "passed": not errors}
 
@@ -187,12 +192,20 @@ def _metrics(rows: list[dict]) -> dict:
         "combine_accuracy": rate(combine), "n_combine": len(combine),
         "unsupported_final_number_turns": sum(bool(r["unsupported_numbers"]) for r in rows),
         "missing_source_turns": sum(bool(r.get("missing_sources")) for r in rows),
+        # T3-70: turns whose answer numbers a model wrote, and those with a number the table does not hold
+        "llm_number_turns": sum(bool(r.get("llm_numbers")) for r in rows),
+        "llm_hallucination_turns": sum(bool(r.get("hallucinated_numbers")) for r in rows),
         # T3-37: turns that expect make_chart, their drawn data vs the facts, and the automatic chart choice
         "chart_turn_pass": rate([r["passed"] for r in charts]), "n_chart_turns": len(charts),
         "chart_data_accuracy": rate([r["chart_data_ok"] for r in rows if r.get("chart_data_ok") is not None]),
         "n_chart_data": sum(r.get("chart_data_ok") is not None for r in rows),
         "auto_chart_agreement": rate([r["auto_chart_ok"] for r in auto]), "n_auto_chart": len(auto),
         "auto_chart_confusion": dict(sorted(Counter(f"{r['auto_chart']}→{r['chart_kind'] or '-'}" for r in auto).items())),
+        # T3-70: pipeline step tools (optional, never an error): calls per turn and wasted candidate searches
+        "step_calls_per_turn": {name: sum((r.get("step_calls") or {}).get(name, 0) for r in rows) / n
+                                for name in sorted({k for r in rows for k in (r.get("step_calls") or {})})} if n else {},
+        "wasted_candidate_turns": sum(bool(r.get("wasted_candidates")) for r in rows),
+        "n_candidate_turns": sum(bool((r.get("step_calls") or {}).get("retrieve_candidates")) for r in rows),
         "errors": dict(Counter(e for r in rows for e in r["errors"])),
         "first_failed_turn": {str(k): v for k, v in sorted(first_fail.items())},
     }

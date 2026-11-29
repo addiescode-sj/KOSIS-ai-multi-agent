@@ -102,7 +102,9 @@ flowchart TD
 | `review` | 출처 줄(`출처: KOSIS / 조사명 / 통계표명`)이 없으면 코드가 붙임. 요청한 차트가 그려졌는지 기록 | — | — |
 | `finalize` | outcome과 답 메시지 결정. 답한 표·질문·차트를 다음 턴용(`active_*`)으로 저장 | — | — |
 
-판단 단계(understand·rewrite·review)는 일부러 **툴로 만들지 않았다.** 툴로 만들면 agent 채점이 extra_call로 감점한다.
+T3-70부터 판단·검색 단계도 툴이다: `classify_question`(understand) · `rewrite_question`(rewrite) · `retrieve_candidates`(candidates·미리 검색, multi의 하위 질문마다) · `review_answer`(review).
+채점은 이 단계 툴과 `search_tables`를 **선택 툴**로 본다(불러도 감점 없음). 결과를 만드는 툴(`summarize_stat`·`make_chart`·`combine_values`)을 골든에 없는데 부른 경우만 `extra_call`이다.
+툴 명세·span 구조·프롬프트는 [pipeline-tracing-map.md](pipeline-tracing-map.md).
 
 ## 5. 멀티턴: 턴 사이에 남는 상태
 

@@ -483,8 +483,11 @@ uv run python -m evals.run_eval --layer agent --stage <이름> --split dev --age
 | pass^k | `--repeat k`번 모두 성공한 시나리오의 비율 | 결정적 |
 | 요청당 비용·지연 | 턴 = 요청 1건. `ops.json`의 p50·p95 지연, LLM 호출 수, 토큰, 비용 (`ops_history.jsonl`에 누적). 비용은 턴의 **모델별 토큰**(`tokens_by_model`: 해석기 gpt-4o-mini + 실전 1 HCX + rerank2)에 `evals/pricing.json` 단가를 모델마다 곱한다(T3-39). 단가 없는 모델이 하나라도 있거나 통화가 섞이면 합계는 없음으로 두고 모델별 토큰만 보인다. HCX 단가(KRW)는 아직 null: 공식 가격표(ncloud.com CLOVA Studio `#pricing`)가 스크립트로 그려져 자동으로 읽지 못했다(T3-38, 출처는 `pricing.json` `_note`). 브라우저로 확인해 `_source`와 함께 채운다. Gemma(자체 호스팅)는 0원 vs GPU 시간 환산을 팀이 정할 때까지 null | 결정적 |
 
+툴 세 부류 (T3-70): **필수** = 골든 `expect.tools`(안 부르면 `missing_call`) · **선택** = `classify_question`·`rewrite_question`·`retrieve_candidates`·`review_answer`·`search_tables`(골든에 없어도 감점 없음) · **결과** = `summarize_stat`·`make_chart`·`combine_values`(골든에 없는데, 또는 더 많이 부르면 `extra_call`: 답할 수 없는 질문에 계산·답 문장, 거절할 턴에 차트). `wrong_order`는 골든 툴이 그 순서로 나오는지만 본다(선택 툴이 끼어도 됨). 단계 툴은 다른 채점기에 넣기 전에 빼고(`action_calls`), `evaluators/agent/steps.py`가 단계 호출 수·버려진 후보 검색(`wasted_candidate_turns`)·분류 라벨(classify_question 기록)을 따로 센다.
+
 턴 오류: `run_failure` 실행 실패 · `missing_call` · `extra_call` · `wrong_order` · `wrong_args` · `lost_state`(지시어·조건 이월 실패 포함) · `missed_refusal` · `false_refusal`
-(거절 = 검색 `route` `refuse` 또는 `summarize_stat` `outcome` `refused`, 또는 툴을 하나도 안 부름. `refuse_parts`가 있으면 하위 질문마다) · `wrong_numbers` · `unsupported_final_number` · `missing_source` ·
+(거절 = 검색 `route` `refuse` 또는 `summarize_stat` `outcome` `refused`, 또는 단계 툴 말고는 툴을 하나도 안 부름. `refuse_parts`가 있으면 하위 질문마다) · `wrong_numbers` · `unsupported_final_number` · `missing_source` ·
+`llm_number_hallucination`(T3-70: LLM이 숫자를 쓴 답 `numbers_origin=model`에 답한 표의 값·라벨, 질문 숫자, 문장의 연도 어디에도 없는 숫자. 반올림 허용. LLM 개입 자체는 오류가 아님. `evals.compare` 가드레일 위반) ·
 `chart_data_mismatch`(차트에 사실·표 데이터가 아닌 숫자, T3-37) · `wrong_chart_type`(종류 말 없는 턴에서 make_chart를 불렀는데 계열이 다름, T3-37; 안 불렀으면 `missing_call`만).
 에이전트 계층의 `wrong_numbers`(L3 채점)는 출처 검사를 끄고(`grade(..., cite=False)`) 최종 답의 출처는 `missing_source`로 따로 센다. 예외가 난 실행은 거기서 멈추고 남은 턴은 `run_failure`다.
 

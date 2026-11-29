@@ -1,23 +1,23 @@
 """실전 2 검색을 두 몫으로 나눠 돈다 (T3-60, T3-09 실험 S3·S4에서 옮김). phase2 submodule은 고치지 않는다.
 
-    candidates 노드: parse → condition → [embed] → 목록들 → fuse → [rerank1]   — LLM 없음, 후보만
-    search 노드:     search_tables 툴 = [rerank2(Qwen)] → gate → to_output      — 고르기·거절
+    retrieve_candidates 툴: parse → condition → [embed] → 목록들 → fuse → [rerank1]   — LLM 없음, 후보만
+    search_tables 툴:       [rerank2(Qwen)] → gate → to_output                     — 고르기·거절
 
 phase2 graph/search.graph_nodes의 노드(이름·함수)를 그대로 써서 작은 그래프 둘로 묶는다. 연결은 add_search_edges와 같다
 (목록 dense·BM25·질문 색인은 병렬, fuse가 모두 기다림). 그래서 둘을 이어 돌면 run_search와 같은 결과이고, 검색 노드
-trace 항목(SSE 노드 이벤트)과 SearchOutput.spans도 기존과 같다. 달라지는 것은 후보 몫의 노드가 search_tables 툴 span 밖
-(candidates 노드 또는 미리 검색이면 understand 노드 아래)에서 돈다는 점이다. evals의 retrieve_ms는 툴 span 시간만
-더하므로 검색 시간에서 후보 몫이 빠진다. 지연 비교는 턴 전체 시간으로 한다.
+trace 항목(SSE 노드 이벤트)과 SearchOutput.spans도 기존과 같다. T3-70부터 후보 몫도 툴(retrieve_candidates)이라
+`execute_tool retrieve_candidates` span 아래에서 돈다. evals의 retrieve_ms는 search_tables 툴 span 시간만 더하므로
+검색 시간에서 후보 몫이 빠진다. 지연 비교는 턴 전체 시간으로 한다.
 
 후보 몫의 중간 상태는 보관함에 (대화 thread_id, 질문)으로 둔다. search_tables 툴이 그것을 꺼내 rerank2·gate를 마저
 돈다. 그래서 툴 인자는 기존처럼 question 하나이고, 툴 결과도 기존과 같은 SearchOutput이다. 보관함에 없으면(후보 몫 없이
-툴만 부른 경우: multi 노드) 툴이 처음부터 다 돈다.
+search_tables만 부른 경우) 툴이 처음부터 다 돈다.
 
-미리 검색: understand가 판단(Qwen)을 시작할 때 prefetch(원문)가 옆 스레드에서 후보 몫을 미리 돌린다. candidates 노드가
-같은 질문이면 그 결과를 기다려 쓰고(다시 찾지 않음), 다른 질문(재작성·이월)이면 다시 찾는다. 쓰이지 않은 미리 검색은
-finalize에서 끝나기를 기다렸다 버린다(검색 span이 다음 턴 기록으로 넘어가지 않게). 미리 검색은 stream 이벤트를 바로
-내지 않고 candidates 노드가 쓸 때 한꺼번에 낸다(턴이 끝난 뒤 writer를 부르지 않게). 툴 span이 없어서 쓰지 않아도
-extra_call이 생기지 않는다.
+미리 검색: understand가 판단(Qwen)을 시작할 때 retrieve_candidates 툴을 미리 검색 표시로 옆 스레드에서 부른다(T3-70:
+미리 검색도 툴 호출로 남는다). candidates 노드가 같은 질문이면 그 결과를 기다려 쓰고(툴을 다시 부르지 않음 = 같은 질문의
+검색은 호출 1회), 다른 질문(재작성·이월)이면 툴을 다시 부른다. 쓰이지 않은 미리 검색은 finalize에서 끝나기를 기다렸다
+버린다(검색 span이 다음 턴 기록으로 넘어가지 않게). 그 호출은 턴 기록에 남고, 평가가 버려진 미리 검색(낭비)으로 센다.
+미리 검색은 stream 이벤트를 바로 내지 않고 candidates 노드가 쓸 때 한꺼번에 낸다(턴이 끝난 뒤 writer를 부르지 않게).
 
 검색 모듈이 SearchModule이 아니면(테스트 가짜: stream만 있음) 나누지 않고 search.stream 전체를 툴에서 한 번 돈다.
 """
@@ -28,6 +28,7 @@ import contextvars
 import logging
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
@@ -113,31 +114,38 @@ class SearchSteps:
 
     # ------------------------------------------------------------ 후보 · 고르기
 
-    def prefetch(self, question: str, config: dict | None = None) -> None:
-        """understand 판단과 동시에 후보 몫을 옆 스레드에서 미리 돌린다(기다리지 않음). 콜백(span)은 지금 노드 아래로 열린다."""
+    def prefetch(self, question: str, config: dict | None, start: Callable[[], SearchState | None]) -> None:
+        """understand 판단과 동시에 후보 몫을 옆 스레드에서 미리 돌린다(기다리지 않음).
+
+        start = retrieve_candidates 툴을 미리 검색 표시(PREFETCH)로 부르는 함수(T3-70: 미리 검색도 툴 호출로 남는다).
+        콜백(span)은 지금 노드 아래로 열린다."""
         if not self.split:
             return
         with self._lock:
             if self._pool is None:
                 self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="kosis-prefetch")
             run = contextvars.copy_context().run
-            self._prefetched[(thread_of(config), question)] = self._pool.submit(
-                run, self._run, self.candidates_graph, SearchState(question=question), False)
+            self._prefetched[(thread_of(config), question)] = self._pool.submit(run, start)
 
-    def _take_prefetched(self, question: str, config: dict | None) -> SearchState | None:
+    def use_prefetched(self, question: str, config: dict | None = None) -> bool:
+        """같은 질문을 미리 찾아 뒀으면 끝나기를 기다려 보관함에 옮기고 True(retrieve_candidates를 다시 부르지 않음).
+        미리 찾은 것이 없거나 실패했으면 False(candidates 노드가 툴을 부른다)."""
         with self._lock:
             future = self._prefetched.pop((thread_of(config), question), None)
         if future is None:
-            return None
+            return False
         try:
             state = future.result()
         except Exception as error:  # noqa: BLE001 - 미리 검색 실패: candidates 노드가 다시 찾는다
             log.warning("prefetch failed, searching again: %s: %s", type(error).__name__, error)
-            return None
+            return False
+        if state is None:
+            return False
         if writer := stream_writer():  # 미리 검색이 미뤄 둔 진행 이벤트를 이제 낸다
             for name, entry in state.trace.items():
                 writer((name, entry))
-        return state
+        self._keep(question, config, state)
+        return True
 
     def settle(self, config: dict | None = None) -> None:
         """턴 끝: 이 대화에서 쓰이지 않은 미리 검색이 끝나기를 기다렸다 버린다."""
@@ -151,14 +159,17 @@ class SearchSteps:
             except Exception:  # noqa: BLE001 - 버리는 결과
                 pass
 
-    def retrieve_candidates(self, question: str, config: dict | None = None) -> None:
-        """후보 몫(candidates 노드): 후보까지 돌려 보관함에 둔다. 같은 질문을 미리 찾아 뒀으면 그것을 기다려 쓴다.
-        나누지 않는 모듈이면 아무것도 하지 않는다(search_tables 툴이 전체를 돎)."""
+    def collect(self, question: str, config: dict | None = None, prefetch: bool = False) -> SearchState | None:
+        """후보 몫(retrieve_candidates 툴 안): 후보까지 돌린다. 미리 검색이 아니면 보관함에 둔다(search_tables가 꺼냄).
+        나누지 않는 모듈이면 아무것도 하지 않고 None(search_tables 툴이 전체를 돎)."""
         if not self.split:
-            return
-        state = self._take_prefetched(question, config)
-        if state is None:
-            state = self._run(self.candidates_graph, SearchState(question=question))
+            return None
+        state = self._run(self.candidates_graph, SearchState(question=question), emit=not prefetch)
+        if not prefetch:
+            self._keep(question, config, state)
+        return state
+
+    def _keep(self, question: str, config: dict | None, state: SearchState) -> None:
         with self._lock:
             self._pending[(thread_of(config), question)] = state
             while len(self._pending) > KEEP:
