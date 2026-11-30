@@ -7,13 +7,14 @@ import { SearchResults } from "@/components/search/search-results";
 import { makeQueryClient } from "@/lib/query/client";
 import { searchTables } from "@/lib/search/search-tables.server";
 import { tablesQuery } from "@/lib/search/tables";
+import { COPY } from "@/lib/copy";
 
 // A development screen (POST /dev/tools/search_tables, api.md 8장). Hybrid: the shell is prerendered (fallback
 // below); per request the server starts the table search without waiting for it and hands the pending query to the
 // browser, which picks it up with useSuspenseQuery.
 export default function Page({ searchParams }: PageProps<"/search">) {
   return (
-    <Suspense fallback={<AppShell title="검색 결과" sub="대화와 통계표를 검색합니다"><div /></AppShell>}>
+    <Suspense fallback={<AppShell title={COPY.search.title} sub={COPY.search.sub}><div /></AppShell>}>
       {searchParams.then(({ q }) => <SearchData q={(typeof q === "string" ? q : "").trim()} />)}
     </Suspense>
   );

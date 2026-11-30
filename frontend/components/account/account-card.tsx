@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Avatar } from "./avatar";
 import { LogoutDialog } from "./logout-dialog";
 import { useMember } from "./use-member";
+import { COPY } from "@/lib/copy";
 
 // Sidebar footer for a member: name → settings, and logout
 export function AccountCard() {
@@ -15,11 +16,11 @@ export function AccountCard() {
   if (!member) return null;
   return (
     <div className="rounded-xl bg-canvas p-3">
-      <Link href="/settings" title="개인정보 수정" className="group flex items-center gap-3 rounded-lg p-1 hover:bg-surface">
+      <Link href="/settings" title={COPY.account.editProfile} className="group flex items-center gap-3 rounded-lg p-1 hover:bg-surface">
         <Avatar name={member.name} color={member.color} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium group-hover:text-accent-fg">{member.name}</p>
-          <p className="text-xs text-mute">개인정보 수정</p>
+          <p className="text-xs text-mute">{COPY.account.editProfile}</p>
         </div>
         <ChevronRight size={16} className="text-mute group-hover:text-brand-fg" />
       </Link>
@@ -28,7 +29,7 @@ export function AccountCard() {
         onClick={() => setLogout(true)}
         className="mt-2.5 flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-surface text-[13px] font-medium text-ink hover:bg-surface-2"
       >
-        <LogOut size={14} />로그아웃
+        <LogOut size={14} />{COPY.account.logout}
       </button>
       <LogoutDialog open={logout} onOpenChange={setLogout} />
     </div>

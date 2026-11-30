@@ -29,6 +29,7 @@ import { Composer } from "./composer";
 import { FeatureCard } from "./feature-card";
 import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
+import { COPY } from "@/lib/copy";
 
 // One conversation. `/` starts a new one (empty state = the prototype home); the first question moves the URL to
 // /chat/<id> without a remount. The backend thread_id from `meta` goes back with the next question so follow-ups
@@ -143,10 +144,10 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   const failure = lastAnswer?.parts.findLast((p) => p.type === "data-failure");
   const canRetry = !(failure?.type === "data-failure" && failure.data.status === 422); // bad input: the same again fails
 
-  if (messages.length === 0) return <Home prefill={prefill} onSend={send} note={!member ? "대화는 이 탭에만 저장됩니다" : keeps ? "대화는 계정에 저장됩니다" : "대화 기록 저장이 꺼져 있습니다"} />;
+  if (messages.length === 0) return <Home prefill={prefill} onSend={send} note={!member ? COPY.home.note.guest : keeps ? COPY.home.note.saved : COPY.home.note.off} />;
 
   return (
-    <AppShell title={titleOf(messages)} sub={!member ? "대화 · 이 탭에 저장됨" : keeps || initial ? "대화 · 계정에 저장됨" : "대화 · 저장하지 않음 (설정에서 변경)"}>
+    <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
       <div className="flex gap-6">
       <ConversationHistory activeId={activeId} />
       <div className="lit-surface mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5" data-active={lit || undefined}>
@@ -170,39 +171,35 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
           <Card role="alert" className="flex items-start gap-4 p-6">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-wash text-danger"><CircleAlert size={19} /></span>
             <div className="min-w-0 flex-1">
-              <h2 className="text-[17px] font-semibold">응답을 마치지 못했습니다</h2>
+              <h2 className="text-[17px] font-semibold">{COPY.streamError.title}</h2>
               <p className="mt-1.5 text-sm break-words text-sub">{error.message}</p>
             </div>
-            {canRetry && <Button onClick={retry}><RotateCw />다시 시도</Button>}
+            {canRetry && <Button onClick={retry}><RotateCw />{COPY.streamError.retry}</Button>}
           </Card>
         )}
         <div ref={bottom} />
-        <Composer busy={busy} onSend={send} onStop={stopAnswer} placeholder="이어서 질문하세요. 예: 같은 기간 서울은?" />
+        <Composer busy={busy} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp} />
       </div>
       </div>
     </AppShell>
   );
 }
 
-const FEATURES = [
-  { icon: Calculator, t: "정확한 수치", d: "숫자는 AI가 추측하지 않습니다. 코드가 통계표에서 직접 계산합니다." },
-  { icon: FileCheck2, t: "명확한 출처", d: "모든 답변에 KOSIS 조사명, 통계표명, 원본 링크를 함께 제공합니다." },
-  { icon: MessageSquareText, t: "자연어 검색", d: "표 이름을 몰라도 됩니다. 평소 말로 질문하면 맞는 표를 찾아 드립니다." },
-];
+const FEATURES = [Calculator, FileCheck2, MessageSquareText].map((icon, i) => ({ icon, ...COPY.home.features[i] }));
 
 function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: string) => void; note: string }) {
   const [text, setText] = useState(prefill ?? "");
   const lit = useLit();
   return (
-    <AppShell title="새 대화">
-      <div className="mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10">
+    <AppShell title={COPY.home.title}>
+      <div className="lit-surface mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10" data-active>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-accent-fg">
-          <Sparkles size={13} />KOSIS 국가통계 기반
+          <Sparkles size={13} />{COPY.home.badge}
         </span>
-        <h2 className="mt-5 text-[28px] leading-tight font-bold tracking-tight md:text-[34px]">
-          표 이름을 몰라도 됩니다.<br />말로 물으면 <span className="text-brand-fg">정확한 국가통계</span>를 찾아 드립니다.
+        <h2 className="mt-5 text-[28px] whitespace-normal leading-tight font-bold tracking-tight md:text-[34px]">
+          {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
         </h2>
-        <p className="mt-4 text-[15px] text-sub">코드가 직접 계산한 수치와 출처를 함께 제공합니다.</p>
+        <p className="mt-4 text-[15px] text-sub">{COPY.home.lead}</p>
 
         {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
         <form onPointerMove={lit.onPointerMove} onSubmit={(e) => { e.preventDefault(); onSend(text); }}
@@ -220,14 +217,14 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
                   onSend(text);
                 }
               }}
-              placeholder="궁금한 통계를 평소 말로 입력하세요"
-              aria-label="질문"
+              placeholder={COPY.home.placeholder}
+              aria-label={COPY.composer.label}
               maxLength={QUESTION_MAX}
               className="w-full resize-none bg-transparent px-3 pt-2 text-[15px] outline-none placeholder:text-mute"
             />
             <div className="flex items-center justify-between border-t border-line px-2 pt-3">
               <span className="text-xs text-mute">{note}</span>
-              <Button type="submit" disabled={!text.trim()} className="duration-500 group-data-typing:shadow-glow-lg"><ArrowUp />바로 질문하기</Button>
+              <Button type="submit" disabled={!text.trim()} className="duration-500 group-data-typing:shadow-glow-lg"><ArrowUp />{COPY.home.submit}</Button>
             </div>
         </form>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -243,7 +240,7 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
           {FEATURES.map((f) => (
             <LazyScrollReveal key={f.t}>
               <FeatureCard>
-                <span className="flex size-10 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-accent-fg transition-shadow duration-500 group-hover:text-glow group-hover:shadow-[0_0_18px_rgba(59,116,246,0.6)]"><f.icon size={18} /></span>
+                <span className="flex size-10 items-center justify-center rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white shadow-[0_4px_12px_rgba(34,87,232,0.28)] transition-shadow duration-500 group-hover:shadow-glow-md"><f.icon size={18} /></span>
                 <h3 className="mt-4 text-[15px] font-semibold">{f.t}</h3>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-sub">{f.d}</p>
               </FeatureCard>

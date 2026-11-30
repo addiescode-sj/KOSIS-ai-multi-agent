@@ -3,6 +3,7 @@ import { expect, test } from "@jest/globals";
 import {
   droppedFailure, EXHAUSTED, failureFromEvent, failureFromStatus, finalMessage, MAX_RECONNECTS, retryKind, shouldReconnect,
 } from "./reconnect.ts";
+import { COPY } from "../copy.ts";
 
 test("retry_kind: the button on the first attempt, this proxy on a reconnect, none without retry_of (T3-68)", () => {
   const id = "a".repeat(32);
@@ -24,7 +25,7 @@ test("a retryable failure reconnects once, then gives up", () => {
 test("an error event without retryable true is not retried and shows its own text", () => {
   const f = failureFromEvent({ type: "ValueError", detail: "bad", retryable: false });
   expect(shouldReconnect(f, 0)).toBe(false);
-  expect(finalMessage(f)).toBe("처리 중 오류: ValueError bad");
+  expect(finalMessage(f)).toBe(COPY.streamError.processing);
   expect(shouldReconnect(failureFromEvent({ type: "X", detail: "old backend" }), 0)).toBe(false);
 });
 

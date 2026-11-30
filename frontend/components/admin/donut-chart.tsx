@@ -1,6 +1,6 @@
 const R = 70;
 const C = 2 * Math.PI * R;
-const COLORS = ["#3b74f6", "#5b8cff", "#93b4fd", "#2a4282", "#1c2d57"]; // brightest first on the dim ground
+const COLORS = ["#2257e8", "#3b74f6", "#93b4fd", "#bfd3fe", "#dbe7fe"]; // brand 600 → 100, largest first
 
 // Ring of shares with the total in the middle (mockup Donut). The total is the sum of the segments.
 export function DonutChart({ segments, sub }: { segments: { label: string; count: number }[]; sub: string }) {

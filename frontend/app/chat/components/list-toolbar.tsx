@@ -3,6 +3,7 @@ import type { ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { SEARCH_PLACEHOLDER } from "@/lib/chat/list-view";
+import { COPY } from "@/lib/copy";
 
 // Search box and "새 대화" above the /chat list
 export function ListToolbar({ query, member, onQuery }: { query: string; member: boolean; onQuery: (q: string) => void }) {
@@ -22,7 +23,7 @@ export function ListToolbar({ query, member, onQuery }: { query: string; member:
         />
       </label>
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load: see the "새 대화" link in app-shell */}
-      <Button asChild><a href="/">새 대화</a></Button>
+      <Button asChild><a href="/">{COPY.list.newChat}</a></Button>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { parseSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/types/chat";
 
 import { ChatRequestBody, EXPIRED_NOTICE, lastQuestion } from "./schemas";
+import { COPY } from "@/lib/copy";
 
 // Proxy to the FastAPI agent graph (POST /chat/stream), re-sent as the AI SDK UI message stream:
 //   meta -> data-meta (thread_id for the next turn, request_id) + data-notice when the guest conversation expired,
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return errorResponse(422, "invalid_request", issuesText(parsed.error));
   const { threadId, retryOf, inputMethod } = parsed.data;
   const question = lastQuestion(parsed.data.messages);
-  if (!question) return errorResponse(422, "invalid_request", "질문을 입력해 주세요.");
+  if (!question) return errorResponse(422, "invalid_request", COPY.streamError.empty);
   // ponytail: demo branch, the backend is off. Recorded result or the server-off card; the code below is unreachable here.
   return demoResponse(question);
   // Read per request: a module-level constant would be fixed at build time in the standalone image
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
         });
         const attempt = body.success
           ? await answerOnce(`${backend}/chat/stream`, headers, body.data, writer, request.signal, reconnects)
-          : { failure: failureFromStatus(422, `질문은 ${QUESTION_MAX}자까지 입력할 수 있습니다.`), threadId: null };
+          : { failure: failureFromStatus(422, COPY.streamError.tooLong(QUESTION_MAX)), threadId: null };
         if (attempt.failure === null) return;
         const { failure } = attempt;
         if (!shouldReconnect(failure, reconnects)) {
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
         retry = failure.requestId ?? retry; // the reconnect is linked to the attempt that failed
       }
     },
-    onError: (error) => (error instanceof Error ? error.message : "알 수 없는 오류"),
+    onError: (error) => (error instanceof Error ? error.message : COPY.streamError.unknown),
   });
   return createUIMessageStreamResponse({
     stream,

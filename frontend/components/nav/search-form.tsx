@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "cn";
 
 import { useLit } from "@/lib/ui/use-lit";
+import { COPY } from "@/lib/copy";
 
 // The 대화·통계표 search box: goes to /search?q=… (the header's on wide screens, the mobile drawer's below 768px).
 export function SearchForm({ query, className, onSearch }: { query?: string; className?: string; onSearch?: () => void }) {
@@ -29,8 +30,8 @@ export function SearchForm({ query, className, onSearch }: { query?: string; cla
         key={query}
         defaultValue={query}
         onChange={lit.typing}
-        placeholder="대화·통계표 검색"
-        aria-label="대화·통계표 검색"
+        placeholder={COPY.search.box}
+        aria-label={COPY.search.box}
         className="w-full bg-transparent text-ink outline-none placeholder:text-mute"
       />
     </form>

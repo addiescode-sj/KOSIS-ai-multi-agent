@@ -12,6 +12,7 @@ import {
   REASON_MAX,
 } from "@/lib/feedback/feedback";
 import { useSendFeedback } from "@/lib/feedback/use-feedback";
+import { COPY } from "@/lib/copy";
 
 // 👍/👎 under one answer (api.md 3장). A thumb sends the value at once (category null), so closing the panel without
 // a choice still keeps it; a choice (+ reason, required for 기타) sent from the panel replaces it. What the screen
@@ -64,18 +65,18 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
   return (
     <div className="space-y-3 border-t border-line pt-4" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] text-sub">이 답이 도움이 되었나요?</span>
+        <span className="text-[13px] text-sub">{COPY.feedback.ask}</span>
         <Thumb value="up" active={shown === "up"} onClick={() => pick("up")} />
         <Thumb value="down" active={shown === "down"} onClick={() => pick("down")} />
         {saved?.category && !open && (
-          <span className="text-xs text-mute">보낸 의견 · {CATEGORY_LABELS[saved.category as FeedbackCategory] ?? saved.category}</span>
+          <span className="text-xs text-mute">{COPY.feedback.sent(CATEGORY_LABELS[saved.category as FeedbackCategory] ?? saved.category)}</span>
         )}
       </div>
       {open && shown && (
-        <div className="space-y-3 rounded-xl bg-canvas p-4" role="group" aria-label="피드백 선택지">
+        <div className="space-y-3 rounded-xl bg-canvas p-4" role="group" aria-label={COPY.feedback.groupLabel}>
           <div className="flex items-center justify-between">
-            <p className="text-[13px] font-medium">{shown === "up" ? "어떤 점이 좋았나요?" : "어떤 점이 아쉬웠나요?"} <span className="font-normal text-mute">(선택)</span></p>
-            <button type="button" aria-label="피드백 닫기" onClick={() => { mutation.reset(); setOpen(false); }}
+            <p className="text-[13px] font-medium">{shown === "up" ? COPY.feedback.whatGood : COPY.feedback.whatBad} <span className="font-normal text-mute">{COPY.feedback.optional}</span></p>
+            <button type="button" aria-label={COPY.feedback.close} onClick={() => { mutation.reset(); setOpen(false); }}
               className="cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2 hover:text-ink">
               <X size={15} />
             </button>
@@ -94,26 +95,26 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
               value={reason}
               maxLength={REASON_MAX}
               onChange={(e) => { mutation.reset(); setProblem(null); setReason(e.target.value); }}
-              placeholder={category === "other" ? "이유를 적어 주세요 (필수)" : "이유를 적어 주세요 (선택)"}
-              aria-label="피드백 이유"
+              placeholder={category === "other" ? COPY.feedback.reasonRequired : COPY.feedback.reasonOptional}
+              aria-label={COPY.feedback.reasonLabel}
               className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-brand-500"
             />
             <p className="text-right text-xs text-mute tabular-nums">{[...reason].length}/{REASON_MAX}</p>
           </div>
           <div className="flex items-center justify-end gap-2">
-            <Button size="sm" onClick={submit} disabled={mutation.isPending || (category === null && !reason.trim())}>보내기</Button>
+            <Button size="sm" onClick={submit} disabled={mutation.isPending || (category === null && !reason.trim())}>{COPY.feedback.submit}</Button>
           </div>
         </div>
       )}
       {(problem ?? failed) && <p role="alert" className="text-[13px] text-danger">{problem ?? failed}</p>}
-      {mutation.data?.ok && !open && <p className="sr-only" role="status">피드백을 보냈습니다</p>}
+      {mutation.data?.ok && !open && <p className="sr-only" role="status">{COPY.feedback.sentStatus}</p>}
     </div>
   );
 }
 
 function Thumb({ value, active, onClick }: { value: FeedbackValue; active: boolean; onClick: () => void }) {
   const Icon = value === "up" ? ThumbsUp : ThumbsDown;
-  const label = value === "up" ? "도움이 됐어요" : "아쉬워요";
+  const label = value === "up" ? COPY.feedback.up : COPY.feedback.down;
   return (
     <button type="button" onClick={onClick} aria-label={label} aria-pressed={active} title={label}
       className={cn(

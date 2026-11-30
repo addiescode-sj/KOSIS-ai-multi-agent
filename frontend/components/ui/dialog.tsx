@@ -5,6 +5,7 @@ import { TriangleAlert, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "cn";
+import { COPY } from "@/lib/copy";
 
 // Radix Dialog in the prototype's modal look, as one compound component:
 //   <Dialog.Root> <Dialog.Content variant size> <Dialog.Title/> <Dialog.Description/> <Dialog.Footer/> ...
@@ -34,7 +35,7 @@ function Content({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-gray-900/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content className={cn(contentVariants({ size }), className)} data-variant={variant} {...props}>
         <VariantContext.Provider value={variant}>{children}</VariantContext.Provider>
-        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2" aria-label="닫기">
+        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2" aria-label={COPY.ui.close}>
           <XIcon className="size-4.5" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>

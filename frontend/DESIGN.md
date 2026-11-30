@@ -1,11 +1,11 @@
-# DESIGN.md — KOSIS 통계 AI 화면 디자인 명세 (Dim Light)
+# DESIGN.md — KOSIS 통계 AI 화면 디자인 명세 (Light Glow)
 
 이 문서는 `frontend/`에 화면·컴포넌트를 새로 만들거나 고칠 때 **반드시** 따르는 명세다.
 사람과 에이전트(Claude 등) 모두 코드를 쓰기 전에 읽는다. 여기 없는 값을 새로 지어내지 않는다.
 
 - 값의 단일 출처: [`app/globals.css`](app/globals.css)의 `@theme` 블록과 `:root` 변수. 이 문서는 그 값을 설명할 뿐이며, 값이 다르면 `globals.css`가 맞다.
-- 디자인 시스템 원본(토큰·컴포넌트 프리뷰·브랜드북): [KOSIS 통계 AI Dim Light](https://claude.ai/artifact/9hN4w93WfEszvKxGmoPQko)
-- 적용 기록과 측정: [`plans/T3-71.md`](../plans/T3-71.md)
+- 디자인 시스템 원본(토큰·컴포넌트 프리뷰·브랜드북): [KOSIS 통계 AI Light Glow](https://claude.ai/artifact/9hN4w93WfEszvKxGmoPQko). 토큰 이름이 이 문서·`globals.css`와 같다.
+- 적용 기록과 측정: [`plans/T3-71.md`](../plans/T3-71.md) (처음 다크 Dim으로 적용했다가 Change 2에서 라이트로 되돌림. 빛 인터랙션은 유지)
 - 자동 검사: `python scripts/ui_tokens_check.py --fail` (레포 루트에서). 대비 12쌍과 금지 색 클래스 수를 본다.
 
 문서의 낱말 뜻: **반드시** = 어기면 리뷰에서 되돌린다. **하지 않는다** = 금지. **권장** = 이유가 있으면 달리해도 되지만 PR에 이유를 적는다.
@@ -14,11 +14,11 @@
 
 ## 1. 원칙
 
-1. **화면은 어둡게, 빛은 한곳에.** 바탕은 거의 검은 남색(`deep`·`canvas`·`surface`)이다. 한 화면에서 가장 밝은 것은 하나뿐이다. 보통 포커스된 입력창, 아니면 지금 읽는 답 카드다.
-2. **빛은 사용자 반응에만 켜진다.** 쉬는 상태의 테두리는 `line` 헤어라인이다. hover·포커스·타이핑·활성 대화일 때만 KOSIS 블루 빛이 켜지고, 반응이 끝나면 가라앉는다. 장식으로 늘 켜 두는 빛은 없다.
+1. **밝고 조용한 바탕.** 바탕은 밝은 회청색(`canvas`)이고 그 위에 흰 카드(`surface`)와 반투명 흰 유리를 얹는다. 쉬는 상태는 `line` 헤어라인과 옅은 그림자뿐이라 버튼·요소가 튀지 않는다.
+2. **빛은 사용자 반응에만 켜진다.** hover·포커스·타이핑·활성 대화일 때만 KOSIS 블루 빛(테두리 glow, 도는 링, 옅은 파란 haze)이 켜지고, 반응이 끝나면 가라앉는다. 한 화면에서 가장 밝게 빛나는 것은 하나뿐이다(보통 포커스된 입력창).
 3. **굵고 분명하게.** 제목과 숫자는 굵게(600–700), 자간을 좁게 쓴다. 한 카드에서 숫자 하나가 주인공이다.
 4. **숫자는 코드가, 출처는 항상.** 화면은 서버가 준 숫자 문자열을 그대로 보여 준다. 화면에서 다시 계산하거나 반올림하지 않는다. 모든 답에는 출처 줄이 붙고, 자료가 없으면 없다고 보여 준다(9장).
-5. **테마는 하나(Dim)다.** 라이트 테마는 없다. `dark:` 변형은 쓰지 않는다(`.dark` 조상 아래에서만 켜지므로 효과가 없다). OS 설정에 따라 바뀌는 색도 만들지 않는다.
+5. **테마는 하나(Light)다.** 다크 테마는 없다(T3-71에서 시도 후 되돌림: 어두운 바탕에서 버튼·요소가 너무 도드라짐). `dark:` 변형은 쓰지 않는다(`.dark` 조상 아래에서만 켜지므로 효과가 없다). OS 설정에 따라 바뀌는 색도 만들지 않는다.
 
 ---
 
@@ -32,47 +32,47 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 
 | 토큰 | 값 | 쓰는 곳 | 하지 않는다 |
 | --- | --- | --- | --- |
-| `deep` | `#05070d` | 가장 깊은 바탕: 운영자 사이드바(`bg-deep text-white`), 카카오 마크 원 | 일반 카드 바탕 |
-| `canvas` | `#0a0e18` | 페이지 바탕(`body`), 카드 안의 움푹한 영역(출처 박스, MetricTile) | — |
-| `surface` | `#0f1522` | 카드, 사이드바, 헤더(`bg-surface/90` + `backdrop-blur`), 다이얼로그 | — |
-| `surface-2` | `#161d2d` | hover 채움, 보조 버튼, 회색 배지, 닫기 버튼 hover | 글자 `mute`보다 밝은 바탕을 새로 만들기 |
-| `line` | `#222a3b` | 헤어라인: 카드 테두리, 구분선(`border-t border-line`, `divide-line`) | 조작 요소의 유일한 경계 |
-| `line-strong` | `#5b6882` | 반드시 보여야 하는 조작 경계: 꺼진 스위치 트랙, 테두리만 있는 입력 | 장식선 |
+| `deep` | `#0f172a` | 운영자 사이드바(`bg-deep text-white`), 카카오 마크 원, 서버 꺼짐 알림 토스트 | 페이지·카드 바탕 |
+| `canvas` | `#f5f7fb` | 페이지 바탕(`body`), 카드 안의 움푹한 영역(출처 박스, MetricTile) | — |
+| `surface` | `#ffffff` | 카드, 사이드바, 헤더(`bg-surface/90` + `backdrop-blur`), 다이얼로그, 보조 버튼 | — |
+| `surface-2` | `#eef2f8` | hover 채움, 회색 배지, 중단 버튼, 닫기 버튼 hover | `mute` 글자의 바탕보다 진한 바탕을 새로 만들기 |
+| `line` | `#e3e8f0` | 헤어라인: 카드 테두리, 구분선(`border-t border-line`, `divide-line`) | 조작 요소의 유일한 경계 |
+| `line-strong` | `#8a94a6` | 반드시 보여야 하는 조작 경계: 꺼진 스위치 트랙, 테두리만 있는 입력 (3.06:1) | 장식선 |
 
 **글자(text)**
 
 | 토큰 | 값 | 쓰는 곳 | 최저 대비 |
 | --- | --- | --- | --- |
-| `ink` | `#f2f5fb` | 본문, 제목, 숫자 | 16.7:1 (surface) |
-| `sub` | `#aab4c8` | 보조 문장, 설명, 표 셀, 범례 | 8.75:1 (surface) |
-| `mute` | `#7a869c` | placeholder, 캡션, 메타 줄, 라벨, 아이콘 버튼 | 4.58:1 (surface-2) — **하한선** |
+| `ink` | `#0f172a` | 본문, 제목, 숫자 | 16.65:1 (canvas) |
+| `sub` | `#4b5565` | 보조 문장, 설명, 표 셀, 범례 | 6.71:1 (surface-2) |
+| `mute` | `#636b7c` | placeholder, 캡션, 메타 줄, 라벨, 아이콘 버튼 | 4.76:1 (surface-2) — **하한선** |
 
-`mute`는 `surface-2`보다 밝은 바탕에 쓰지 않는다. 그런 바탕이 필요하면 `sub`를 쓴다.
+`mute`는 `surface-2`보다 진한 바탕에 쓰지 않는다. 그런 바탕이 필요하면 `sub`를 쓴다.
 
 **KOSIS 블루(빛)**
 
 | 토큰 | 값 | 쓰는 곳 | 하지 않는다 |
 | --- | --- | --- | --- |
-| `brand-50` | `#152240` | 파란 바탕(wash): 사이드바 현재 항목, 파란 배지, ghost 버튼 hover, 아이콘 타일 | 글자색 |
-| `brand-100` | `#1c2d57` | 진행 안 된 단계 막대, 검색어 하이라이트 바탕 | 글자색 |
-| `brand-200` | `#2a4282` | 차트의 "나머지" 막대, 아이콘 타일 테두리 | 글자색 |
-| `brand-300` | `#93b4fd` | 밝은 파란 글자(드묾). 보통은 `accent-fg`를 쓴다 | — |
-| `brand-500` | `#3b74f6` | **광원**: 단계 막대(완료), 차트 강조, 빛 링·후광의 색 | 흰 글자를 얹는 채움(4.2:1로 미달) |
-| `brand-600` | `#2257e8` | **채움**: 주 버튼, 선택된 칩, 사용자 말풍선, 켜진 스위치. 위 글자는 `text-white`(5.8:1) | 글자색(어두운 바탕에서 안 읽힘) |
-| `brand-700` | `#1b45c4` | 채움의 눌림(`active:`), 말풍선 그라디언트 끝 | 글자색 |
-| `brand-fg` | `#5b8cff` | **파란 글자**: 링크, 강조 낱말, 파란 아이콘. 키보드 포커스 선 | 채움 |
-| `accent-fg` | `#93b4fd` | `brand-50` 위 글자(파란 배지, 아이콘 타일) | — |
-| `glow` | `#e8f0ff` | 빛의 가장 뜨거운 점(링 하이라이트, hover한 아이콘) | 넓은 면적 |
+| `brand-50` | `#eef4ff` | 파란 바탕(wash): 사이드바 현재 항목, 파란 배지, ghost 버튼 hover | 글자색 |
+| `brand-100` | `#dbe7fe` | 진행 안 된 단계 막대, 검색어 하이라이트 바탕, haze 바깥쪽 | 글자색 |
+| `brand-200` | `#bfd3fe` | 차트의 "나머지" 막대, `.lit` hover 테두리 | 글자색 |
+| `brand-300` | `#93b4fd` | haze 안쪽, 도는 링의 끝 색 | 글자색(대비 부족) |
+| `brand-500` | `#3b74f6` | **광원**: 완료 단계 막대, 빛 링·후광의 색, 아이콘 타일 그라디언트 위쪽 | 흰 글자를 얹는 채움(4.2:1로 미달) |
+| `brand-600` | `#2257e8` | **채움**: 주 버튼(→`brand-700` 그라디언트), 선택된 칩, 사용자 말풍선, 켜진 스위치. 위 글자는 `text-white`(5.84:1) | — |
+| `brand-700` | `#1b45c4` | 채움의 눌림(`active:`), 그라디언트 아래쪽 | — |
+| `brand-fg` | `#2257e8` | **파란 글자**: 링크, 강조 낱말, 파란 아이콘. 키보드 포커스 선 | 넓은 채움(그건 `brand-600`) |
+| `accent-fg` | `#1b45c4` | `brand-50` 위 글자(파란 배지, 단계 라벨) | — |
+| `glow` | `#ffffff` | 파란 타일 위 아이콘 | 흰 바탕 위 글자 |
 
-> **규칙: 파란 글자는 `text-brand-fg`, 파란 채움은 `bg-brand-600`.** 둘을 섞지 않는다. `text-brand-600`·`text-brand-700`은 쓰지 않는다.
+> **규칙: 파란 글자는 `text-brand-fg`, 파란 채움은 `bg-brand-600`.** 값이 같아도 역할이 다르다. 다크로 되돌아가거나 값이 갈라져도 깨지지 않게 이름으로 구분해서 쓴다. `text-brand-600`·`text-brand-700`은 쓰지 않는다.
 
 **상태(status)** — 색만으로 뜻을 전하지 않는다. 반드시 낱말이나 아이콘을 함께 둔다(초록·빨강은 밝기 차이가 작아 색맹 사용자에게 구분되지 않는다).
 
 | 뜻 | 글자 토큰 | 바탕 토큰 | 테두리 | 쓰는 곳 |
 | --- | --- | --- | --- | --- |
-| 성공 | `text-success` `#34d399` | `bg-success-wash` `#132c30` | `border-success/40` | "계산 완료" 배지, 좋아진 변화, 정상 점(`bg-success`) |
-| 주의 | `text-warning` `#fbbf24` | `bg-warning-wash` `#2b2922` | `border-warning/40` | 부분 답, 기간 불일치, 차트 안내, 비회원 안내 |
-| 위험 | `text-danger` `#ff7a7a` | `bg-danger-wash` `#2c212d` | `border-danger/20·40·60` | 거절·오류 아이콘, 오류 문구, 탈퇴 경고 |
+| 성공 | `text-success` `#047857` | `bg-success-wash` `#ecfdf5` | `border-success/40` | "계산 완료" 배지, 좋아진 변화, 정상 점(`bg-success`) |
+| 주의 | `text-warning` `#92400e` | `bg-warning-wash` `#fffbeb` | `border-warning/40` | 부분 답, 기간 불일치, 차트 안내, 비회원 안내 |
+| 위험 | `text-danger` `#b91c1c` | `bg-danger-wash` `#fef2f2` | `border-danger/20·40·60` | 거절·오류 아이콘, 오류 문구, 탈퇴 경고 |
 | 위험 채움 | `text-white` | `bg-danger-fill` `#dc2626`, hover `bg-danger-fill-hover` `#b91c1c` | — | 되돌릴 수 없는 버튼(탈퇴·삭제 확정)만 |
 
 **카카오** — 로그인 버튼에만 쓴다: `bg-kakao`(`#fee500`) + `text-on-kakao`(`#191600`). 노랑 위에 `text-ink`를 쓰지 않는다(ink는 밝은 색이다).
@@ -83,14 +83,16 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 
 | 글자 | 바탕 | 대비 |
 | --- | --- | --- |
-| `ink` | `canvas` / `surface` | 17.66 / 16.71 |
-| `sub` | `canvas` / `surface` | 9.25 / 8.75 |
-| `mute` | `canvas` / `surface` / `surface-2` | 5.25 / 4.97 / 4.58 |
-| `brand-fg` | `surface` | 5.77 |
-| `white` | `brand-600` | 5.84 |
-| `accent-fg` | `brand-50` | 7.63 |
-| `danger` | `surface` | 7.23 |
-| 포커스 선 `brand-fg` | `surface` | 5.77 (3:1 이상 필요) |
+| `ink` | `canvas` / `surface` | 16.65 / 17.85 |
+| `sub` | `canvas` / `surface` / `surface-2` | 7.03 / 7.54 / 6.71 |
+| `mute` | `canvas` / `surface` / `surface-2` / `brand-50` | 4.99 / 5.35 / 4.76 / 4.85 |
+| `brand-fg` | `canvas` / `surface` | 5.44 / 5.84 |
+| `white` | `brand-600` / `brand-700` | 5.84 / 7.79 |
+| `accent-fg` | `brand-50` | 7.06 |
+| `success` / `warning` / `danger` | 각자의 `-wash` | 5.21 / 6.84 / 5.91 |
+| `danger` | `surface` | 6.47 |
+| `line-strong` (경계) | `surface` | 3.06 (3:1 이상 필요) |
+| 포커스 선 `brand-fg` | `surface` | 5.84 (3:1 이상 필요) |
 
 ### 2.3 쓰지 않는 색 클래스
 
@@ -99,7 +101,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 - 임의 hex 클래스(`bg-[#...]`, `text-[#...]`). 필요한 색이 없으면 10장 절차로 토큰을 추가한다.
 - `--color-white`를 `@theme`에서 덮어쓰는 것. `text-white` 20여 곳이 한꺼번에 깨진다.
 
-**허용 목록(예외)** — 어두운 바탕에서도 맞는 것만: `text-white`, `text-white/40·50·60`(운영자 사이드바), `bg-white/5`, `bg-white/10`, `border-white/10`(운영자 사이드바 위 반투명), `bg-gray-900/40`(다이얼로그 오버레이). 이 목록을 늘리려면 `ui_tokens_check.py`의 `ALLOWED`와 이 문서를 함께 고친다.
+**허용 목록(예외)** — 바탕과 상관없이 맞는 것만: `text-white`, `text-white/40·50·60`(운영자 사이드바), `bg-white/5`, `bg-white/10`, `border-white/10`(운영자 사이드바 위 반투명), `bg-gray-900/40`(다이얼로그 오버레이). 이 목록을 늘리려면 `ui_tokens_check.py`의 `ALLOWED`와 이 문서를 함께 고친다.
 
 ---
 
@@ -176,7 +178,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 
 ## 6. 그림자와 빛(glow)
 
-그림자는 두 종류다. **높이**는 검은 그림자, **반응**은 파란 빛이다. 둘을 섞어 새 그림자를 만들지 않는다.
+그림자는 두 종류다. **높이**는 옅은 회색·파란 그림자, **반응**은 파란 빛이다. 둘을 섞어 새 그림자를 만들지 않는다.
 
 | 토큰(클래스) | 쓰는 곳 |
 | --- | --- |
@@ -199,9 +201,9 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 
 | 상태 | 일어나는 일 | 구현 |
 | --- | --- | --- |
-| 쉼 | 반투명 유리 + 블러 + `line` 헤어라인 | `background rgba(20,28,46,.55)`, `backdrop-filter: blur(18px)` |
-| hover | 포인터 아래에 반경 260px 파란 빛이 고임, 테두리가 조금 밝아짐 | `::after` 방사형 그라디언트, `--mx`/`--my` |
-| 포커스(`:focus-within`) | 테두리를 따라 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 짙어짐 | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
+| 쉼 | 반투명 흰 유리 + 블러 + `line` 헤어라인 | `background rgba(255,255,255,.72)`, `backdrop-filter: blur(18px)` |
+| hover | 포인터 아래에 반경 260px 옅은 파란 빛(`brand-500` 10%)이 고이고 테두리가 `brand-200`이 됨 | `::after` 방사형 그라디언트, `--mx`/`--my` |
+| 포커스(`:focus-within`) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 흰색으로 | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
 | 타이핑(`[data-typing]`) | 링이 1.4초에 한 바퀴로 빨라짐, 마지막 입력 900ms 뒤 해제 | `useLit().typing(e)` |
 
 변형:
@@ -249,7 +251,7 @@ export function AskBox() {
 
 ### 7.3 `.lit-surface` — 활성 대화 배경 빛
 
-대화 열에 `lit-surface`를 주고, 화면이 뜬 다음 프레임에 `data-active`를 붙인다. 위쪽 가장자리에서 `brand-500`→짙은 남색 빛이 900ms 동안 차오른다(불투명도 0.4).
+콘텐츠 열에 `lit-surface`를 주고 `data-active`를 붙이면, 위쪽 가장자리에서 레퍼런스의 패널 뒤 빛 띠 같은 옅은 파란 haze(`brand-300`→`brand-100`, blur 48px, 불투명도 0.55)가 900ms 동안 차오른다. 홈 hero는 처음부터 `data-active`로 두고, 대화 열은 화면이 뜬 다음 프레임에 붙여 전환이 보이게 한다.
 
 ```tsx
 const [lit, setLit] = useState(false);
@@ -261,13 +263,13 @@ useEffect(() => {
 <div className="lit-surface ..." data-active={lit || undefined}>…</div>
 ```
 
-한 페이지에 하나만, 대화 열에만 쓴다(사이드바·헤더 제외).
+한 페이지에 하나만, 홈 hero 열이나 대화 열에만 쓴다(사이드바·헤더 제외).
 
 ### 7.4 빛이 아닌 반응 (모든 조작 요소)
 
 | 요소 | hover | 포커스(키보드) | 누름 | 비활성 |
 | --- | --- | --- | --- | --- |
-| 주 버튼 | `hover:shadow-glow-sm` | `focus-visible:outline-2 outline-offset-2 outline-brand-fg` | `active:bg-brand-700` | `disabled:opacity-50`(전송 버튼은 40) |
+| 주 버튼 | `hover:shadow-glow-sm` (쉼: `from-brand-600 to-brand-700` 그라디언트 + 옅은 파란 그림자) | `focus-visible:outline-2 outline-offset-2 outline-brand-fg` | `active:from-brand-700` | `disabled:opacity-50`(전송 버튼은 40) |
 | 보조 버튼 | `hover:border-brand-fg hover:shadow-glow-sm` | 위와 같음 | — | 위와 같음 |
 | ghost 버튼 | `hover:bg-brand-50 hover:text-ink` | 위와 같음 | — | 위와 같음 |
 | 칩 | `hover:border-brand-fg hover:text-ink hover:shadow-glow-sm` | 위와 같음 | 선택: `bg-brand-600 border-brand-500 text-white shadow-glow-sm` | `disabled:cursor-default` |
@@ -318,8 +320,8 @@ useEffect(() => {
 
 | variant | 클래스 요점 | 쓰는 곳 |
 | --- | --- | --- |
-| `default` | `bg-brand-600 text-white` + 위쪽 안쪽 하이라이트, hover glow, `active:bg-brand-700` | 화면당 주 행동 하나 |
-| `secondary` | `bg-surface-2 border-line text-ink`, hover `border-brand-fg` + glow | 보조 행동 |
+| `default` | `bg-linear-to-b from-brand-600 to-brand-700 text-white` + 위쪽 안쪽 하이라이트 + 옅은 파란 그림자, hover glow, `active:from-brand-700` | 화면당 주 행동 하나 |
+| `secondary` | `bg-surface border-line text-ink`(흰 버튼), hover `border-brand-fg` + glow | 보조 행동 |
 | `ghost` | `text-sub`, hover `bg-brand-50 text-ink` | 툴바, 덜 중요한 행동 |
 | `destructive` | `bg-danger-fill text-white` | 되돌릴 수 없는 확정 |
 | `destructive-outline` | `border-danger/40 bg-surface text-danger` | 위험 행동의 첫 단계 |
@@ -350,7 +352,7 @@ useEffect(() => {
 | 출처 | `components/chat/answer/source-block.tsx` | `rounded-xl bg-canvas px-4 py-3`, 라벨 "출처", `text-[13px]`, `원표 보기` `text-brand-fg` + 외부 링크 아이콘 13px |
 | 라벨 | `components/chat/answer/label.tsx` | `text-xs font-medium text-mute` |
 | 입력창 | `components/chat/composer.tsx`, 홈은 `chat.tsx`의 `Home` | `lit group rounded-3xl shadow-elev-2`, 전송 `size-10 rounded-xl bg-brand-600` + `group-data-typing:shadow-glow-lg`, 중단 버튼 `bg-surface-2`. Enter 전송, Shift+Enter 줄바꿈, IME 조합 중(`isComposing`)에는 보내지 않음 |
-| 기능 카드 | `components/chat/feature-card.tsx` | `lit lit-solid group rounded-2xl p-5`, 아이콘 타일 `rounded-full border-brand-200 bg-brand-50 text-accent-fg`, hover 때 아이콘 빛 |
+| 기능 카드 | `components/chat/feature-card.tsx` | `lit lit-solid group rounded-2xl p-5`, 아이콘 타일 `rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white` + 옅은 파란 그림자(레퍼런스의 파란 타일), hover 때 `group-hover:shadow-glow-md` |
 
 ### 10.3 탐색·뼈대
 
@@ -374,15 +376,15 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 | 역할 | hex | 대응 토큰 |
 | --- | --- | --- |
 | 강조 막대·점(질문한 항목) | `#2257e8` | `brand-600` (흰 라벨 5.8:1) |
-| 나머지 막대 | `#2a4282` | `brand-200` |
-| 여러 계열 순서 | `#2257e8`, `#93b4fd`, `#5b8cff`, `#c9dbff`, `#3b74f6` | 첫 계열만 흰 라벨, 나머지는 `#f2f5fb` 라벨 |
-| 축선·격자 | `#222a3b` (격자 `strokeDasharray="4 4"`) | `line` |
-| 축 글자 | `#7a869c`, 12px | `mute` |
-| 값 라벨 | `#aab4c8` / 강조 `#f2f5fb` 600 | `sub` / `ink` |
-| 툴팁 커서 | `#161d2d` | `surface-2` |
-| 원형 조각 구분선 | `#0f1522` | `surface` |
-| 운영자 도넛(밝은 것부터) | `#3b74f6`, `#5b8cff`, `#93b4fd`, `#2a4282`, `#1c2d57` | brand 단계 |
-| 운영자 영역 차트 | 선 `#5b8cff`, 채움 `#3b74f6` 22%→0% | `brand-fg`, `brand-500` |
+| 나머지 막대 | `#bfd3fe` | `brand-200` |
+| 여러 계열 순서 | `#2257e8`, `#93b4fd`, `#1b45c4`, `#3b74f6`, `#dbe7fe` | 첫 계열만 흰 라벨, 나머지는 `#0f172a` 라벨 |
+| 축선·격자 | `#e3e8f0` (격자 `strokeDasharray="4 4"`) | `line` |
+| 축 글자 | `#636b7c`, 12px | `mute` |
+| 값 라벨 | `#4b5565` / 강조 `#0f172a` 600 | `sub` / `ink` |
+| 툴팁 커서 | `#eef2f8` | `surface-2` |
+| 원형 조각 구분선 | `#ffffff` | `surface` |
+| 운영자 도넛(큰 것부터) | `#2257e8`, `#3b74f6`, `#93b4fd`, `#bfd3fe`, `#dbe7fe` | brand 600→100 |
+| 운영자 영역 차트 | 선 `#2257e8`, 채움 `#3b74f6` 22%→0% | `brand-600`, `brand-500` |
 
 - 차트 종류는 서버 ChartSpec(`kind`)이 정한다(T3-02). 화면이 종류를 바꾸지 않는다.
 - 강조(`highlight`)는 한 계열·한 항목만 밝게 한다.
@@ -467,7 +469,7 @@ bash scripts/verify.sh
 
 ## 16. 하지 않는다 (요약)
 
-- 라이트 테마, `dark:` 변형, OS 색 설정에 따른 분기
+- 다크 테마, `dark:` 변형, OS 색 설정에 따른 분기
 - Tailwind 기본 팔레트 단계, `bg-white`, 임의 hex 클래스, `--color-white` 덮어쓰기
 - `text-brand-600`/`text-brand-700`(글자), `brand-500` 위 흰 글자
 - 노랑(`kakao`) 위 `text-ink`

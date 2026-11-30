@@ -18,6 +18,7 @@ import type { ChatPage, ChatRead } from "./read";
 import { itemsFromBrowser, itemsFromServer } from "./restore";
 import { sessionHeaders } from "./session";
 import { useConversations } from "./use-conversations";
+import { COPY } from "@/lib/copy";
 
 export type ChatList = {
   member: boolean;
@@ -98,7 +99,7 @@ export function useDeleteChat() {
       if (auth.status === "member") {
         const res = await request(`/api/chats/${encodeURIComponent(c.id)}`, { method: "DELETE", responseSchema: NoContent });
         // the screens read mutation.error.message: a failed value is raised inside the mutation only
-        if (!res.ok && res.status !== 404) throw new Error(`삭제하지 못했습니다${res.status ? ` (${res.status})` : ""}`);
+        if (!res.ok && res.status !== 404) throw new Error(COPY.deleteChat.failed(res.status));
         return;
       }
       conversations.remove(c.id);

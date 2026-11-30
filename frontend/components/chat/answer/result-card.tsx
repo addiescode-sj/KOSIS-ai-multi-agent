@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { answerKind } from "@/lib/chat/answer";
+import { answerKind, unverified } from "@/lib/chat/answer";
 import type { ChatResult } from "@/lib/chat/schemas";
 import type { Citation } from "@/types/answer";
 import type { Ask } from "@/types/chat";
@@ -14,6 +14,7 @@ import { Notice } from "./notice";
 import { Partial } from "./partial";
 import { Refused } from "./refused";
 import { SourceBlock } from "./source-block";
+import { COPY } from "@/lib/copy";
 
 // The card for one finished turn, chosen by its outcome. actions: the copy button (top right), footer: feedback.
 export function ResultCard({ result, live = false, onAsk, onCitation, actions, footer }: {
@@ -25,19 +26,17 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
   footer?: ReactNode;
 }) {
   const kind = answerKind(result);
-  const interpreted = result.resolved_question ?? result.question;
   return (
     // lit-solid: the answer being read (focus inside: copy, source link, feedback) lights its edge (T3-71)
     <Card className="lit lit-solid space-y-5 p-6 shadow-elev-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-mute">
-          해석된 질문 · <span className="text-sub">{interpreted}</span>
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
-          {result.reused_table && <Badge variant="blue">직전 표 이어서</Badge>}
-          {result.degraded && <Badge variant="amber">간이 검색 순서</Badge>}
-          {kind === "answered" && <Badge variant="green">계산 완료</Badge>}
-          {kind === "partial" && <Badge variant="amber">일부만 답변</Badge>}
+          {result.reused_table && <Badge variant="blue">{COPY.result.badge.reusedTable}</Badge>}
+          {result.degraded && <Badge variant="amber">{COPY.result.badge.degraded}</Badge>}
+          {kind === "answered" && (unverified(result)
+            ? <Badge variant="amber">{COPY.result.badge.unverified}</Badge>
+            : <Badge variant="green">{COPY.result.badge.answered}</Badge>)}
+          {kind === "partial" && <Badge variant="amber">{COPY.result.badge.partial}</Badge>}
           {actions}
         </div>
       </div>
@@ -46,8 +45,9 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
       {kind === "clarify" && <Clarify result={result} onAsk={onAsk} />}
       {kind === "refused" && <Refused result={result} onAsk={onAsk} />}
       {kind === "failed" && (
-        <Notice icon={AlertTriangle} tone="red" title="답을 만들지 못했습니다">
+        <Notice icon={AlertTriangle} tone="red" title={COPY.failed.title}>
           <p className="whitespace-pre-wrap">{result.answer || result.chart_note}</p>
+          <p>{COPY.failed.retry}</p>
         </Notice>
       )}
       {result.chart_note && kind !== "failed" && <p className="text-[13px] text-warning">{result.chart_note}</p>}

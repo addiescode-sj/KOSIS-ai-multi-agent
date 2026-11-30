@@ -6,11 +6,12 @@ import { textOf } from "@/lib/chat/text";
 import type { Conversation } from "@/types/conversation";
 
 import { Highlight } from "./highlight";
+import { COPY } from "@/lib/copy";
 
 export function ConversationSection({ convs, q }: { convs: Conversation[]; q: string }) {
   return (
     <section>
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-sub"><MessageSquare size={16} />내 대화 <span className="text-mute">{convs.length}</span></h2>
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-sub"><MessageSquare size={16} />{COPY.search.convs} <span className="text-mute">{convs.length}</span></h2>
       {convs.length ? (
         <Card className="divide-y divide-line">
           {convs.map((c) => {
@@ -29,7 +30,7 @@ export function ConversationSection({ convs, q }: { convs: Conversation[]; q: st
           })}
         </Card>
       ) : (
-        <Card className="px-5 py-8 text-center text-sm text-sub">일치하는 대화가 없어요.</Card>
+        <Card className="px-5 py-8 text-center text-sm text-sub">{COPY.search.noConvs}</Card>
       )}
     </section>
   );

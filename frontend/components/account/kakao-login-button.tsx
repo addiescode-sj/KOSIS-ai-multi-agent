@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { loginHref } from "@/lib/auth/login-href";
 
 import { KakaoMark } from "./kakao-mark";
+import { COPY } from "@/lib/copy";
 
 const SIZES = {
   sm: "h-9 rounded-lg px-3.5 text-[13px]",
@@ -14,7 +15,7 @@ const SIZES = {
 };
 
 // A plain link on purpose: GET /auth/kakao/login answers with a redirect to Kakao's consent screen (contract 6장)
-export function KakaoLoginButton({ size = "md", next, children = "카카오로 로그인", className }: {
+export function KakaoLoginButton({ size = "md", next, children = COPY.account.kakaoLogin, className }: {
   size?: keyof typeof SIZES;
   next?: string | null; // the page to come back to; default: this one
   children?: React.ReactNode;

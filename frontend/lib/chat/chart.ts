@@ -7,6 +7,7 @@
 import type { ChartView, Point } from "../../types/chart.ts";
 
 import { ChartSpec } from "./schemas.ts";
+import { COPY } from "../copy.ts";
 
 type SpecPoint = ChartSpec["series"][number]["points"][number];
 
@@ -18,7 +19,7 @@ export function toChartView(input: unknown): ChartView {
   }
   const spec = parsed.data;
   const title = spec.title;
-  const unitTitle = spec.unit ? `값 (${spec.unit})` : "값";
+  const unitTitle = spec.unit ? COPY.chart.valueWithUnit(spec.unit) : COPY.chart.value;
   const all = spec.series.flatMap((s) => s.points);
   const pt = (p: SpecPoint, label = p.label): Point => ({ label, value: p.value, display: p.display, highlight: p.highlight });
   switch (spec.kind) {
@@ -79,7 +80,8 @@ function orderBars<P extends { label: string; value: number | null }>(points: P[
 function table(title: string, series: ChartSpec["series"]): ChartView {
   if (typeof console !== "undefined") console.warn("chart: unknown chart kind, showing its points as a table");
   const many = series.length > 1;
-  const columns = many ? ["대상", "이름", "값"] : ["이름", "값"];
+  const { target, name, value } = COPY.chart.columns;
+  const columns = many ? [target, name, value] : [name, value];
   const rows = series.flatMap((s) => s.points.map((p) => (many ? [s.name, p.label, p.display] : [p.label, p.display])));
   return rows.length ? { kind: "table", title, columns, rows } : { kind: "none", title };
 }

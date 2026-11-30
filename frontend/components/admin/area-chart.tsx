@@ -23,10 +23,10 @@ export function AreaChart({ data, labels, height = 200 }: { data: number[]; labe
             </linearGradient>
           </defs>
           {[0.25, 0.5, 0.75].map((g) => (
-            <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="#222a3b" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+            <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="#e3e8f0" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
           ))}
           <path d={`${line} L${W},${H} L0,${H} Z`} fill={`url(#${gradient})`} />
-          <path d={line} fill="none" stroke="#5b8cff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <path d={line} fill="none" stroke="#2257e8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
         {last && (
           <div
