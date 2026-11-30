@@ -135,6 +135,7 @@ export const REFUSALS: Record<string, { title: string; tone: Tone }> = {
   causal: { title: "이 질문은 원인 해석이나 예측을 다루지 않습니다", tone: "red" },
   missing_value: { title: "해당 칸에 값이 없습니다", tone: "gray" },
   out_of_scope: { title: "제공된 KOSIS 통계표가 다루는 범위 밖입니다", tone: "gray" },
+  server_off: { title: "서버가 꺼져 있어 응답할 수 없습니다", tone: "gray" }, // demo branch (lib/chat/demo.ts)
 };
 export const UNKNOWN_REFUSAL = { title: "이 질문에는 답할 수 없습니다", tone: "gray" as Tone };
 
