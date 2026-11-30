@@ -319,6 +319,8 @@ PURGE_QUESTIONS = "UPDATE request_logs SET question = NULL WHERE question IS NOT
 PURGE_FEEDBACK_REASONS = "UPDATE ui_events SET reason = NULL WHERE reason IS NOT NULL AND received_at < :before"
 # T3-50: the rewritten question carries the question's words, so it goes with the same retention
 PURGE_REWRITES = "UPDATE request_rewrites SET text = NULL WHERE text IS NOT NULL AND created_at < :before"
+# T3-72: a step's reasoning can quote the question, so it goes with the same retention (the detail keys stay)
+PURGE_SPAN_TEXTS = "UPDATE request_spans SET text = NULL WHERE text IS NOT NULL AND created_at < :before"
 
 
 def purge_questions(session: Session, before: datetime) -> int:
@@ -338,8 +340,14 @@ def purge_rewrites(session: Session, before: datetime) -> int:
     return session.execute(text(PURGE_REWRITES), {"before": before}).rowcount
 
 
+def purge_span_texts(session: Session, before: datetime) -> int:
+    """Set the reasoning text of turn spans stored before `before` to NULL; returns how many (T3-72). Run it with
+    purge_questions and the same cutoff. Side effects: updates rows."""
+    return session.execute(text(PURGE_SPAN_TEXTS), {"before": before}).rowcount
+
+
 def purge_texts(session: Session, before: datetime) -> dict[str, int]:
-    """All free text past retention: questions, rewritten questions, feedback reasons. Returns the rows changed per
-    column. Side effects: updates rows."""
+    """All free text past retention: questions, rewritten questions, span reasoning, feedback reasons. Returns the rows
+    changed per column. Side effects: updates rows."""
     return {"question": purge_questions(session, before), "rewrite": purge_rewrites(session, before),
-            "feedback_reason": purge_feedback_reasons(session, before)}
+            "span_text": purge_span_texts(session, before), "feedback_reason": purge_feedback_reasons(session, before)}
