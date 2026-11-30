@@ -9,11 +9,11 @@ const badgeVariants = cva(
     variants: {
       // Prototype tones (T3-11)
       variant: {
-        gray: "bg-gray-100 text-sub",
-        blue: "bg-brand-50 text-brand-700",
-        green: "bg-emerald-50 text-emerald-700",
-        amber: "bg-amber-50 text-amber-700",
-        red: "bg-red-50 text-red-600",
+        gray: "bg-surface-2 text-sub",
+        blue: "bg-brand-50 text-accent-fg",
+        green: "bg-success-wash text-success",
+        amber: "bg-warning-wash text-warning",
+        red: "bg-danger-wash text-danger",
       },
     },
     defaultVariants: {
