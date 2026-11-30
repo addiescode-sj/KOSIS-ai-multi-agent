@@ -34,7 +34,7 @@ export function Answered({ result, live = false }: { result: ChatResult; live?: 
         <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{result.answer}</p>
       </div>
       {caveats.length > 0 && (
-        <ul className="space-y-1 rounded-xl bg-amber-50/70 px-4 py-3 text-[13px] text-amber-900">
+        <ul className="space-y-1 rounded-xl bg-warning-wash px-4 py-3 text-[13px] text-warning">
           {caveats.map((c) => <li key={c.kind + c.text}>· {c.text}</li>)}
         </ul>
       )}

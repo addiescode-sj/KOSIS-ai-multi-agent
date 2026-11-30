@@ -17,8 +17,9 @@ const NAV = [
 ];
 
 const ITEM = "flex h-10 items-center gap-3 rounded-lg px-3 text-[14px] transition-colors";
-const ON = "bg-brand-50 font-semibold text-brand-700";
-const OFF = "text-sub hover:bg-gray-50 hover:text-ink";
+// current page: a wash plus a 2px light bar at the sidebar edge (T3-71)
+const ON = "relative bg-brand-50 font-semibold text-ink before:absolute before:inset-y-2.5 before:-left-4 before:w-0.5 before:rounded-full before:bg-brand-fg before:shadow-[0_0_12px_var(--color-brand-500)]";
+const OFF = "text-sub hover:bg-surface-2 hover:text-ink";
 
 // What the sidebar holds (prototype Layout): logo, menu, 설정, and the account card for a member or the Kakao login
 // prompt for a guest. One component for both places it shows (T3-64): the desktop <aside> (768px and up) and the

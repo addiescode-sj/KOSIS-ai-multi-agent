@@ -44,13 +44,13 @@ export function WithdrawDialog({ open, onOpenChange, provider }: { open: boolean
           <Checkbox.Root
             checked={agree}
             onCheckedChange={(v) => setAgree(v === true)}
-            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-line bg-white data-[state=checked]:border-red-600 data-[state=checked]:bg-red-600"
+            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-line bg-surface data-[state=checked]:border-danger data-[state=checked]:bg-danger-fill"
           >
             <Checkbox.Indicator className="text-white"><Check size={12} strokeWidth={3} /></Checkbox.Indicator>
           </Checkbox.Root>
           <span>안내 사항을 확인했으며, 모든 대화 기록 삭제에 동의합니다.</span>
         </label>
-        {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-4 rounded-lg bg-danger-wash px-3 py-2 text-[13px] text-danger">{error}</p>}
         <Dialog.Footer>
           <Dialog.Close asChild><Button variant="secondary">취소</Button></Dialog.Close>
           <Button variant="destructive" disabled={!agree || action.isPending} onClick={() => action.mutate()}>탈퇴하기</Button>

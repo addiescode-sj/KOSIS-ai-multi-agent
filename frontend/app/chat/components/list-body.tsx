@@ -15,7 +15,7 @@ export function ListBody({ list, shown, onDelete }: {
 }) {
   switch (listBodyOf(list, shown.length)) {
     case Body.ERROR:
-      return <Card className={`${MESSAGE_CARD} text-red-600`}>{list.error}</Card>;
+      return <Card className={`${MESSAGE_CARD} text-danger`}>{list.error}</Card>;
     case Body.LOADING:
       return <Card className={`${MESSAGE_CARD} text-sub`}>대화 목록을 불러오는 중입니다…</Card>;
     case Body.ITEMS:

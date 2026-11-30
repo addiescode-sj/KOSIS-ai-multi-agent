@@ -27,7 +27,8 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
   const kind = answerKind(result);
   const interpreted = result.resolved_question ?? result.question;
   return (
-    <Card className="space-y-5 p-6">
+    // lit-solid: the answer being read (focus inside: copy, source link, feedback) lights its edge (T3-71)
+    <Card className="lit lit-solid space-y-5 p-6 shadow-elev-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-mute">
           해석된 질문 · <span className="text-sub">{interpreted}</span>
@@ -49,7 +50,7 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
           <p className="whitespace-pre-wrap">{result.answer || result.chart_note}</p>
         </Notice>
       )}
-      {result.chart_note && kind !== "failed" && <p className="text-[13px] text-amber-700">{result.chart_note}</p>}
+      {result.chart_note && kind !== "failed" && <p className="text-[13px] text-warning">{result.chart_note}</p>}
       <SourceBlock result={result} onOpen={onCitation} />
       {footer}
     </Card>

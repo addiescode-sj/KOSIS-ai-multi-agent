@@ -17,7 +17,7 @@ export function SourceBlock({ result, onOpen }: { result: ChatResult; onOpen?: (
         <p className="mt-0.5 text-[13px] text-ink">{c.text}</p>
       </div>
       {c.url && (
-        <a href={c.url} target="_blank" rel="noreferrer" onClick={() => onOpen?.(c)} className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:underline">
+        <a href={c.url} target="_blank" rel="noreferrer" onClick={() => onOpen?.(c)} className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-fg hover:underline">
           원표 보기 <ExternalLink size={13} />
         </a>
       )}

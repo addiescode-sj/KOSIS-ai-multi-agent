@@ -38,7 +38,7 @@ export function ConversationHistory({ activeId }: { activeId: string }) {
       ) : (
         <p className="mt-5 mb-2 px-1 text-[11px] font-semibold tracking-wider text-mute uppercase">이전 대화</p>
       )}
-      {list.error && <p className="mt-3 px-1 text-[13px] text-red-600">{list.error}</p>}
+      {list.error && <p className="mt-3 px-1 text-[13px] text-danger">{list.error}</p>}
       {!list.loading && !list.error && list.items.length === 0 && <p className="mt-3 px-1 text-[13px] text-sub">아직 저장된 대화가 없어요.</p>}
       {groups.map((g) => (
         <div key={g.label ?? "all"}>
@@ -47,16 +47,16 @@ export function ConversationHistory({ activeId }: { activeId: string }) {
             {g.items.map((it) => {
               const active = it.id === activeId;
               return (
-                <li key={it.id} className={cn("group flex items-center gap-2 rounded-lg px-3 py-2.5", active ? "bg-brand-50" : "hover:bg-gray-50")}>
+                <li key={it.id} className={cn("group flex items-center gap-2 rounded-lg px-3 py-2.5", active ? "bg-brand-50" : "hover:bg-surface-2")}>
                   <Link href={`/chat/${it.id}`} aria-current={active ? "page" : undefined} className="min-w-0 flex-1">
-                    <p className={cn("truncate text-sm", active ? "font-semibold text-brand-700" : "text-ink")}>{it.title}</p>
+                    <p className={cn("truncate text-sm", active ? "font-semibold text-accent-fg" : "text-ink")}>{it.title}</p>
                     <p className="text-xs text-mute">{formatDay(it.updatedAt)} · 질문 {it.questions}개</p>
                   </Link>
                   <button
                     type="button"
                     onClick={() => setPending(it)}
                     aria-label={`‘${it.title}’ 삭제`}
-                    className="cursor-pointer rounded p-1 text-mute opacity-0 group-hover:opacity-100 hover:bg-white hover:text-red-500 focus-visible:opacity-100"
+                    className="cursor-pointer rounded p-1 text-mute opacity-0 group-hover:opacity-100 hover:bg-surface hover:text-danger focus-visible:opacity-100"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -66,7 +66,7 @@ export function ConversationHistory({ activeId }: { activeId: string }) {
           </ul>
         </div>
       ))}
-      <Link href="/chat" className="mt-4 inline-flex items-center justify-center gap-1 border-t border-line pt-3 text-[13px] font-medium text-brand-600 hover:underline">
+      <Link href="/chat" className="mt-4 inline-flex items-center justify-center gap-1 border-t border-line pt-3 text-[13px] font-medium text-brand-fg hover:underline">
         전체 대화 목록 보기 <ArrowRight size={14} />
       </Link>
       <DeleteChatDialog item={pending} member={list.member} onClose={() => setPending(null)} activeId={activeId} />

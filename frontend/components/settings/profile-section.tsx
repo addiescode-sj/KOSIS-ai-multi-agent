@@ -56,14 +56,14 @@ export function ProfileSection({ me }: { me: Me }) {
               onChange={(e) => editName(e.target.value)}
               aria-invalid={invalid}
               className={cn(
-                "h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-4",
-                invalid ? "border-red-300 focus:ring-red-100" : "border-line focus:border-brand-500 focus:ring-brand-100",
+                "h-10 w-full rounded-lg border bg-surface px-3 text-sm outline-none focus:ring-4",
+                invalid ? "border-danger/60 focus:ring-danger/40" : "border-line focus:border-brand-500 focus:ring-brand-fg/70",
               )}
             />
             {invalid ? (
-              <span className="mt-1.5 block text-xs text-red-600">표시 이름을 입력해 주세요.</span>
+              <span className="mt-1.5 block text-xs text-danger">표시 이름을 입력해 주세요.</span>
             ) : (
-              <button type="button" onClick={() => editName(nickname)} className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-xs text-sub hover:text-brand-600">
+              <button type="button" onClick={() => editName(nickname)} className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-xs text-sub hover:text-brand-fg">
                 <RotateCcw size={12} />카카오 닉네임({nickname})으로 되돌리기
               </button>
             )}
@@ -89,9 +89,9 @@ export function ProfileSection({ me }: { me: Me }) {
         </div>
       </div>
       <div className="mt-6 flex items-center justify-end gap-3 border-t border-line pt-5">
-        {update.error && <span role="alert" className="mr-auto text-[13px] text-red-600">{update.error.message}</span>}
+        {update.error && <span role="alert" className="mr-auto text-[13px] text-danger">{update.error.message}</span>}
         {saved && (
-          <span role="status" className="mr-auto inline-flex items-center gap-1.5 text-[13px] text-emerald-700"><CircleCheck size={15} />저장했습니다</span>
+          <span role="status" className="mr-auto inline-flex items-center gap-1.5 text-[13px] text-success"><CircleCheck size={15} />저장했습니다</span>
         )}
         <Button variant="secondary" disabled={!dirty} onClick={revert}>취소</Button>
         <Button disabled={!dirty || invalid || update.isPending} onClick={save}>변경 사항 저장</Button>

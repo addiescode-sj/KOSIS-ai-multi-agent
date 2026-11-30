@@ -56,12 +56,12 @@ export function SettingsScreen() {
 
         <Section id="kakao" title="연결된 계정" desc="카카오에서 받아온 정보는 이곳에서 바꿀 수 없습니다. 카카오 계정 설정에서 변경해 주세요.">
           <div className="flex items-center gap-3 rounded-xl border border-line p-4">
-            <span className="flex size-10 items-center justify-center rounded-full bg-[#FEE500]"><KakaoMark /></span>
+            <span className="flex size-10 items-center justify-center rounded-full bg-kakao"><KakaoMark /></span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">카카오</p>
               <p className="text-xs text-mute">연결됨</p>
             </div>
-            <a href="https://accounts.kakao.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:underline">
+            <a href="https://accounts.kakao.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-fg hover:underline">
               카카오 계정 관리<ExternalLink size={13} />
             </a>
           </div>
@@ -90,12 +90,12 @@ export function SettingsScreen() {
               value={me.retention_days}
               disabled={update.isPending}
               onChange={(e) => update.mutate({ retention_days: Number(e.target.value) as Me["retention_days"] })}
-              className="h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-canvas disabled:text-mute"
+              className="h-10 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70 disabled:bg-canvas disabled:text-mute"
             >
               {RETENTION_DAYS.map((d) => <option key={d} value={d}>{d}일 후 삭제</option>)}
             </select>
           </Row>
-          {update.error && <p role="alert" className="mt-3 text-[13px] text-red-600">{update.error.message}</p>}
+          {update.error && <p role="alert" className="mt-3 text-[13px] text-danger">{update.error.message}</p>}
         </Section>
 
         <Section id="session" title="로그인">

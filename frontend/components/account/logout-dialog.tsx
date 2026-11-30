@@ -21,7 +21,7 @@ export function LogoutDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       <Dialog.Content>
         <Dialog.Title>로그아웃할까요?</Dialog.Title>
         <Dialog.Description>계정에 저장된 대화는 다시 로그인하면 그대로 볼 수 있습니다.</Dialog.Description>
-        {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-4 rounded-lg bg-danger-wash px-3 py-2 text-[13px] text-danger">{error}</p>}
         <Dialog.Footer>
           <Dialog.Close asChild><Button variant="secondary">취소</Button></Dialog.Close>
           <Button onClick={() => action.mutate()} disabled={action.isPending}><LogOut />로그아웃</Button>

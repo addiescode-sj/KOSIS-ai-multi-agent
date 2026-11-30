@@ -23,14 +23,14 @@ export function AreaChart({ data, labels, height = 200 }: { data: number[]; labe
             </linearGradient>
           </defs>
           {[0.25, 0.5, 0.75].map((g) => (
-            <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="#e7eaf0" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+            <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="#222a3b" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
           ))}
           <path d={`${line} L${W},${H} L0,${H} Z`} fill={`url(#${gradient})`} />
-          <path d={line} fill="none" stroke="#2257e8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <path d={line} fill="none" stroke="#5b8cff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
         {last && (
           <div
-            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-brand-600 bg-white"
+            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-brand-600 bg-surface"
             style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}
           />
         )}

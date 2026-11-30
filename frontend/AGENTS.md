@@ -8,6 +8,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## 디자인 명세
+
+화면·컴포넌트를 만들거나 고치기 전에 [DESIGN.md](DESIGN.md)를 읽고 그대로 따른다(Dim Light 색 토큰, 글자·모서리·간격 단계, `.lit` 빛 인터랙션, 컴포넌트 레시피, 체크리스트).
+PR 전에 레포 루트에서 `python scripts/ui_tokens_check.py --fail`을 통과시킨다.
+
 ## 상태는 어디에 두는가 (PR #46 리뷰)
 
 | 종류 | 위치 | 예 |

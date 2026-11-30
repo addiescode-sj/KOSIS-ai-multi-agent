@@ -12,7 +12,7 @@ export function ListToolbar({ query, member, onQuery }: { query: string; member:
 
   return (
     <div className="flex items-center gap-3">
-      <label className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm focus-within:border-brand-500">
+      <label className="flex h-10 flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm focus-within:border-brand-500">
         <Search size={16} className="text-mute" />
         <input
           value={query}

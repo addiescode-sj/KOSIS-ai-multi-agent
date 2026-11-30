@@ -9,7 +9,7 @@ import { Avatar } from "./avatar";
 import { LogoutDialog } from "./logout-dialog";
 import { useMember } from "./use-member";
 
-const ITEM = "flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm text-ink outline-none data-[highlighted]:bg-gray-50";
+const ITEM = "flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm text-ink outline-none data-[highlighted]:bg-surface-2";
 
 // The header's account button for a member (Radix DropdownMenu: keyboard, focus and outside click)
 export function AccountMenu() {
@@ -19,13 +19,13 @@ export function AccountMenu() {
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger aria-label="계정 메뉴" className="flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-1.5 outline-none hover:bg-gray-100 focus-visible:ring-4 focus-visible:ring-brand-100">
+        <DropdownMenu.Trigger aria-label="계정 메뉴" className="flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-1.5 outline-none hover:bg-surface-2 focus-visible:ring-4 focus-visible:ring-brand-fg/70">
           <Avatar name={member.name} color={member.color} />
           <ChevronDown size={15} className="text-mute" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={8} className="z-30 w-64 rounded-xl border border-line bg-white p-1.5 shadow-[0_12px_40px_rgba(17,24,39,0.12)]">
-            <DropdownMenu.Item asChild className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-3 outline-none data-[highlighted]:bg-gray-50">
+          <DropdownMenu.Content align="end" sideOffset={8} className="z-30 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_40px_rgba(17,24,39,0.12)]">
+            <DropdownMenu.Item asChild className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-3 outline-none data-[highlighted]:bg-surface-2">
               <Link href="/settings">
                 <Avatar name={member.name} color={member.color} />
                 <div className="min-w-0">

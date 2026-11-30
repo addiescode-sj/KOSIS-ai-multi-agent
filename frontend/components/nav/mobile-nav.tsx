@@ -26,7 +26,7 @@ export function MobileNav({ query }: { query?: string }) {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
         aria-label="메뉴 열기"
-        className="-ml-1.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-gray-100 focus-visible:ring-4 focus-visible:ring-brand-100 focus-visible:outline-none md:hidden"
+        className="-ml-1.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink hover:bg-surface-2 focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none md:hidden"
       >
         <Menu size={22} />
       </Dialog.Trigger>
@@ -35,11 +35,11 @@ export function MobileNav({ query }: { query?: string }) {
         <Dialog.Content
           aria-describedby={undefined}
           onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}
-          className="fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col bg-white shadow-2xl duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none md:hidden"
+          className="fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col bg-surface shadow-2xl duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none md:hidden"
         >
           <Dialog.Title className="sr-only">메뉴</Dialog.Title>
           <SidebarContent search={<SearchForm query={query} className="flex" onSearch={() => setOpen(false)} />} />
-          <Dialog.Close aria-label="메뉴 닫기" className="absolute top-4 right-3 flex size-10 cursor-pointer items-center justify-center rounded-lg text-mute hover:bg-gray-100 focus-visible:ring-4 focus-visible:ring-brand-100 focus-visible:outline-none">
+          <Dialog.Close aria-label="메뉴 닫기" className="absolute top-4 right-3 flex size-10 cursor-pointer items-center justify-center rounded-lg text-mute hover:bg-surface-2 focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none">
             <X size={20} />
           </Dialog.Close>
         </Dialog.Content>

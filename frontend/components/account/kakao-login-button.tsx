@@ -24,7 +24,7 @@ export function KakaoLoginButton({ size = "md", next, children = "카카오로 �
   return (
     <a
       href={loginHref(next ?? pathname)}
-      className={cn("flex items-center justify-center gap-2 bg-[#FEE500] font-semibold text-ink hover:brightness-95", SIZES[size], className)}
+      className={cn("flex items-center justify-center gap-2 bg-kakao font-semibold text-on-kakao hover:brightness-95", SIZES[size], className)}
     >
       <KakaoMark />
       {children}

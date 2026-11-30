@@ -26,8 +26,8 @@ export function Generating({ message, draft, running }: { message: ChatMessage; 
   return (
     <Card className="space-y-5 p-6" data-state={state}>
       <div className="flex items-center gap-3">
-        {state === GeneratingStatus.WORKING && <Loader2 size={20} className="animate-spin text-brand-600" />}
-        {state === GeneratingStatus.RECONNECTING && <RotateCw size={20} className="animate-spin text-amber-600" />}
+        {state === GeneratingStatus.WORKING && <Loader2 size={20} className="animate-spin text-brand-fg" />}
+        {state === GeneratingStatus.RECONNECTING && <RotateCw size={20} className="animate-spin text-warning" />}
         {ENDED.has(state) && <AlertTriangle size={20} className="text-mute" />}
         <div role="status">
           <h2 className="font-semibold">{head.title}</h2>
@@ -35,7 +35,7 @@ export function Generating({ message, draft, running }: { message: ChatMessage; 
         </div>
       </div>
       {state === GeneratingStatus.RECONNECTING ? (
-        <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800">자동으로 한 번 다시 연결합니다. 잠시만 기다려 주세요.</p>
+        <p className="rounded-xl bg-warning-wash px-4 py-2.5 text-[13px] text-warning">자동으로 한 번 다시 연결합니다. 잠시만 기다려 주세요.</p>
       ) : (
         <Steps done={done} />
       )}
@@ -43,7 +43,7 @@ export function Generating({ message, draft, running }: { message: ChatMessage; 
         <ol className="space-y-1 text-[13px] text-sub">
           {nodes.map((n) => (
             <li key={n.name} className="flex items-center gap-2">
-              <Check size={14} className="text-brand-600" />
+              <Check size={14} className="text-brand-fg" />
               {NODE_LABELS[n.name] ?? n.name}
               <span className="tabular-nums text-mute">{(n.seconds * 1000).toFixed(0)} ms</span>
             </li>
@@ -51,7 +51,7 @@ export function Generating({ message, draft, running }: { message: ChatMessage; 
         </ol>
       )}
       {state === GeneratingStatus.INCOMPLETE && (
-        <p role="alert" className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800">
+        <p role="alert" className="flex items-center gap-2 rounded-xl bg-warning-wash px-4 py-2.5 text-[13px] text-warning">
           <AlertTriangle size={15} />
           아래 문장은 완성되지 않은 답입니다. 숫자와 출처를 확인할 수 없으니 그대로 쓰지 마세요.
         </p>

@@ -4,13 +4,17 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "cn";
 
+import { useLit } from "@/lib/ui/use-lit";
+
 // The 대화·통계표 search box: goes to /search?q=… (the header's on wide screens, the mobile drawer's below 768px).
 export function SearchForm({ query, className, onSearch }: { query?: string; className?: string; onSearch?: () => void }) {
   const router = useRouter();
+  const lit = useLit();
   return (
     <form
       role="search"
-      className={cn("h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm text-mute focus-within:border-brand-500", className)}
+      onPointerMove={lit.onPointerMove}
+      className={cn("lit h-10 items-center gap-2 rounded-xl px-3 text-sm text-mute focus-within:text-accent-fg", className)}
       onSubmit={(e) => {
         e.preventDefault();
         const q = new FormData(e.currentTarget).get("q")?.toString().trim();
@@ -24,6 +28,7 @@ export function SearchForm({ query, className, onSearch }: { query?: string; cla
         name="q"
         key={query}
         defaultValue={query}
+        onChange={lit.typing}
         placeholder="대화·통계표 검색"
         aria-label="대화·통계표 검색"
         className="w-full bg-transparent text-ink outline-none placeholder:text-mute"

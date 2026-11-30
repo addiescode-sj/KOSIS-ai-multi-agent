@@ -19,12 +19,14 @@ import { sessionHeaders } from "@/lib/chat/session";
 import { streamAbort } from "@/lib/chat/screen-events";
 import { textOf } from "@/lib/chat/text";
 import { useTrack } from "@/lib/events/use-track";
+import { useLit } from "@/lib/ui/use-lit";
 import { ChatListChange, chatListChanged } from "@/lib/chat/queries";
 import type { ChatMessage, InputMethod } from "@/types/chat";
 import type { Conversation } from "@/types/conversation";
 
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
+import { FeatureCard } from "./feature-card";
 import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
 
@@ -65,6 +67,14 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
     },
   });
   const busy = status === "submitted" || status === "streaming";
+  // the conversation's light rises one frame after its screen is up, so the CSS transition runs (T3-71)
+  const hasTurns = messages.length > 0;
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    if (!hasTurns) return;
+    const frame = requestAnimationFrame(() => setLit(true));
+    return () => cancelAnimationFrame(frame);
+  }, [hasTurns]);
   const bottom = useRef<HTMLDivElement>(null);
   const track = useTrack();
   const startedAt = useRef<number | null>(null); // when the streaming question was sent; null when none runs
@@ -139,11 +149,11 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
     <AppShell title={titleOf(messages)} sub={!member ? "대화 · 이 탭에 저장됨" : keeps || initial ? "대화 · 계정에 저장됨" : "대화 · 저장하지 않음 (설정에서 변경)"}>
       <div className="flex gap-6">
       <ConversationHistory activeId={activeId} />
-      <div className="mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5">
+      <div className="lit-surface mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5" data-active={lit || undefined}>
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div key={m.id} className="flex justify-end">
-              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white">
+              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-[0_8px_24px_rgba(34,87,232,0.3)]">
                 {textOf(m)}
               </p>
             </div>
@@ -158,7 +168,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
         )}
         {error && (
           <Card role="alert" className="flex items-start gap-4 p-6">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-500"><CircleAlert size={19} /></span>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger-wash text-danger"><CircleAlert size={19} /></span>
             <div className="min-w-0 flex-1">
               <h2 className="text-[17px] font-semibold">응답을 마치지 못했습니다</h2>
               <p className="mt-1.5 text-sm break-words text-sub">{error.message}</p>
@@ -182,23 +192,28 @@ const FEATURES = [
 
 function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: string) => void; note: string }) {
   const [text, setText] = useState(prefill ?? "");
+  const lit = useLit();
   return (
     <AppShell title="새 대화">
       <div className="mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-accent-fg">
           <Sparkles size={13} />KOSIS 국가통계 기반
         </span>
         <h2 className="mt-5 text-[28px] leading-tight font-bold tracking-tight md:text-[34px]">
-          표 이름을 몰라도 됩니다.<br />말로 물으면 <span className="text-brand-600">정확한 국가통계</span>를 찾아 드립니다.
+          표 이름을 몰라도 됩니다.<br />말로 물으면 <span className="text-brand-fg">정확한 국가통계</span>를 찾아 드립니다.
         </h2>
         <p className="mt-4 text-[15px] text-sub">코드가 직접 계산한 수치와 출처를 함께 제공합니다.</p>
 
-        <Card className="mt-10 w-full p-3 text-left shadow-[0_8px_30px_rgba(17,24,39,0.06)]">
-          <form onSubmit={(e) => { e.preventDefault(); onSend(text); }}>
+        {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
+        <form onPointerMove={lit.onPointerMove} onSubmit={(e) => { e.preventDefault(); onSend(text); }}
+          className="lit group mt-10 w-full rounded-3xl p-3 text-left shadow-elev-2">
             <textarea
               rows={3}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                lit.typing(e);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -212,14 +227,13 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
             />
             <div className="flex items-center justify-between border-t border-line px-2 pt-3">
               <span className="text-xs text-mute">{note}</span>
-              <Button type="submit" disabled={!text.trim()}><ArrowUp />바로 질문하기</Button>
+              <Button type="submit" disabled={!text.trim()} className="duration-500 group-data-typing:shadow-glow-lg"><ArrowUp />바로 질문하기</Button>
             </div>
-          </form>
-        </Card>
+        </form>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => onSend(e)}
-              className="cursor-pointer rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] text-sub hover:border-brand-300 hover:text-brand-600">
+              className="cursor-pointer rounded-full border border-line bg-surface/60 px-3.5 py-1.5 text-[13px] text-sub backdrop-blur transition-[color,border-color,box-shadow] hover:border-brand-fg hover:text-ink hover:shadow-glow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg">
               {e}
             </button>
           ))}
@@ -228,11 +242,11 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
         <div className="mt-14 grid w-full gap-4 text-left md:grid-cols-3">
           {FEATURES.map((f) => (
             <LazyScrollReveal key={f.t}>
-              <Card className="h-full p-5">
-                <span className="flex size-10 items-center justify-center rounded-full border border-brand-100 bg-brand-50 text-brand-600"><f.icon size={18} /></span>
+              <FeatureCard>
+                <span className="flex size-10 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-accent-fg transition-shadow duration-500 group-hover:text-glow group-hover:shadow-[0_0_18px_rgba(59,116,246,0.6)]"><f.icon size={18} /></span>
                 <h3 className="mt-4 text-[15px] font-semibold">{f.t}</h3>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-sub">{f.d}</p>
-              </Card>
+              </FeatureCard>
             </LazyScrollReveal>
           ))}
         </div>

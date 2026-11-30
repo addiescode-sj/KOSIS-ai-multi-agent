@@ -6,8 +6,8 @@ export function Chip({ active, className, ...props }: ComponentProps<"button"> &
     <button
       type="button"
       className={cn(
-        "h-8 cursor-pointer rounded-full border px-3.5 text-[13px] font-medium transition-colors disabled:cursor-default",
-        active ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white text-sub hover:border-brand-300 hover:text-brand-600",
+        "h-8 cursor-pointer rounded-full border px-3.5 text-[13px] font-medium transition-[color,background-color,border-color,box-shadow] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg disabled:cursor-default",
+        active ? "border-brand-500 bg-brand-600 text-white shadow-glow-sm" : "border-line bg-surface/60 text-sub hover:border-brand-fg hover:text-ink hover:shadow-glow-sm",
         className,
       )}
       {...props}

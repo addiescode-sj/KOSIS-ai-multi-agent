@@ -10,7 +10,7 @@ export function AuthShell({ icon: Icon = ChartNoAxesColumn, tone = "bg-brand-600
 }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
-      <div className="w-full max-w-[420px] rounded-2xl border border-line bg-white p-10 text-center shadow-[0_8px_30px_rgba(17,24,39,0.06)]">
+      <div className="w-full max-w-[420px] rounded-2xl border border-line bg-surface p-10 text-center shadow-[0_8px_30px_rgba(17,24,39,0.06)]">
         <span className={cn("mx-auto flex size-12 items-center justify-center rounded-full", tone)}>
           <Icon size={22} strokeWidth={2.25} />
         </span>

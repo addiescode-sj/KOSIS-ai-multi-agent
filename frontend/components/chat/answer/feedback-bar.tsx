@@ -76,7 +76,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-medium">{shown === "up" ? "어떤 점이 좋았나요?" : "어떤 점이 아쉬웠나요?"} <span className="font-normal text-mute">(선택)</span></p>
             <button type="button" aria-label="피드백 닫기" onClick={() => { mutation.reset(); setOpen(false); }}
-              className="cursor-pointer rounded-md p-1 text-mute hover:bg-gray-100 hover:text-ink">
+              className="cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2 hover:text-ink">
               <X size={15} />
             </button>
           </div>
@@ -96,7 +96,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
               onChange={(e) => { mutation.reset(); setProblem(null); setReason(e.target.value); }}
               placeholder={category === "other" ? "이유를 적어 주세요 (필수)" : "이유를 적어 주세요 (선택)"}
               aria-label="피드백 이유"
-              className="w-full resize-none rounded-lg border border-line bg-white px-3 py-2 text-[13px] outline-none focus:border-brand-500"
+              className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-brand-500"
             />
             <p className="text-right text-xs text-mute tabular-nums">{[...reason].length}/{REASON_MAX}</p>
           </div>
@@ -105,7 +105,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
           </div>
         </div>
       )}
-      {(problem ?? failed) && <p role="alert" className="text-[13px] text-red-600">{problem ?? failed}</p>}
+      {(problem ?? failed) && <p role="alert" className="text-[13px] text-danger">{problem ?? failed}</p>}
       {mutation.data?.ok && !open && <p className="sr-only" role="status">피드백을 보냈습니다</p>}
     </div>
   );
@@ -118,7 +118,7 @@ function Thumb({ value, active, onClick }: { value: FeedbackValue; active: boole
     <button type="button" onClick={onClick} aria-label={label} aria-pressed={active} title={label}
       className={cn(
         "flex size-8 cursor-pointer items-center justify-center rounded-lg border transition-colors",
-        active ? "border-brand-600 bg-brand-50 text-brand-600" : "border-line bg-white text-sub hover:border-brand-300 hover:text-brand-600",
+        active ? "border-brand-600 bg-brand-50 text-brand-fg" : "border-line bg-surface text-sub hover:border-brand-300 hover:text-brand-fg",
       )}>
       <Icon size={15} />
     </button>

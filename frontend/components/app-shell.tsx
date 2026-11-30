@@ -26,11 +26,11 @@ export function AppShell({ title, sub, actions, query, children }: {
   return (
     <div className="flex min-h-dvh">
       <LazyScrollProgress />
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-white md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface md:flex">
         <SidebarContent />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-white/90 px-4 backdrop-blur md:gap-4 md:px-8">
+        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur md:gap-4 md:px-8">
           <MobileNav query={query} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{title}</h1>

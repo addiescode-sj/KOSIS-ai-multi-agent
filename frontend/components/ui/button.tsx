@@ -4,17 +4,17 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-4 focus-visible:ring-brand-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       // Prototype variants (T3-11)
       variant: {
-        default: "bg-brand-600 text-white shadow-sm hover:bg-brand-700",
-        secondary: "border border-line bg-white text-ink hover:bg-gray-50",
-        ghost: "text-sub hover:bg-gray-100 hover:text-ink",
-        destructive: "bg-red-600 text-white hover:bg-red-700",
-        "destructive-outline": "border border-red-200 bg-white text-red-600 hover:bg-red-50",
-        link: "text-brand-600 underline-offset-4 hover:underline",
+        default: "bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-glow-sm active:bg-brand-700",
+        secondary: "border border-line bg-surface-2 text-ink hover:border-brand-fg hover:shadow-glow-sm",
+        ghost: "text-sub hover:bg-brand-50 hover:text-ink",
+        destructive: "bg-danger-fill text-white hover:bg-danger-fill-hover",
+        "destructive-outline": "border border-danger/40 bg-surface text-danger hover:bg-danger-wash",
+        link: "text-brand-fg underline-offset-4 hover:underline",
       },
       size: {
         sm: "h-8 px-3 text-[13px]",

@@ -13,13 +13,13 @@ export function Partial({ result }: { result: ChatResult }) {
     <>
       <p className="text-xs text-mute">{subs.length}개 질문 중 {ok.length}개 답변 완료</p>
       <div className="space-y-3 border-t border-line pt-5">
-        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CircleCheck size={16} />답변 가능한 내용</p>
+        <p className="flex items-center gap-2 text-sm font-semibold text-success"><CircleCheck size={16} />답변 가능한 내용</p>
         {ok.map((s) => <p key={s.question} className="text-[15px] leading-relaxed whitespace-pre-wrap">{s.text}</p>)}
         {result.chart && <LazyStatChart spec={result.chart} />}
       </div>
-      <div className="space-y-1.5 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold text-amber-800"><CircleSlash size={16} />답변하지 못한 내용</p>
-        {rest.map((s) => <p key={s.question} className="text-[13px] whitespace-pre-wrap text-amber-900">{s.text}</p>)}
+      <div className="space-y-1.5 rounded-xl border border-dashed border-warning/40 bg-warning-wash p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold text-warning"><CircleSlash size={16} />답변하지 못한 내용</p>
+        {rest.map((s) => <p key={s.question} className="text-[13px] whitespace-pre-wrap text-warning">{s.text}</p>)}
       </div>
     </>
   );

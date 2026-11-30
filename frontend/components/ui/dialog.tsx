@@ -12,7 +12,7 @@ import { cn } from "cn";
 // reaches the parts below it (a destructive dialog shows the warning mark above its title).
 
 const contentVariants = cva(
-  "fixed top-1/2 left-1/2 z-50 w-[calc(100%-3rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+  "fixed top-1/2 left-1/2 z-50 w-[calc(100%-3rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-surface p-6 shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
   {
     variants: { size: { sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg" } },
     defaultVariants: { size: "md" },
@@ -34,7 +34,7 @@ function Content({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-gray-900/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content className={cn(contentVariants({ size }), className)} data-variant={variant} {...props}>
         <VariantContext.Provider value={variant}>{children}</VariantContext.Provider>
-        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-md p-1 text-mute hover:bg-gray-100" aria-label="닫기">
+        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2" aria-label="닫기">
           <XIcon className="size-4.5" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
@@ -47,7 +47,7 @@ function Title({ className, children, ...props }: React.ComponentProps<typeof Di
   return (
     <>
       {variant === "destructive" && (
-        <span aria-hidden className="mb-4 flex size-11 items-center justify-center rounded-full bg-red-50 text-red-500">
+        <span aria-hidden className="mb-4 flex size-11 items-center justify-center rounded-full bg-danger-wash text-danger">
           <TriangleAlert size={20} />
         </span>
       )}
