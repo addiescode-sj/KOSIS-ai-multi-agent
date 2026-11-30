@@ -62,7 +62,7 @@ export function AssistantMessage({ message, running, live = false, onAsk, thread
   return (
     <div data-message-id={message.id} className="flex flex-col gap-3">
       {notices.map((n) => (
-        <p key={n} role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800">
+        <p key={n} role="status" className="flex items-center gap-2 rounded-xl bg-warning-wash px-4 py-2.5 text-[13px] text-warning">
           <Info size={15} />
           {n}
         </p>

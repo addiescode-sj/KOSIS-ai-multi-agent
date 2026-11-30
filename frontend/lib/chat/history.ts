@@ -1,4 +1,5 @@
 import type { ConversationItem } from "../../types/account.ts";
+import { COPY } from "../copy.ts";
 
 // Conversation lists grouped by day the way the prototype sidebar shows them (오늘 · 어제 · 지난 7일 · 이전).
 // Days are Korean days (Asia/Seoul, contract 0장): the server's updated_at is UTC.
@@ -13,7 +14,8 @@ export function groupByDay(items: ConversationItem[], now: number): HistoryGroup
   const today = dayIndex(now);
   const label = (t: number) => {
     const ago = today - dayIndex(t);
-    return ago <= 0 ? "오늘" : ago === 1 ? "어제" : ago < 7 ? "지난 7일" : "이전";
+    const d = COPY.history.days;
+  return ago <= 0 ? d.today : ago === 1 ? d.yesterday : ago < 7 ? d.week : d.older;
   };
   const groups: HistoryGroup[] = [];
   for (const item of [...items].sort((a, b) => b.updatedAt - a.updatedAt)) {

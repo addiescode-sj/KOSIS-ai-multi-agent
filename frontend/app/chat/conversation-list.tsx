@@ -16,6 +16,7 @@ import { DeletedNotice } from "./components/deleted-notice";
 import { ListBody } from "./components/list-body";
 import { ListToolbar } from "./components/list-toolbar";
 import { LoadMore } from "./components/load-more";
+import { COPY } from "@/lib/copy";
 
 // The /chat list. A member's comes from the server prefetch (useSuspenseInfiniteQuery), a guest's from this tab.
 // The auth status is read on every render, so a login or logout switches the list without a reload.
@@ -63,7 +64,7 @@ function ListView({ list }: { list: ChatList }) {
   }
 
   return (
-    <AppShell title="대화 목록" sub={list.member ? LIST_SUB.member : LIST_SUB.guest}>
+    <AppShell title={COPY.list.title} sub={list.member ? LIST_SUB.member : LIST_SUB.guest}>
       <div className="mx-auto max-w-4xl space-y-4">
         {deleted && <DeletedNotice />}
         <ListToolbar query={query} member={list.member} onQuery={handleQuery} />

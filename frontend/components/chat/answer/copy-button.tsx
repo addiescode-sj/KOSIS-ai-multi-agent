@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { COPY } from "@/lib/copy";
 
 // 복사: puts the answer text on the clipboard. onCopied fires only when the browser took it (copy_answer event).
 // "복사됨" stays until the next click (no timer: AGENTS.md).
@@ -19,9 +20,9 @@ export function CopyButton({ text, onCopied }: { text: string; onCopied?: () => 
     }
   }
   return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label="답변 복사">
+    <Button variant="ghost" size="sm" onClick={copy} aria-label={COPY.copyButton.label}>
       {state === "copied" ? <Check /> : <Copy />}
-      {state === "copied" ? "복사됨" : state === "failed" ? "복사하지 못했습니다" : "복사"}
+      {state === "copied" ? COPY.copyButton.done : state === "failed" ? COPY.copyButton.failed : COPY.copyButton.idle}
     </Button>
   );
 }

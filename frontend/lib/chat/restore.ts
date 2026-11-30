@@ -4,8 +4,9 @@ import type { ChatMessage } from "../../types/chat.ts";
 import type { Conversation } from "../../types/conversation.ts";
 
 import { ChatResult } from "./schemas.ts";
+import { COPY } from "../copy.ts";
 
-export const UNRESTORABLE = "이 답은 저장된 형식이 달라 다시 보여 드릴 수 없습니다.";
+export const UNRESTORABLE = COPY.saved.unrestorable;
 
 // A member conversation from GET /chat/{id} as the chat screen's messages: each turn's question, then its saved
 // ChatResult checked again with zod. A result that no longer parses is not redrawn from guesses: the turn shows

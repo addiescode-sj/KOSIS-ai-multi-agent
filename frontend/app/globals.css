@@ -2,25 +2,59 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* No dark theme yet: dark: classes apply only under a .dark ancestor, never from the OS setting */
+/* One light theme (T3-71 Change 2). dark: classes still apply only under a .dark ancestor, never from the OS setting */
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens of the T3-11 prototype (brand blues, canvas, line, ink / sub / mute text), mapped onto the
-   shadcn variables so the Radix-based components in components/ui take the same look. */
+/* Light Glow tokens (design system "KOSIS 통계 AI Light Glow", T3-71 Change 2): a light ground, KOSIS blue only as the
+   light that answers hover, focus and typing. The names are shared with frontend/DESIGN.md and the design system, so
+   existing classes (text-ink, border-line, bg-canvas, brand-*) follow these values; every color is a solid hex so
+   opacity modifiers and contrast checks (scripts/ui_tokens_check.py) work on it. */
 @theme inline {
   --font-sans: "Pretendard", "Inter", system-ui, sans-serif;
-  --color-brand-50: #eef4ff;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
+  /* grounds */
+  --color-deep: #0f172a; /* dark admin sidebar, Kakao mark disc */
+  --color-canvas: #f5f7fb; /* page */
+  --color-surface: #ffffff; /* cards, sidebar, header, dialogs */
+  --color-surface-2: #eef2f8; /* hover fill, secondary button, gray badge, inset boxes */
+  --color-line: #e3e8f0; /* hairline */
+  --color-line-strong: #8a94a6; /* control border that must be seen (3.1:1 on white) */
+
+  /* text */
+  --color-ink: #0f172a;
+  --color-sub: #4b5565;
+  --color-mute: #636b7c; /* floor: 4.76:1 on surface-2 */
+
+  /* KOSIS blue as light: brand-600/700 are fills under white text, brand-fg is blue text */
+  --color-brand-50: #eef4ff; /* wash: active nav, blue badge, accent */
   --color-brand-100: #dbe7fe;
   --color-brand-200: #bfd3fe;
   --color-brand-300: #93b4fd;
-  --color-brand-500: #3b74f6;
-  --color-brand-600: #2257e8;
-  --color-brand-700: #1b45c4;
-  --color-canvas: #f4f6fa;
-  --color-line: #e7eaf0;
-  --color-ink: #111827;
-  --color-sub: #6b7280;
-  --color-mute: #9ca3af;
+  --color-brand-500: #3b74f6; /* the light source: rings, bars, glows */
+  --color-brand-600: #2257e8; /* primary fill (white text 5.8:1) */
+  --color-brand-700: #1b45c4; /* pressed fill, gradient end */
+  --color-brand-fg: #2257e8; /* links, blue text, focus outline (5.4:1 on canvas) */
+  --color-accent-fg: #1b45c4; /* text on brand-50 */
+  --color-glow: #ffffff; /* icon on a lit blue tile */
+
+  /* status: text color + wash ground; always with a word or icon */
+  --color-success: #047857;
+  --color-success-wash: #ecfdf5;
+  --color-warning: #92400e;
+  --color-warning-wash: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-wash: #fef2f2;
+  --color-danger-fill: #dc2626; /* destructive button under white text */
+  --color-danger-fill-hover: #b91c1c;
+  --color-kakao: #fee500;
+  --color-on-kakao: #191600;
+
+  --shadow-elev-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --shadow-elev-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 16px 48px rgba(34, 87, 232, 0.1);
+  --shadow-glow-sm: 0 0 0 1px rgba(59, 116, 246, 0.45), 0 0 16px rgba(59, 116, 246, 0.28);
+  --shadow-glow-md: 0 0 0 1px rgba(59, 116, 246, 0.55), 0 0 24px rgba(59, 116, 246, 0.3), 0 0 64px rgba(59, 116, 246, 0.18);
+  --shadow-glow-lg: 0 6px 24px rgba(34, 87, 232, 0.45), 0 0 56px rgba(59, 116, 246, 0.35);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -47,26 +81,30 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
+/* shadcn variables (Radix components in components/ui) on the same light values */
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
-  --background: #f4f6fa; /* canvas */
-  --foreground: #111827; /* ink */
-  --card: #ffffff;
-  --card-foreground: #111827;
+  --background: #f5f7fb; /* canvas */
+  --foreground: #0f172a; /* ink */
+  --card: #ffffff; /* surface */
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #111827;
+  --popover-foreground: #0f172a;
   --primary: #2257e8; /* brand-600 */
   --primary-foreground: #ffffff;
-  --secondary: #ffffff;
-  --secondary-foreground: #111827;
-  --muted: #f4f6fa;
-  --muted-foreground: #6b7280; /* sub */
+  --secondary: #eef2f8; /* surface-2 */
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f8;
+  --muted-foreground: #4b5565; /* sub */
   --accent: #eef4ff; /* brand-50 */
-  --accent-foreground: #1b45c4; /* brand-700 */
-  --destructive: #dc2626;
-  --border: #e7eaf0; /* line */
-  --input: #e7eaf0;
-  --ring: #3b74f6; /* brand-500 */
+  --accent-foreground: #1b45c4; /* accent-fg */
+  --destructive: #dc2626; /* danger-fill */
+  --border: #e3e8f0; /* line */
+  --input: #8a94a6; /* line-strong */
+  --ring: #2257e8; /* brand-fg */
+
+  --lit-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
@@ -75,5 +113,151 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    /* Korean breaks between words; a single long token (URL, table id) still wraps instead of overflowing */
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  /* Everything clickable shows the hand cursor; disabled controls do not */
+  a[href], button, summary, select, label[for],
+  input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"],
+  [role="button"], [role="tab"], [role="link"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"] {
+    cursor: pointer;
+  }
+  :disabled, [aria-disabled="true"] {
+    cursor: default;
+  }
+  /* Titles and button labels stay on one line; titles cut with an ellipsis when narrow */
+  h1, h2, h3, h4, h5, h6, button {
+    white-space: nowrap;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ── Light that answers the user (design system .kd-lit, T3-71) ───────────────────────────────────────────────
+   .lit            glass + hairline; a light pool follows the pointer (--mx/--my from useLit)
+   :focus-within   a ring of light runs along the border, outer halo glow-md
+   [data-typing]   the ring runs faster while keys arrive                                                         */
+@property --lit-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes lit-spin {
+  to {
+    --lit-angle: 360deg;
+  }
+}
+
+@layer components {
+  .lit {
+    position: relative;
+    isolation: isolate;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--color-line);
+    transition:
+      box-shadow 480ms var(--lit-ease),
+      border-color 480ms var(--lit-ease),
+      background-color 480ms var(--lit-ease);
+  }
+  .lit::before,
+  .lit::after {
+    content: "";
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .lit::before {
+    inset: -1px;
+    padding: 1px;
+    z-index: 1;
+    background: conic-gradient(
+      from var(--lit-angle),
+      transparent 0 55%,
+      var(--color-brand-200) 66%,
+      var(--color-brand-500) 76%,
+      var(--color-brand-700) 82%,
+      var(--color-brand-300) 88%,
+      transparent 96%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 480ms var(--lit-ease);
+  }
+  .lit::after {
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(59, 116, 246, 0.1), transparent 65%);
+    opacity: 0;
+    transition: opacity 480ms var(--lit-ease);
+  }
+  .lit:hover {
+    border-color: var(--color-brand-200);
+  }
+  .lit:hover::after,
+  .lit[data-typing]::after {
+    opacity: 1;
+  }
+  .lit:focus-within::before {
+    opacity: 1;
+    animation: lit-spin 5s linear infinite;
+  }
+  .lit[data-typing]::before {
+    animation-duration: 1.4s;
+  }
+  /* a solid card that still lights (answer card): keep its own ground */
+  .lit.lit-solid {
+    background: var(--color-surface);
+    backdrop-filter: none;
+  }
+
+  /* the light turns on above an active conversation */
+  .lit-surface {
+    position: relative;
+    isolation: isolate;
+  }
+  .lit-surface::before {
+    content: "";
+    position: absolute;
+    inset: -10% -10% auto;
+    height: 520px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(60% 60% at 50% 0%, var(--color-brand-300), var(--color-brand-100) 50%, transparent 80%);
+    filter: blur(48px);
+    opacity: 0;
+    transform: translateY(-12%);
+    transition:
+      opacity 900ms var(--lit-ease),
+      transform 900ms var(--lit-ease);
+  }
+  .lit-surface[data-active]::before {
+    opacity: 0.55;
+    transform: none;
+  }
+}
+
+/* Unlayered on purpose: a focused .lit must win over the element's own shadow-*, border-* and bg-* utilities. */
+.lit:focus-within {
+  border-color: transparent;
+  box-shadow: var(--shadow-glow-md);
+  background-color: #ffffff;
+}
+.lit.lit-solid:focus-within {
+  background-color: var(--color-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lit:focus-within::before {
+    animation: none;
+    background: var(--color-brand-fg);
+  }
+  .lit-surface::before {
+    transition: none;
   }
 }
