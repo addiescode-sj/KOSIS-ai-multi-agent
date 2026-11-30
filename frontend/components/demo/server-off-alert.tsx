@@ -4,6 +4,7 @@ import { ServerOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SERVER_OFF, SERVER_OFF_EVENT, SERVER_OFF_HEADER } from "@/lib/backend/errors";
+import { COPY } from "@/lib/copy";
 
 // Demo branch: one page-wide alert whenever a call needed the backend and it was off. The route handlers mark those
 // answers with SERVER_OFF_HEADER (lib/backend/errors.ts); a page load that hit it (the login link) comes back with
@@ -42,10 +43,10 @@ export function ServerOffAlert() {
   if (!open) return null;
   return (
     <div role="alert" className="fixed inset-x-0 top-4 z-50 flex justify-center px-4">
-      <div className="flex items-center gap-3 rounded-xl bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">
+      <div className="flex items-center gap-3 rounded-xl bg-deep px-4 py-3 text-sm text-white shadow-lg">
         <ServerOff size={18} className="shrink-0" />
         <span>{SERVER_OFF}</span>
-        <button type="button" aria-label="닫기" onClick={() => setOpen(false)} className="opacity-70 hover:opacity-100">
+        <button type="button" aria-label={COPY.serverOff.close} onClick={() => setOpen(false)} className="opacity-70 hover:opacity-100">
           <X size={16} />
         </button>
       </div>

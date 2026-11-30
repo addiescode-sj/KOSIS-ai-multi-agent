@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-import { cardHeadline, resultOf } from "@/lib/chat/answer";
+import { cardHeadlines, resultOf } from "@/lib/chat/answer";
 import { COUNT_UP_SECONDS } from "@/lib/motion/count-up";
 import type { ChatMessage } from "@/types/chat";
 
@@ -29,7 +29,7 @@ export function useAnswerScroll(messages: ChatMessage[], status: string, openedW
     const last = messages.at(-1)!;
     const result = last.role === "assistant" && !openedWith.has(last.id) ? resultOf(last) : null;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (result && cardHeadline(result) && focused.current !== last.id && !reduce) {
+    if (result && cardHeadlines(result).length > 0 && focused.current !== last.id && !reduce) {
       focused.current = last.id;
       const number = document.querySelector(`[data-message-id="${CSS.escape(last.id)}"] [data-headline]`);
       if (number) {

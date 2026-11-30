@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COPY } from "../copy.ts";
 
 // The error bodies of the backend's JSON endpoints (api.md 0장, openapi ErrorResponse / HTTPValidationError), in one
 // place for every caller and route handler.
@@ -33,7 +34,7 @@ export function errorFrom(status: number, body: unknown): ApiError {
 
 // Demo branch: the backend is off. Every "could not reach the backend" answer says so, and carries SERVER_OFF_HEADER
 // so the page-wide alert (components/demo/server-off-alert.tsx) can tell it from other errors.
-export const SERVER_OFF = "서버가 꺼져있어 응답할 수 없습니다 (데모 버전)";
+export const SERVER_OFF = COPY.serverOff.title;
 export const SERVER_OFF_HEADER = "x-server-off";
 export const SERVER_OFF_EVENT = "kosis:server-off"; // window event: components/demo/server-off-signal.tsx
 

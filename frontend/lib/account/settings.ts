@@ -10,11 +10,11 @@ import type { AvatarColor, NotifySettings } from "../../types/account.ts";
 export const SETTINGS_KEY = "kosis.notify.v1";
 export const NAME_MAX = 20;
 export const AVATAR_COLORS: Record<AvatarColor, string> = {
-  blue: "bg-brand-100 text-brand-700",
-  green: "bg-emerald-100 text-emerald-700",
-  amber: "bg-amber-100 text-amber-800",
-  rose: "bg-rose-100 text-rose-700",
-  slate: "bg-slate-200 text-slate-700",
+  blue: "bg-brand-100 text-accent-fg",
+  green: "bg-success-wash text-success",
+  amber: "bg-warning-wash text-warning",
+  rose: "bg-danger-wash text-danger",
+  slate: "bg-surface-2 text-sub",
 };
 export const RETENTION_DAYS: Me["retention_days"][] = [90, 30];
 // off until the member turns it on: a news mail needs consent

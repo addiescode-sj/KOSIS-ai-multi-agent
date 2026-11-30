@@ -16,10 +16,10 @@ const ICON: Record<StatKey, LucideIcon> = {
 export function StatCard({ stat }: { stat: StatView }) {
   const Icon = ICON[stat.key];
   const Arrow = (stat.delta ?? 0) < 0 ? TrendingDown : TrendingUp;
-  const tone = stat.good ? "text-emerald-600" : "text-red-500";
+  const tone = stat.good ? "text-success" : "text-danger";
   return (
     <div className="p-5">
-      <span className="flex size-9 items-center justify-center rounded-full border border-brand-100 bg-brand-50 text-brand-600">
+      <span className="flex size-9 items-center justify-center rounded-full border border-brand-100 bg-brand-50 text-brand-fg">
         <Icon size={16} />
       </span>
       <p className="mt-3 text-[13px] text-sub">{stat.label}</p>

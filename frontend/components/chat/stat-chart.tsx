@@ -8,13 +8,14 @@ import {
 
 import { toChartView } from "@/lib/chat/chart";
 import type { ChartView, Point } from "@/types/chart";
+import { COPY } from "@/lib/copy";
 
 // Draws ChatResult.chart (phase 1 ChartSpec data, KOS-202: no Vega-Lite) with Recharts through lib/chat/chart.ts. Bar
 // heights, points and slices are the backend's values; labels and tooltips are its display strings as they are.
 const HIGHLIGHT = "#2257e8"; // brand-600
 const OTHER = "#bfd3fe"; // brand-200
 const SERIES = ["#2257e8", "#93b4fd", "#1b45c4", "#3b74f6", "#dbe7fe"];
-const AXIS = { stroke: "#e7eaf0", tick: { fill: "#9ca3af", fontSize: 12 }, tickLine: false } as const;
+const AXIS = { stroke: "#e3e8f0", tick: { fill: "#636b7c", fontSize: 12 }, tickLine: false } as const;
 
 type Datum = Point & { mark: string }; // mark: the label shown on the chart ("" when not highlighted)
 
@@ -50,7 +51,7 @@ function Body({ view }: { view: ChartView }) {
     case "table":
       return <RowsTable columns={view.columns} rows={view.rows} />;
     case "none":
-      return <p className="text-[13px] text-mute">이 차트는 화면에 그릴 수 없습니다.</p>;
+      return <p className="text-[13px] text-mute">{COPY.chart.unavailable}</p>;
   }
 }
 
@@ -67,9 +68,9 @@ function HorizontalBars({ points }: { points: Point[] }) {
       <BarChart data={data(points, true)} layout="vertical" margin={{ top: 4, right: 72, bottom: 4, left: 4 }}>
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="label" width={96} {...AXIS} axisLine={false} />
-        <Tooltip content={PointTooltip} cursor={{ fill: "#f4f6fa" }} />
+        <Tooltip content={PointTooltip} cursor={{ fill: "#eef2f8" }} />
         <Bar dataKey="value" shape={colored} isAnimationActive={false} barSize={18}>
-          <LabelList dataKey="mark" position="right" fill="#6b7280" fontSize={12} />
+          <LabelList dataKey="mark" position="right" fill="#4b5565" fontSize={12} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -80,12 +81,12 @@ function ColumnBars({ points, labelAll = false }: { points: Point[]; labelAll?: 
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data(points, labelAll)} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="#e7eaf0" strokeDasharray="4 4" />
+        <CartesianGrid vertical={false} stroke="#e3e8f0" strokeDasharray="4 4" />
         <XAxis dataKey="label" {...AXIS} interval={points.length > 12 ? "preserveStartEnd" : 0} />
         <YAxis {...AXIS} axisLine={false} width={56} />
-        <Tooltip content={PointTooltip} cursor={{ fill: "#f4f6fa" }} />
+        <Tooltip content={PointTooltip} cursor={{ fill: "#eef2f8" }} />
         <Bar dataKey="value" shape={colored} isAnimationActive={false} maxBarSize={48}>
-          <LabelList dataKey="mark" position="top" fill="#6b7280" fontSize={12} />
+          <LabelList dataKey="mark" position="top" fill="#4b5565" fontSize={12} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -96,7 +97,7 @@ function PeriodLine({ points }: { points: Point[] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <LineChart data={data(points)} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="#e7eaf0" strokeDasharray="4 4" />
+        <CartesianGrid vertical={false} stroke="#e3e8f0" strokeDasharray="4 4" />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis {...AXIS} axisLine={false} width={56} domain={["auto", "auto"]} />
         <Tooltip content={PointTooltip} />
@@ -110,7 +111,7 @@ function PeriodLine({ points }: { points: Point[] }) {
             return <circle key={props.index} cx={props.cx} cy={props.cy} r={d.highlight ? 5 : 3.5} fill={d.highlight ? HIGHLIGHT : "#93b4fd"} />;
           }}
         >
-          <LabelList dataKey="mark" position="top" fill="#111827" fontSize={12} fontWeight={600} />
+          <LabelList dataKey="mark" position="top" fill="#0f172a" fontSize={12} fontWeight={600} />
         </Line>
       </LineChart>
     </ResponsiveContainer>
@@ -130,7 +131,7 @@ function Donut({ points }: { points: Point[] }) {
               nameKey="label"
               innerRadius={50}
               outerRadius={88}
-              stroke="#fff"
+              stroke="#ffffff"
               isAnimationActive={false}
               shape={(props: PieSectorShapeProps) => <Sector {...props} fill={colors[props.index ?? 0]} />}
             />
@@ -159,13 +160,13 @@ function Grid({ kind, periods, series }: { kind: "grouped_bar" | "multi_line" | 
   }));
   const common = (
     <>
-      <CartesianGrid vertical={false} stroke="#e7eaf0" strokeDasharray="4 4" />
+      <CartesianGrid vertical={false} stroke="#e3e8f0" strokeDasharray="4 4" />
       <XAxis dataKey="label" {...AXIS} />
       <YAxis {...AXIS} axisLine={false} width={56}
         domain={kind === "multi_line" ? ["auto", "auto"] : kind === "stacked_bar" ? [0, 100] : [0, "auto"]} />
-      <Tooltip content={GridTooltip} cursor={{ fill: "#f4f6fa" }} />
+      <Tooltip content={GridTooltip} cursor={{ fill: "#eef2f8" }} />
       {/* the series order of the data (Recharts sorts the legend by name by default) */}
-      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "#6b7280" }}
+      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "#4b5565" }}
         itemSorter={(item) => series.findIndex((s) => s.name === item.dataKey)} />
     </>
   );
@@ -177,7 +178,7 @@ function Grid({ kind, periods, series }: { kind: "grouped_bar" | "multi_line" | 
           {common}
           {series.map((s, i) => (
             <Bar key={s.name} dataKey={s.name} stackId="share" fill={i === 0 ? HIGHLIGHT : OTHER} isAnimationActive={false} maxBarSize={56}>
-              <LabelList dataKey={`${s.name}__표시`} position="center" fill={i === 0 ? "#fff" : "#374151"} fontSize={12} />
+              <LabelList dataKey={`${s.name}__표시`} position="center" fill={i === 0 ? "#fff" : "#0f172a"} fontSize={12} />
             </Bar>
           ))}
         </BarChart>
@@ -213,7 +214,7 @@ function RowsTable({ columns, rows }: { columns: string[]; rows: string[][] }) {
 
 function TooltipBox({ title, lines }: { title: string; lines: [string, string][] }) {
   return (
-    <div className="rounded-lg border border-line bg-white px-3 py-2 text-xs shadow-sm">
+    <div className="rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-sm">
       <p className="font-medium text-ink">{title}</p>
       {lines.map(([k, v]) => (
         <p key={k} className="mt-0.5 text-sub">{k && <span className="mr-1.5">{k}</span>}<span className="font-medium text-ink">{v}</span></p>
