@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+
 import { typingPulse } from "./use-lit";
 
 function fakeElement() {
@@ -10,8 +12,8 @@ function fakeElement() {
 }
 
 describe("typingPulse", () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
 
   it("holds data-typing until the hold passes after the last key", () => {
     const el = fakeElement();

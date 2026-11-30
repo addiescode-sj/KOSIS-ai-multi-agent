@@ -20,7 +20,7 @@ import { COPY } from "@/lib/copy";
 // One breakpoint, 768px (Tailwind md, T3-64): from there up the sidebar is shown; below it the header's ☰ opens
 // the same sidebar as a drawer (MobileNav).
 export function AppShell({ title, sub, actions, query, children }: {
-  title: string;
+  title?: string; // none: the header shows no page title (home)
   sub?: string;
   actions?: ReactNode;
   query?: string; // the search box value on the search page
@@ -58,7 +58,7 @@ export function AppShell({ title, sub, actions, query, children }: {
             {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{title}</h1>
+            {title && <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{title}</h1>}
             {sub && <p className="truncate text-xs text-mute">{sub}</p>}
           </div>
           {actions}
