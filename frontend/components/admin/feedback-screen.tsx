@@ -72,8 +72,9 @@ function Rows({ inbox, params }: { inbox: Inbox; params: URLSearchParams }) {
   const label = useLabel();
   if (inbox.rows.length === 0) return <AdminNotice title="해당하는 👎가 없습니다" text="상태를 '전체'로 바꾸거나 기간을 늘려 보세요." />;
   return (
-    <Card className="p-6">
-      <table className="w-full text-sm">
+    <Card className="p-4 md:p-6">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] text-sm">
         <thead>
           <tr className="border-b border-line text-left text-xs text-mute">
             {["받은 시각", "질문", "👎 이유", "결과·표", "상태", "담당"].map((c) => <th key={c} className="pb-2 font-medium">{c}</th>)}
@@ -109,6 +110,7 @@ function Rows({ inbox, params }: { inbox: Inbox; params: URLSearchParams }) {
           </tbody>
         ))}
       </table>
+      </div>
       <Pager path="/admin/feedback" params={params} page={inbox.page_no} size={inbox.page_size} total={inbox.total} />
     </Card>
   );

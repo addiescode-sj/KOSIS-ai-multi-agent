@@ -4,8 +4,13 @@ const int = new Intl.NumberFormat("ko-KR");
 
 export const count = (n: number) => int.format(n);
 
+/** The number part of a shown value, for a count-up that must end on the shown text (T3-71): 2841 "건" →
+ * "2,841" (round 0), 6.4 "%" → "6.4" (round 1). `withUnit` is this text + the unit, so the two never differ. */
+export const numberPart = (n: number, unit: string) =>
+  unit === "%" ? { value: n.toFixed(1), raw: n, round: 1 } : { value: count(n), raw: n, round: Number.isInteger(n) ? 0 : null };
+
 /** 2841 "건" → "2,841건", 6.4 "%" → "6.4%" */
-export const withUnit = (n: number, unit: string) => `${unit === "%" ? n.toFixed(1) : count(n)}${unit}`;
+export const withUnit = (n: number, unit: string) => `${numberPart(n, unit).value}${unit}`;
 
 /** +128, -1.2%p: always signed */
 export const signed = (n: number, unit: string) => `${n > 0 ? "+" : n < 0 ? "-" : "±"}${withUnit(Math.abs(n), unit === "건" ? "" : unit)}`;
@@ -33,8 +38,11 @@ const KST_SECOND = new Intl.DateTimeFormat("ko-KR", {
 export const kstTime = (iso: string | null | undefined, seconds = false) =>
   iso ? (seconds ? KST_SECOND : KST_MINUTE).format(new Date(iso)) : "–";
 
+/** 1234 ms → "1.2" seconds, one decimal (the number part of `sec`) */
+export const secPart = (ms: number) => ({ value: (ms / 1000).toFixed(1), raw: ms / 1000, round: 1 });
+
 /** 1234 ms → "1.2초"; none → "–" */
-export const sec = (ms: number | null | undefined) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)}초`);
+export const sec = (ms: number | null | undefined) => (ms == null ? "–" : `${secPart(ms).value}초`);
 
 /** Cut a long text for a list cell: "…" when cut, `empty` when there is none */
 export const cut = (text: string | null | undefined, n: number, empty = "(보관 기간 지남)") =>

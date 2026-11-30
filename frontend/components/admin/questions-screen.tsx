@@ -65,8 +65,9 @@ function Rows({ list, params }: { list: QuestionList; params: URLSearchParams })
   const label = useLabel();
   if (list.rows.length === 0) return <AdminNotice title="이 기간에 질문이 없습니다" text="기간이나 결과를 바꿔 보세요." />;
   return (
-    <Card className="p-6">
-      <table className="w-full text-sm">
+    <Card className="p-4 md:p-6">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[720px] text-sm">
         <thead>
           <tr className="border-b border-line text-left text-xs text-mute">
             {["시각", "질문", "결과", "실패 단계", "표", "피드백"].map((c) => <th key={c} className="pb-2 font-medium">{c}</th>)}
@@ -85,6 +86,7 @@ function Rows({ list, params }: { list: QuestionList; params: URLSearchParams })
           ))}
         </tbody>
       </table>
+      </div>
       <Pager path="/admin/questions" params={params} page={list.page_no} size={list.page_size} total={list.total} />
     </Card>
   );
