@@ -1,6 +1,8 @@
 import { ArrowRight, ExternalLink, Loader2, Table2 } from "lucide-react";
 
+import { ServerOffSignal } from "@/components/demo/server-off-signal";
 import { Card } from "@/components/ui/card";
+import { SERVER_OFF } from "@/lib/backend/errors";
 import { mergeTables, type TablesResult } from "@/lib/search/tables";
 
 import { Highlight } from "./highlight";
@@ -12,6 +14,7 @@ export function TableSection({ tables, q, wide }: { tables: TablesResult | undef
     <section>
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-sub"><Table2 size={16} />KOSIS 통계표 <span className="text-mute">{list.length}</span></h2>
       {!tables && <Card className="flex items-center gap-2 px-5 py-8 text-sm text-sub"><Loader2 size={16} className="animate-spin text-brand-600" />통계표를 찾고 있습니다…</Card>}
+      {tables && !tables.ok && tables.message === SERVER_OFF && <ServerOffSignal />}
       {tables && !tables.ok && <Card className="px-5 py-8 text-center text-sm text-red-600">{tables.message}</Card>}
       {tables?.ok && !list.length && <Card className="px-5 py-8 text-center text-sm text-sub">{tables.out.refusal_text ?? "맞는 통계표가 없어요."}</Card>}
       <div className={wide ? "grid gap-3 md:grid-cols-2" : "grid gap-3"}>

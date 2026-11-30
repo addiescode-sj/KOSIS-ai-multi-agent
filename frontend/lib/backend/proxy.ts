@@ -1,3 +1,5 @@
+import { SERVER_OFF_HEADER, serverOffResponse } from "./errors.ts";
+
 // Pass a browser request on to FastAPI and its answer back unchanged (T3-54): login redirects and Set-Cookie must reach
 // the browser as they are, and nothing of a signed-in user may be cached. Route handlers only (not next.config rewrites:
 // their destination is fixed at build time, BACKEND_URL is set at run time).
@@ -36,7 +38,9 @@ export async function proxy(request: Request, path: string | null): Promise<Resp
       signal: request.signal,
     });
   } catch {
-    return Response.json({ error: { code: "unavailable", message: "잠시 뒤 다시 시도해 주세요." } }, { status: 503 });
+    // a page load (the Kakao login link) goes back home, where the alert reads the flag; a fetch gets the 503
+    if (request.headers.get("sec-fetch-mode") === "navigate") return Response.redirect(new URL(`/?${SERVER_OFF_HEADER}=1`, request.url), 303);
+    return serverOffResponse();
   }
   const headers = new Headers({ "cache-control": "no-store" });
   for (const name of ["content-type", "location", "referrer-policy"]) {
