@@ -40,7 +40,7 @@ export function DeleteChatDialog({ item, member, activeId, onClose, onDeleted }:
                 onSuccess: () => {
                   onClose();
                   onDeleted?.();
-                  if (item.id === activeId) router.push("/");
+                  if (item.id === activeId) router.push("/main");
                 },
               });
             }}

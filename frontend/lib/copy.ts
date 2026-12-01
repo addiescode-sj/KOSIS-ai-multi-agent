@@ -10,6 +10,30 @@ export const COPY = {
       "궁금한 통계를 평소 말로 물어보세요. KOSIS 통계표에서 정확한 수치를 찾아 출처와 함께 알려 드려요.",
   },
 
+  // ── Landing (`/`, T3-75) ───────────────────────────────────────────────────────────────────────────────────────
+  landing: {
+    eyebrow: "A BLUEPRINT FOR BETTER ANSWERS",
+    sheet: "KOSIS / NATIONAL STATISTICS / SHEET 01",
+    headline: ["대한민국의 지금,", "정확한 숫자로", "그려내다"] as const,
+    lead: ["궁금한 통계 질문을 물어보시면,", "국가통계 원표에서 수치를 확인하고", "출처까지 한 장의 도면처럼 펼쳐 보여 드려요."] as const,
+    ask: "질문하러 가기",
+    trace: ["> QUESTION → TABLE → CALCULATION → SOURCE", "> Every number has a place it came from_"] as const,
+    samples: "통계 예시 선택",
+    verified: "VERIFIED DATA POINT",
+    source: "출처",
+    openSource: "원표 보기",
+    storyLabel: "국가통계 질문 예시",
+    storyEyebrow: "KOSIS / QUESTIONS IN MOTION",
+    storyCaption: "우리가 통계에 묻는 것들",
+    storyScroll: "SCROLL TO DRAW THE NEXT QUESTION ↓",
+    footIntro: ["HOW THE ANSWER IS DRAWN", "질문에서 출처까지, 한눈에."] as const,
+    steps: [
+      { tag: "01 / ASK", text: "궁금한 통계를 평소 말로 질문" },
+      { tag: "02 / VERIFY", text: "국가통계 원표에서 수치 확인" },
+      { tag: "03 / TRACE", text: "계산 결과와 출처를 함께 제시" },
+    ],
+  },
+
   // ── Home ───────────────────────────────────────────────────────────────────────────────────────────────────────
   home: {
     // title: "새 대화",

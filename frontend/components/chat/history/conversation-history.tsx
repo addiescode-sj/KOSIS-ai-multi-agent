@@ -27,8 +27,8 @@ export function ConversationHistory({ activeId }: { activeId: string }) {
 
   return (
     <Card className="sticky top-[96px] hidden h-fit max-h-[calc(100dvh-120px)] w-72 shrink-0 flex-col overflow-y-auto p-4 xl:flex">
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load: see the "새 대화" link in app-shell */}
-      <Button asChild className="w-full"><a href="/">{COPY.history.newChat}</a></Button>
+      {/* full load on purpose: see the "새 대화" link in app-shell */}
+      <Button asChild className="w-full"><a href="/main">{COPY.history.newChat}</a></Button>
       {list.member ? (
         <div className="mt-5 flex items-center justify-between px-1">
           <p className="text-[13px] font-semibold">{COPY.history.mine}</p>

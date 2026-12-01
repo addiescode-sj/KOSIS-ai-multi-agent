@@ -27,7 +27,7 @@ export function TableSection({ tables, q, wide }: { tables: TablesResult | undef
             </div>
             <p className="mt-1 text-xs text-mute">KOSIS / {t.survey_name} / {t.organization}</p>
             <p className="mt-0.5 text-xs text-mute">{COPY.search.period(t.period)}</p>
-            <a href={`/?q=${encodeURIComponent(t.table_name)}`} className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-brand-fg hover:underline">
+            <a href={`/main?q=${encodeURIComponent(t.table_name)}`} className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-brand-fg hover:underline">
               {COPY.search.askTable} <ArrowRight size={13} />
             </a>
           </Card>
