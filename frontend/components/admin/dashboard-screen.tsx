@@ -33,7 +33,7 @@ export function DashboardScreen({ filter }: { filter: AdminFilter }) {
       status={data?.ok ? <ReadStatus readAt={data.data.readAt} /> : undefined}
       actions={
         <Button asChild variant="secondary" size="sm">
-          <Link href={`/admin/filters?${filterQuery(filter)}`}><SlidersHorizontal />필터 설정</Link>
+          <Link href={`/admin/filters?${filterQuery(filter)}`} aria-label="필터 설정"><SlidersHorizontal /><span className="hidden md:inline">필터 설정</span></Link>
         </Button>
       }
     >

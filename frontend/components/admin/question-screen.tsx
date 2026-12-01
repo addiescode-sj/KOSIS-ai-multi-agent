@@ -20,7 +20,7 @@ import { ReviewForm } from "./review-form";
 export function QuestionScreen({ id }: { id: string }) {
   const { data, isPending } = useQuery(questionQuery(id));
   return (
-    <AdminShell title="질문 상세" sub={`request_id ${id}`} actions={<Link href="/admin/questions" className="flex items-center gap-1 text-sm text-brand-fg hover:underline"><ArrowLeft size={15} />질문 목록</Link>}>
+    <AdminShell title="질문 상세" sub={`request_id ${id}`} actions={<Link href="/admin/questions" aria-label="질문 목록" className="flex shrink-0 items-center gap-1 text-sm text-brand-fg hover:underline"><ArrowLeft size={15} /><span className="hidden md:inline">질문 목록</span></Link>}>
       {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Body d={data.data} /> : <ReadFailure {...data} />)}
     </AdminShell>
   );
@@ -42,8 +42,8 @@ function Body({ d }: { d: QuestionDetail }) {
   const saved = (review: Review) =>
     client.setQueryData(questionQuery(r.request_id).queryKey, (old) => (old?.ok ? { ...old, data: { ...old.data, review } } : old));
   return (
-    <div className="grid grid-cols-3 items-start gap-6">
-      <Panel title="질문" className="col-span-3" action={<span />}>
+    <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-3">
+      <Panel title="질문" className="lg:col-span-3" action={<span />}>
         <p className="mt-3 text-[17px] text-ink">{r.question ?? (r.is_internal ? "(평가·팀 요청)" : "(보관 기간 지남)")}</p>
         {d.rewrites.map((w, i) => <p key={w.seq} className="mt-1 text-sm text-sub">다시 쓴 질문 {i + 1}: {w.text ?? "(보관 기간 지남)"}</p>)}
         <p className="mt-3 text-xs text-mute">
@@ -78,7 +78,7 @@ function Body({ d }: { d: QuestionDetail }) {
           ]} />
         ) : <p className="mt-4 text-sm text-mute">피드백 없음</p>}
       </Panel>
-      <Panel title="같은 대화" sub="이 질문 앞뒤 7일" className="col-span-2" action={<span />}>
+      <Panel title="같은 대화" sub="이 질문 앞뒤 7일" className="lg:col-span-2" action={<span />}>
         <ol className="mt-4 space-y-1.5 text-sm">
           {d.conversation.map((c) => (
             <li key={c.request_id} className="flex gap-2">
@@ -96,7 +96,7 @@ function Body({ d }: { d: QuestionDetail }) {
         {grafana && <p className="mt-3 text-sm"><a href={`${grafana}/explore`} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline">Grafana에서 로그 찾기 ↗</a></p>}
       </Panel>
       {d.feedback?.value === "down" && (
-        <Panel title="👎 처리" className="col-span-3" sub={d.review ? `마지막 변경 ${d.review.updated_by ?? "–"} · ${kstTime(d.review.updated_at)}` : "아직 처리 기록 없음"} action={<span />}>
+        <Panel title="👎 처리" className="lg:col-span-3" sub={d.review ? `마지막 변경 ${d.review.updated_by ?? "–"} · ${kstTime(d.review.updated_at)}` : "아직 처리 기록 없음"} action={<span />}>
           <div className="mt-4"><ReviewForm requestId={r.request_id} review={d.review} people={d.people} onSaved={saved} /></div>
         </Panel>
       )}
