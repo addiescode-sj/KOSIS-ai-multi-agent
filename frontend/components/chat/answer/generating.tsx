@@ -57,7 +57,7 @@ export function Generating({ message, draft, running }: { message: ChatMessage; 
           {COPY.generating.incompleteWarning}
         </p>
       )}
-      {draft && <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-sub">{draft}</p>}
+      {draft && <p aria-busy={running} className="text-[15px] leading-relaxed whitespace-pre-wrap text-sub">{draft}</p>}
     </Card>
   );
 }

@@ -106,3 +106,26 @@ function compareValues(a: unknown, b: unknown): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
   return compareText(str(a), str(b));
 }
+
+// The chart's values as a table for screen readers (T3-78): the labels and display strings the chart draws, in its
+// order. No number is made here. null: the chart is already text (a table, a pie's legend list, or nothing drawn).
+export function chartRows(view: ChartView): { columns: string[]; rows: string[][] } | null {
+  switch (view.kind) {
+    case "bar":
+    case "timeline":
+    case "line":
+      return {
+        columns: [view.kind === "bar" ? COPY.chart.columns.target : COPY.chart.period, view.unitTitle ?? COPY.chart.value],
+        rows: view.points.map((p) => [p.label, p.display]),
+      };
+    case "grouped_bar":
+    case "multi_line":
+    case "stacked_bar":
+      return {
+        columns: [COPY.chart.period, ...view.series.map((s) => s.name)],
+        rows: view.periods.map((period, i) => [period, ...view.series.map((s) => s.points[i]?.display ?? "")]),
+      };
+    default:
+      return null;
+  }
+}

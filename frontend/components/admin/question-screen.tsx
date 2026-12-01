@@ -1,5 +1,6 @@
 "use client";
 
+import { DotLoader } from "@/components/ui/dot-loader";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "@/components/icons";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export function QuestionScreen({ id }: { id: string }) {
   const { data, isPending } = useQuery(questionQuery(id));
   return (
     <AdminShell title="질문 상세" sub={`request_id ${id}`} actions={<Link href="/admin/questions" aria-label="질문 목록" className="flex shrink-0 items-center gap-1 text-sm text-brand-fg hover:underline"><ArrowLeft size={15} /><span className="hidden md:inline">질문 목록</span></Link>}>
-      {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Body d={data.data} /> : <ReadFailure {...data} />)}
+      {isPending ? <DotLoader label="불러오는 중…" /> : data && (data.ok ? <Body d={data.data} /> : <ReadFailure {...data} />)}
     </AdminShell>
   );
 }

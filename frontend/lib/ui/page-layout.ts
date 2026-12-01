@@ -1,8 +1,8 @@
 // The one page layout of every customer screen (AppShell applies it; screens never place themselves).
-// Left edge on the 2nd fine grid line (80px into main at md) and top on the 1st (40px):
-// main's padding p-4/md:p-8 + pl/pt below = 40/80px left and 40px top.
-// Screens pick a width, never `mx-auto`: page-layout.test.ts fails on a centered page column.
-export const PAGE_COLUMN = "pt-6 pl-6 md:pt-2 md:pl-12";
+// Left edge 10px inside main's padding (p-4/md:p-8), top on the 1st fine grid line (40px).
+// From md up (sidebar shown) every column fills 85% of main so wide screens keep little empty space; below md
+// the PageWidth max applies. Screens pick a width, never `mx-auto`: page-layout.test.ts fails on a centered column.
+export const PAGE_COLUMN = "pt-6 pl-[10px] md:pt-2 md:w-[85%] md:max-w-none";
 
 export const PageWidth = {
   TEXT: "max-w-[760px]", // home, a conversation, settings

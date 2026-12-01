@@ -8,6 +8,7 @@ export const COPY = {
     name: "KOSIS 통계 AI",
     description:
       "궁금한 통계를 평소 말로 물어보세요. KOSIS 통계표에서 정확한 수치를 찾아 출처와 함께 알려 드려요.",
+    loading: "화면을 불러오고 있어요…",
   },
 
   // ── Landing (`/`, T3-75) ───────────────────────────────────────────────────────────────────────────────────────
@@ -15,18 +16,29 @@ export const COPY = {
     eyebrow: "A BLUEPRINT FOR BETTER ANSWERS",
     sheet: "KOSIS / NATIONAL STATISTICS / SHEET 01",
     headline: ["대한민국의 지금,", "정확한 숫자로", "그려내다"] as const,
-    lead: ["궁금한 통계 질문을 물어보시면,", "국가통계 원표에서 수치를 확인하고", "출처까지 한 장의 도면처럼 펼쳐 보여 드려요."] as const,
+    lead: [
+      "궁금한 통계 질문을 물어보시면,",
+      "국가통계 원표에서 수치를 확인하고",
+      "출처까지 한 장의 도면처럼 펼쳐 보여 드려요.",
+    ] as const,
     ask: "질문하러 가기",
-    trace: ["> QUESTION → TABLE → CALCULATION → SOURCE", "> Every number has a place it came from_"] as const,
+    trace: [
+      "> QUESTION → TABLE → CALCULATION → SOURCE",
+      "> Every number has a place it came from_",
+    ] as const,
     samples: "통계 예시 선택",
     verified: "VERIFIED DATA POINT",
     source: "출처",
     openSource: "원표 보기",
     storyLabel: "국가통계 질문 예시",
-    storyEyebrow: "KOSIS / QUESTIONS IN MOTION",
+    storyEyebrow: "KOSIS / QUESTIONS",
     storyCaption: "우리가 통계에 묻는 것들",
     storyScroll: "SCROLL TO DRAW THE NEXT QUESTION ↓",
-    footIntro: ["HOW THE ANSWER IS DRAWN", "질문에서 출처까지, 한눈에."] as const,
+    storyHint: "스크롤해 보세요",
+    footIntro: [
+      "HOW THE ANSWER IS DRAWN",
+      "질문에서 출처까지, 한눈에.",
+    ] as const,
     steps: [
       { tag: "01 / ASK", text: "궁금한 통계를 평소 말로 질문" },
       { tag: "02 / VERIFY", text: "국가통계 원표에서 수치 확인" },
@@ -38,11 +50,12 @@ export const COPY = {
   home: {
     // title: "새 대화",
     headline: [
-      "궁금한 통계를 질문하시면 ",
+      "궁금한 통계를 질문하시면",
       "정확한 통계 데이터",
       "를 찾아 드릴게요.",
     ] as const,
     placeholder: "궁금한 통계를 편하게 물어보세요",
+    recent: "최근 대화",
     examples: [
       "2023년 합계출산율은?",
       "2024년 출생아 수와 사망자 수 알려 줘",
@@ -233,6 +246,8 @@ export const COPY = {
     value: "값",
     valueWithUnit: (unit: string) => `값 (${unit})`,
     columns: { target: "대상", name: "이름", value: "값" },
+    data: "차트 값", // caption of the screen-reader table under each chart (T3-78)
+    period: "기간",
   },
 
   // ── Conversations ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -248,6 +263,7 @@ export const COPY = {
     },
     newChat: "새 대화",
     loading: "대화 목록을 불러오고 있어요…",
+    searching: "대화를 찾고 있어요…",
     empty: {
       none: "아직 저장된 대화가 없어요. 새 대화에서 궁금한 통계를 물어보세요.",
       noMatchSoFar: "지금까지 불러온 대화에는 맞는 대화가 없어요.",
@@ -313,6 +329,18 @@ export const COPY = {
     sidebarOpen: "사이드 메뉴 펼치기",
     sidebarClose: "사이드 메뉴 접기",
     login: "로그인",
+    skip: "본문 바로가기",
+  },
+
+  // Screen-reader only text (T3-78): turn headings and the one-line notice when an answer arrives
+  a11y: {
+    question: (n: number) => `질문 ${n}`,
+    answer: (n: number) => `답변 ${n}`,
+    arrived: "답변이 도착했어요.",
+    partArrived: "일부만 답한 답변이 도착했어요.",
+    clarify: "조건을 하나 더 여쭤봐요.",
+    progress: "답변 진행",
+    pageSearch: "검색 결과 화면 검색",
   },
 
   search: {

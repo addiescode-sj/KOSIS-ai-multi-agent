@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/lib/auth/use-me";
 import { useOnline } from "@/lib/browser/use-online";
-import { requestIdOf, threadIdOf } from "@/lib/chat/answer";
+import { announcement, requestIdOf, resultOf, threadIdOf } from "@/lib/chat/answer";
 import { conversations, feedbackOf, setTurnFeedback, titleOf } from "@/lib/chat/conversations";
 import { ANSWER_ERRORS, type ErrorView, errorView } from "@/lib/chat/errors";
 import { EXAMPLES } from "@/lib/chat/examples";
@@ -26,6 +26,7 @@ import type { Conversation } from "@/types/conversation";
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
 import { ErrorCard } from "./error-card";
+import { RecentChats } from "./recent-chats";
 import { useAnswerScroll } from "./use-answer-scroll";
 import { COPY } from "@/lib/copy";
 
@@ -147,20 +148,27 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
     ? failed.status === 422 ? { title: "질문을 다시 확인해 주세요", text: error?.message ?? "" } : errorView(failed.code, error?.message)
     : online ? ANSWER_ERRORS.network_error : ANSWER_ERRORS.offline;
 
+  // T3-78: a screen reader hears the finished card once, from a region that is always on the page (the progress
+  // card's own status leaves with it). Restored turns are not read out.
+  const arrived = !busy && lastAnswer && !openedWith.has(lastAnswer.id) ? resultOf(lastAnswer) : null;
+
   if (messages.length === 0) return <Home prefill={prefill} onSend={send} />;
 
   return (
     <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
       <div className="lit-surface flex flex-col gap-5" data-active={lit || undefined}>
+        <p role="status" className="sr-only">{arrived ? announcement(arrived) : ""}</p>
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div key={m.id} className="flex justify-end">
+              {/* T3-78: one heading per turn, so a screen reader can jump between questions and answers */}
+              <h2 className="sr-only">{COPY.a11y.question(messages.slice(0, i + 1).filter((x) => x.role === "user").length)}</h2>
               <p className="max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-[0_8px_24px_rgba(34,87,232,0.3)]">
                 {textOf(m)}
               </p>
             </div>
           ) : (
-            <AssistantMessage key={m.id} message={m} running={busy && i === messages.length - 1} live={!openedWith.has(m.id)} onAsk={send}
+            <AssistantMessage key={m.id} heading={COPY.a11y.answer(messages.slice(0, i).filter((x) => x.role === "user").length)} message={m} running={busy && i === messages.length - 1} live={!openedWith.has(m.id)} onAsk={send}
               threadId={threadIdOf(m) ?? initial?.threadId ?? null} turn={messages.slice(0, i).filter((x) => x.role === "user").length}
               feedback={feedbackOf(initial, requestIdOf(m))} onFeedback={keepFeedback} />
           ),
@@ -170,7 +178,8 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
         )}
         {error && <ErrorCard view={errorCard} requestId={failed?.requestId ?? null} onRetry={canRetry && online ? retry : undefined} />}
         <div ref={bottom} />
-        <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp} />
+        <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp}
+          focusOnMount={initial === null} />
       </div>
     </AppShell>
   );
@@ -183,11 +192,11 @@ function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) =>
   return (
     <AppShell>
       <div className="group/home flex flex-col">
-        <h2 className="text-xl leading-tight font-bold tracking-tight whitespace-normal break-keep">
-          {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
+        <h1 className="text-xl leading-tight font-bold tracking-tight whitespace-normal break-keep">
+          {COPY.home.headline[0]}<br /><span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
           {/* the caret hands over to the box's own caret once it has focus */}
           <span aria-hidden className="landing-caret group-has-[textarea:focus]/home:hidden" />
-        </h2>
+        </h1>
 
         {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
         <form onPointerMove={lit.onPointerMove} onSubmit={(e) => { e.preventDefault(); onSend(text); }}
@@ -223,6 +232,7 @@ function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) =>
             </button>
           ))}
         </div>
+        <RecentChats />
       </div>
     </AppShell>
   );

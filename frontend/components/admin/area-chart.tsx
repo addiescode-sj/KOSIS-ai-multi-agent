@@ -3,7 +3,8 @@
 import { useId } from "react";
 import { cn } from "cn";
 
-import { tickIndexes } from "@/lib/admin/format";
+import { RowsTable } from "@/components/chat/rows-table";
+import { count, tickIndexes } from "@/lib/admin/format";
 
 const W = 600;
 const H = 200;
@@ -17,7 +18,11 @@ export function AreaChart({ data, labels, height = 200 }: { data: number[]; labe
   const last = pts[pts.length - 1];
   return (
     <div>
-      <div className="relative" style={{ height }}>
+      {/* T3-78: the drawing has no text of its own; screen readers get each point as a row */}
+      {labels && (
+        <div className="sr-only"><RowsTable columns={["날짜", "값"]} rows={data.map((v, i) => [labels[i] ?? "", count(v)])} /></div>
+      )}
+      <div className="relative" style={{ height }} aria-hidden>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
           <defs>
             <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
