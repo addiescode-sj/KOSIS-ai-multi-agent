@@ -2,8 +2,17 @@ import { expect, test } from "@jest/globals";
 
 import { ANSWER_ERRORS } from "./errors.ts";
 import {
-  droppedFailure, failureFromEvent, failureFromStatus, finalMessage, MAX_RECONNECTS, shouldReconnect, unreachableFailure,
+  droppedFailure, failureFromEvent, failureFromStatus, finalMessage, MAX_RECONNECTS, retryKind, shouldReconnect,
+  unreachableFailure,
 } from "./reconnect.ts";
+
+test("retry_kind: the button on the first attempt, this proxy on a reconnect, none without retry_of (T3-68)", () => {
+  const id = "a".repeat(32);
+  expect(retryKind(id, 0)).toBe("user");
+  expect(retryKind(id, 1)).toBe("auto");
+  expect(retryKind(null, 0)).toBeNull();
+  expect(retryKind(null, 1)).toBeNull(); // a reconnect after a failure with no request_id has nothing to point at
+});
 
 test("a retryable failure reconnects once, then gives up with its code's sentence", () => {
   const f = failureFromEvent({ code: "timeout", message: "m", retryable: true, request_id: "a".repeat(32) });
@@ -14,7 +23,7 @@ test("a retryable failure reconnects once, then gives up with its code's sentenc
   expect(finalMessage(f)).toBe(ANSWER_ERRORS.timeout.text);
 });
 
-test("T3-68: the exception name and text never reach the card", () => {
+test("T3-72: the exception name and text never reach the card", () => {
   const f = failureFromEvent({ code: "config_error", message: "설정", retryable: false, type: "LLMKeyMissing",
                                detail: "HCX_API_KEY is not set" } as never);
   expect(shouldReconnect(f, 0)).toBe(false);

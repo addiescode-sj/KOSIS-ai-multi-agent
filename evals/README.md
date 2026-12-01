@@ -483,8 +483,11 @@ uv run python -m evals.run_eval --layer agent --stage <이름> --split dev --age
 | pass^k | `--repeat k`번 모두 성공한 시나리오의 비율 | 결정적 |
 | 요청당 비용·지연 | 턴 = 요청 1건. `ops.json`의 p50·p95 지연, LLM 호출 수, 토큰, 비용 (`ops_history.jsonl`에 누적). 비용은 턴의 **모델별 토큰**(`tokens_by_model`: 해석기 gpt-4o-mini + 실전 1 HCX + rerank2)에 `evals/pricing.json` 단가를 모델마다 곱한다(T3-39). 단가 없는 모델이 하나라도 있거나 통화가 섞이면 합계는 없음으로 두고 모델별 토큰만 보인다. HCX 단가(KRW)는 아직 null: 공식 가격표(ncloud.com CLOVA Studio `#pricing`)가 스크립트로 그려져 자동으로 읽지 못했다(T3-38, 출처는 `pricing.json` `_note`). 브라우저로 확인해 `_source`와 함께 채운다. Gemma(자체 호스팅)는 0원 vs GPU 시간 환산을 팀이 정할 때까지 null | 결정적 |
 
+툴 세 부류 (T3-70): **필수** = 골든 `expect.tools`(안 부르면 `missing_call`) · **선택** = `classify_question`·`rewrite_question`·`retrieve_candidates`·`review_answer`·`search_tables`(골든에 없어도 감점 없음) · **결과** = `summarize_stat`·`make_chart`·`combine_values`(골든에 없는데, 또는 더 많이 부르면 `extra_call`: 답할 수 없는 질문에 계산·답 문장, 거절할 턴에 차트). `wrong_order`는 골든 툴이 그 순서로 나오는지만 본다(선택 툴이 끼어도 됨). 단계 툴은 다른 채점기에 넣기 전에 빼고(`action_calls`), `evaluators/agent/steps.py`가 단계 호출 수·버려진 후보 검색(`wasted_candidate_turns`)·분류 라벨(classify_question 기록)을 따로 센다.
+
 턴 오류: `run_failure` 실행 실패 · `missing_call` · `extra_call` · `wrong_order` · `wrong_args` · `lost_state`(지시어·조건 이월 실패 포함) · `missed_refusal` · `false_refusal`
-(거절 = 검색 `route` `refuse` 또는 `summarize_stat` `outcome` `refused`, 또는 툴을 하나도 안 부름. `refuse_parts`가 있으면 하위 질문마다) · `wrong_numbers` · `unsupported_final_number` · `missing_source` ·
+(거절 = 검색 `route` `refuse` 또는 `summarize_stat` `outcome` `refused`, 또는 단계 툴 말고는 툴을 하나도 안 부름. `refuse_parts`가 있으면 하위 질문마다) · `wrong_numbers` · `unsupported_final_number` · `missing_source` ·
+`llm_number_hallucination`(T3-70: LLM이 숫자를 쓴 답 `numbers_origin=model`에 답한 표의 값·라벨, 질문 숫자, 문장의 연도 어디에도 없는 숫자. 반올림 허용. LLM 개입 자체는 오류가 아님. `evals.compare` 가드레일 위반) ·
 `chart_data_mismatch`(차트에 사실·표 데이터가 아닌 숫자, T3-37) · `wrong_chart_type`(종류 말 없는 턴에서 make_chart를 불렀는데 계열이 다름, T3-37; 안 불렀으면 `missing_call`만).
 에이전트 계층의 `wrong_numbers`(L3 채점)는 출처 검사를 끄고(`grade(..., cite=False)`) 최종 답의 출처는 `missing_source`로 따로 센다. 예외가 난 실행은 거기서 멈추고 남은 턴은 `run_failure`다.
 
@@ -720,9 +723,9 @@ dev.sh는 Docker·PostgreSQL·Jaeger를 띄우고 `uv run --group embed --group 
 
 **1. 같은 조건으로 두 run을 만든다**
 - baseline은 **실험을 시작한 시점의 main**(SHA 고정)이고, after는 실험 브랜치다.
-- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다.
+- 같은 골든·같은 세션·같은 벡터 색인으로 **순서대로** 돌린다. Colab에서는 로컬 노트북 `colab/t3_03_e2e_eval_gpu.ipynb`가 이 절차를 그대로 한다(저장소에 넣지 않는다: `colab/`은 gitignore. 없으면 `git show bd664bf:colab/t3_03_e2e_eval_gpu.ipynb > colab/t3_03_e2e_eval_gpu.ipynb`로 꺼낸다).
 - 두 트리는 각자 자기 실전 1·2 pin으로 돈다.
-- 로컬에서 돌릴 때는 main worktree와 실험 브랜치에서 같은 `--scenarios`로 `--layer e2e`를 한 번씩 돌린다.
+- 로컬(Mac)에서는 `python -m evals.ab_local`이 같은 순서(두 worktree → base → after → compare → Jaeger 지표 → 비교 report.html)를 한 번에 돈다. 준비와 순서는 12장.
 - **Colab 결과를 로컬로**: 노트북은 run·비교가 끝날 때마다 Drive `MyDrive/kosis/reports/`에 복사한다. PC에서 `python scripts/pull_reports.py`를 실행하면 로컬 `evals/reports`에 로컬 run과 같은 형식·자리로 들어온다. 새 폴더만 복사하고 `ops_history.jsonl`에는 그 run의 줄만 `run_id` 기준 한 번 더한다. Drive 데스크톱 앱이 없으면 노트북 마지막 셀의 zip으로 `python scripts/pull_reports.py <zip>`을 쓴다.
 - A/A(baseline 한 번 더)는 세션 점검용이다. 같은 코드인데 구간이 0을 벗어나거나 지연 p95가 ±20% 넘게 흔들리면 그 세션의 결과는 쓰지 않는다.
 
@@ -764,3 +767,112 @@ python -m evals.compare --base evals/reports/<baseline run> --after evals/report
 - e2e 골든 120문항 1회로 가릴 수 있는 차이는 바뀐 문항 수에 따라 순이득 약 5~12%p 이상이다. 그보다 작으면 "차이 미확인"이다.
 - "차이 미확인"이나 "보류"가 나온 변경을 결과가 좋아질 때까지 다시 돌리지 않는다. 다시 잴 거면 새 실험(반복 실행·골든 확장)으로 등록하고 그 결과 하나로 판정한다.
 - 판정과 `compare.md` 경로를 그 태스크 plan의 `## Result`와 TASK.md에 남긴다.
+
+## 12. 로컬(Mac)에서 전→후 비교 — `python -m evals.ab_local`
+
+11장의 실험을 Mac 한 대에서 돌린다. 순서는 로컬 Colab 노트북(`colab/t3_03_e2e_eval_gpu.ipynb`, 저장소 밖, 11장 참고)과 같다.
+Qwen은 GPU 서버 vLLM을 SSH 터널로 쓰고, 임베더·1차 리랭커는 Mac에서 돈다.
+
+### 12.1 처음 한 번 준비
+
+1. **레포 셋업**: 0.2절대로 `git submodule update --init && uv sync`를 하고 `.env`를 둔다. 데이터는 `data/`, 골든은 `evals/datasets/`(`e2e_golden.jsonl`, `e2e_golden_calc.jsonl`)에 있어야 한다.
+2. **벡터 색인**: `.env`의 `DATABASE_URL`·`VECTOR_COLLECTION`이 가리키는 pgvector 컬렉션이 로컬 DB에 있어야 한다. 두 arm이 이 색인 하나를 같이 쓴다.
+3. **SSH 터널 설정**: 팀 연결 튜토리얼(관리자에게 받음, 공개 레포에 두지 않음)대로 `~/.ssh/kosis.pem`과 `~/.ssh/config`의 `kosis-tunnel`을 만든다.
+4. **`.env`의 Qwen 줄**:
+   ```
+   STAGE2=gpt
+   STAGE2_BASE_URL=http://127.0.0.1:18000/v1
+   STAGE2_MODEL=RedHatAI/Qwen3.8-27B-INT4
+   STAGE2_API_KEY=<node1에서 kubectl로 확인한 키>
+   INTERPRETER_MODEL=stage2
+   ```
+   키는 Mac에서 한 줄로 넣을 수 있다(화면에 찍지 않음):
+   ```bash
+   KEY=$(ssh kosis-node1 "kubectl -n kosis get secret kosis-env -o jsonpath='{.data.STAGE2_API_KEY}' | base64 -d") && [ -n "$KEY" ] && cp .env .env.bak && grep -v '^STAGE2_API_KEY=' .env.bak > .env && echo "STAGE2_API_KEY=$KEY" >> .env && echo updated; unset KEY
+   ```
+5. **임베더는 로컬 그대로 둔다**: `EMBED_URL`·`RERANK_URL`은 넣지 않는다. base가 추론 서버 분리(1c58899) 이전 커밋이면 `EMBED_URL`을 읽지 못한다. 그러면 base는 로컬 임베더, after는 GPU 서버 임베더로 돌아 두 arm의 검색 조건이 달라진다.
+6. **Docker Desktop**: Jaeger(`docker compose --profile obs up -d jaeger`)용이다. 꺼져 있으면 스크립트가 띄운다.
+
+### 12.2 매번 실행 전 점검
+
+```bash
+ssh -N kosis-tunnel                       # 다른 터미널 창에 띄워 둔다 (출력 없이 멈춰 있으면 정상)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:18000/health       # 200
+KEY=$(grep '^STAGE2_API_KEY=' .env | cut -d= -f2-); curl -s -o /dev/null -w "%{http_code}\n" \
+  http://127.0.0.1:18000/v1/models -H "Authorization: Bearer $KEY"; unset KEY  # 200 (401이면 키를 다시 넣는다)
+```
+- vLLM은 운영 서비스와 같이 쓴다. 전체 run은 팀에 알리고 돌린다. Qwen은 호출당 비용이 없고, HCX는 30문항 1 run에 약 10원이다.
+- 평가 중에는 로컬 백엔드를 끄거나 질문을 보내지 않는다. 임베더가 메모리에 두 번 올라가고 Qwen 대기열이 겹쳐 지연 수치가 흔들린다.
+
+### 12.3 실행 순서
+
+```bash
+export PYTHONPATH=.:src:vendor/phase2/src:vendor/phase1:vendor/phase1/src
+uv run python -m evals.ab_local --sample-only                 # 1) 표본만 만들고 분포를 확인한다 (몇 초)
+uv run python -m evals.ab_local --n 10                        # 2) 스모크: 유형마다 1문항(15문항), 약 15분
+caffeinate -i uv run python -m evals.ab_local --n 0           # 3) 전체 120문항, 약 1시간 40분~2시간
+```
+
+스크립트가 하는 일은 다음 순서다.
+1. 표본을 `evals/datasets/ab/<EXPERIMENT>-<tag>.jsonl`에 쓴다.
+2. base·after 커밋을 `.ab/<sha12>` worktree로 꺼내고, 각자 자기 submodule pin을 받는다. `data/`·`evals/datasets/`·`evals/reports/`·`.env`는 이 체크아웃으로 링크한다.
+3. Jaeger가 꺼져 있으면 띄운다.
+4. 두 arm이 질문 하나씩 답하는지 본다(스모크).
+5. base → after 순서로 `run_eval --layer e2e`를 돌리고, run마다 Jaeger에서 그 run의 trace만 읽어 `jaeger_ops.json`을 쓴다.
+6. `evals.compare`로 판정하고, 비교 폴더에 `report.html`을 만든다.
+
+- 중간에 끊겨도 다시 실행하면 끝난 run(같은 커밋·같은 표본)은 건너뛴다. 진행 로그는 `.ab/logs/<stage>.log`에 있다.
+- 노트북이 잠들면 터널이 끊겨 run이 실패한다. 긴 run은 `caffeinate -i`로 돌린다.
+
+| 옵션 | 기본 | 뜻 |
+|---|---|---|
+| `--experiment` | `T3-03-react-vs-pre` | run 이름 앞부분 (`<EXPERIMENT>-e2e-<arm>-<tag>`) |
+| `--base-ref` / `--after-ref` | `9949fc96` / `main` | 비교할 두 커밋(브랜치·SHA) |
+| `--n` | `30` | 표본 문항 수. `0` = 골든 전체(120). 유형마다 최소 1문항이라 15보다 작게는 줄지 않는다 |
+| `--seed` | `0` | 같은 시드면 같은 표본 |
+| `--sids` | — | 표본 대신 이 문항만(`H002,H024` 또는 한 줄에 하나씩 적은 파일). 한 변경이 건드리는 문항만 빨리 잴 때 (T3-69) |
+| `--aa` | 끔 | baseline을 한 번 더 돌린다(A/A 세션 점검, 약 50분 추가). 처음 재는 baseline이나 지연이 이상하게 흔들릴 때 켠다 |
+| `--no-smoke` | — | 스모크를 건너뛴다 |
+| `--jaeger-ui ''` | — | Jaeger 없이 돌린다(노드 지표 없음) |
+
+### 12.4 표본 고르는 법 (`sample_diverse`)
+
+- 질문 유형(골든 `source`, 15개)은 모두 넣고, 문항 수는 유형 크기에 비례해 나눈다.
+- 유형 안에서는 아직 덜 뽑힌 **조사 > 표 > 답 형태(표 하나·여러 표·거절) > 기관** 순으로 가중해 고른다.
+- `--n 30`이면 15/15 유형, 14/14 조사, 30개 표, 6/6 기관이 들어간다. 출력 첫 줄에 분포가 나온다.
+- 표본 run은 같은 표본 파일 run끼리만 비교된다. `evals.compare`가 골든 해시로 거부한다.
+- 30문항으로는 대개 "차이 미확인"이 나온다. 채택 판단은 전체(`--n 0`)로 한다(11장 3).
+
+### 12.5 결과
+
+| 위치 | 내용 |
+|---|---|
+| `evals/reports/<run_id>/` | 기존 e2e 결과(report.html·report.md·manifest.json·ops.json·results.jsonl) + `jaeger_ops.json` |
+| `evals/reports/compare-<base>-vs-<after>/` | compare.md·compare.json + **report.html** + `ops.json`(두 arm의 운영 지표·비용과 Jaeger 턴 지표) + `metrics.json`(report.html의 평가·운영·구조 지표를 base·after·변화로 나란히) + `base/`·`after/`(각 run 폴더의 results.jsonl·ops.json·jaeger_ops.json·manifest.json·report.md·report.html 복사본). 이 폴더 하나만 받아도 전체 결과를 볼 수 있다 |
+
+비교 `report.html`(`evals/ab_report.py`)은 한 페이지에 세 부분이다.
+- **① base · ② after 단일 run 결과**: 평가 지표(턴 통과·툴 선택·파라미터·상태·수치·결과 유형 일치·근거 없는 숫자·출처 누락), 운영 지표(ops.json 지연·비용·토큰·LLM 호출·툴 실패율, Jaeger 턴 지연·노드 span·error span), 결과 유형 정답×예측 표, 실패 단계 분포, 오류 코드, 노드별 턴당 시간, 결과↔Jaeger 대조, 문항별 표
+- **문항별 표**: 문항·유형·질문·판정·실패 단계·결과(예측/정답)·오류 코드·지연·LLM 호출·노드 경로(Jaeger). 판정·유형·실패 단계로 거르고 검색할 수 있다. "출력·trace" 버튼을 누르면 답 문장, 호출한 툴, 끝난 표/정답 표, 워터폴, Jaeger 링크가 열린다.
+- **실패 단계**: 실패한 턴마다 그래프 순서상 처음 맞는 규칙 하나다. 실행 오류 → 질의 이해(불필요한 되묻기·되묻기 놓침) → 거절 판단 → 도구 호출 → 검색·표 선택 → 계산(실전 1) → 답 문장 → 차트.
+- **결과↔Jaeger 대조**: 결과 행을 trace id로 Jaeger trace와 짝지어 지연(10% 이내)·LLM 호출 수·결과 유형이 같은지 센다. 어긋난 문항은 표로 나온다. Jaeger가 재시작돼 trace가 없으면 jaeger_ops.json 값만 쓴다.
+- **③ 비교**: 판정(구간과 규칙), 지표 한눈에(base·after·변화·개선/악화, 점 두 개로 위치), 결과 유형 분포(정답과 함께), 문항 전이(통과/실패, 결과 유형), 유형별 통과율, 노드별 턴당 시간, 바뀐 문항(두 답·실패 단계·노드 경로를 나란히).
+
+스크립트가 비교 끝에 자동으로 만든다. 이미 끝난 run으로 다시 만들려면 다음 명령을 쓴다.
+```bash
+uv run python -m evals.ab_report --base evals/reports/<base run> --after evals/reports/<after run> \
+  --compare evals/reports/compare-<base>-vs-<after>      # Jaeger가 켜져 있어야 문항 단위 대조
+```
+
+Jaeger UI(`http://127.0.0.1:16686`)에서는 Tags에 `kosis.eval.run=<stage>`를 넣으면 한 arm의 trace만 본다.
+run·비교 폴더는 커밋하지 않고, `ops_history.jsonl` 줄만 커밋한다.
+
+### 12.6 자주 나는 오류
+
+| 증상 | 원인·조치 |
+|---|---|
+| 스모크·run에서 Qwen 연결 오류, 18000이 `000` | 터널이 꺼짐 → `ssh -N kosis-tunnel` |
+| `/v1/models`가 401 | `STAGE2_API_KEY`가 예전 키 → 12.1의 한 줄 명령으로 다시 넣는다 |
+| `Jaeger is not reachable` · Docker `failed to create task ... file exists` | Docker Desktop에 예전 컨테이너 상태가 남음 → `docker rm -f kosis-ai-multi-agent-jaeger-1 && docker compose --profile obs up -d jaeger` 후 다시 실행 |
+| `python -m evals.ab_local`에서 `No module named 'kosis_agent'` | `PYTHONPATH`를 12.3대로 export하지 않음 |
+| `<path> is not at <sha>` | `.ab/<sha12>` worktree가 다른 커밋에 있음 → `git worktree remove .ab/<sha12>` 후 다시 실행 |
+| `compare refused` | 두 run의 표본·골든이 다름 → 같은 `--n`·`--seed`로 다시 돌린다 |

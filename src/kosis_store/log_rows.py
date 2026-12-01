@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Iterable
 
-from kosis_store.log_models import LOG_VERSION, UNKNOWN_REASON, clean_spans, failed_stage
+from kosis_store.log_models import LOG_VERSION, RETRY_KINDS, UNKNOWN_REASON, clean_spans, failed_stage
 from kosis_store.masking import mask
 
 ROOT_SPAN = "invoke_agent"
@@ -23,12 +23,12 @@ TOOL_PREFIX = "execute_tool "
 CHAT = "chat"  # gen_ai.operation.name of every LLM call span: the eval ops count LLM calls the same way (T3-31)
 CONVERSATION_ID_MAX = 64  # request_logs.conversation_id is VARCHAR(64); a sha256 hex digest is exactly 64
 
-# The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the three tools;
-# phase 1 and 2 nodes inside a tool take the tool's stage. T3-68: the ReAct graph's nodes (graph/main_graph.py, T3-03)
-# — candidates is the search's candidate share (no LLM, not a tool), understand / rewrite / rewrite_after_search /
-# review are agent steps.
+# The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the tools (step tools
+# classify_question · rewrite_question · review_answer fall to "agent"); phase 1 and 2 nodes inside a tool take the
+# tool's stage. T3-72: the ReAct graph's nodes understand / rewrite / rewrite_after_search / review are agent steps.
 STAGES = {
-    "search": "search", "search_tables": "search", "candidates": "search",
+    "search": "search", "search_tables": "search",
+    "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
     "context": "agent", "multi": "agent", "finalize": "agent",
@@ -125,7 +125,7 @@ def row_from_turn(spans: Iterable, result: dict | None, *, aborted: bool = False
 
     reason = a.get("kosis.no_answer_reason") or r.get("no_answer_reason")
     if outcome == "error":
-        # T3-68: the error code (backend/app/errors.py) the service left on the root; older spans carry only the class
+        # T3-72: the error code (backend/app/errors.py) the service left on the root; older spans carry only the class
         reason = a.get("kosis.error.code") or a.get("error.type") or reason
     if outcome == "refused" and not reason:
         reason = UNKNOWN_REASON
@@ -145,6 +145,10 @@ def row_from_turn(spans: Iterable, result: dict | None, *, aborted: bool = False
         "conversation_id": _conversation_id(a["gen_ai.conversation.id"]),
         "turn_index": int(a["kosis.turn.index"]),
         "prev_request_id": prev_request_id,
+        "retry_of": str(a["kosis.turn.retry_of"])[:32] if a.get("kosis.turn.retry_of") else None,  # T3-68
+        # only with a retry_of, and only a known kind (the column CHECK); an old client sends none: NULL, counted as user
+        "retry_kind": (a.get("kosis.turn.retry_kind") if a.get("kosis.turn.retry_of")
+                       and a.get("kosis.turn.retry_kind") in RETRY_KINDS else None),
         "session_id": session_id,
         "is_member": is_member,
         "is_internal": is_internal,

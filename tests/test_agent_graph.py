@@ -148,7 +148,11 @@ def test_tool_spans_carry_what_the_agent_harness_grades():
     graph = build_graph(FakeSearch("found"), STAT_LLM, summarize=FakeSummarize(), checkpointer=new_checkpointer())
     s = AgentScenario.model_validate({"sid": "s1", "turns": [{"question": "2030년 출생아 수", "expect": {}}]})
     (record,) = runner.run(graph, [s])[("s1", 0)]
-    calls = record["calls"]
+    # T3-70: pipeline steps are tools too; the graders read the action calls and steps.py the step calls
+    assert [c["name"] for c in record["calls"]] == ["classify_question", "retrieve_candidates", "search_tables",
+                                                    "summarize_stat"]
+    assert record["calls"][0]["result"]["intent"] == "search"
+    calls = grader.final_calls(record["calls"])
     assert [c["name"] for c in calls] == ["search_tables", "summarize_stat"]
     assert calls[0]["args"] == {"question": "2030년 출생아 수"} and calls[0]["result"]["route"] == "found"
     # question + table_key + the conditions phase 2's parse_query reads (the harness's ARG_FIELDS names)
@@ -163,7 +167,8 @@ def test_a_search_refusal_is_graded_as_a_refusal():
     graph = build_graph(FakeSearch("refuse"), STAT_LLM, summarize=FakeSummarize(), checkpointer=new_checkpointer())
     s = AgentScenario.model_validate({"sid": "s1", "turns": [{"question": "비트코인 가격", "expect": {}}]})
     (record,) = runner.run(graph, [s])[("s1", 0)]
-    assert [c["name"] for c in record["calls"]] == ["search_tables"] and grader.refused(record["calls"])
+    assert [c["name"] for c in record["calls"]] == ["classify_question", "retrieve_candidates", "search_tables"]
+    assert grader.refused(grader.final_calls(record["calls"]))
 
 
 def test_the_checkpointer_keeps_the_conversation_but_not_the_inner_graphs(caplog):

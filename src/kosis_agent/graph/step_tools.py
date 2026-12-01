@@ -1,0 +1,161 @@
+"""파이프라인 판단 단계를 LangChain 툴로 감싼다 (T3-70).
+
+T3-03까지는 이 단계들이 "툴로 만들면 agent 채점이 extra_call로 감점한다"는 이유로 노드 안에 숨어 있었다. 이제 모두
+`execute_tool <name>` span(인자·결과)으로 남는다. 채점은 이 툴들을 "선택" 툴로 본다(evals/evaluators/agent/tools.py):
+불러도 감점하지 않고, 결과를 만드는 툴(summarize_stat·make_chart·combine_values)을 필요 없이 부른 경우만 extra_call이다.
+
+- classify_question  질문 분류: understand 판단(Qwen) · 후속 질문 규칙·이월 해석(read_turn, LLM 단계 포함) · 분해(split_question,
+                     LLM 단계 포함) · 분해 검토(Judge.split). 결과는 이번 턴 상태에 그대로 넣을 필드들이다.
+- rewrite_question   검색 문장 재작성(Judge.rewrite, grounded) + 충분성 판단(Judge.sufficiency).
+- review_answer      코드 검수: 출처 줄(코드 citation)을 붙이고 숫자 검증·차트 여부를 기록한다. LLM 없음.
+
+후보 검색(retrieve_candidates)은 retrieval/search.py에 있다. 툴은 숫자를 만들지 않는다. 노드는 툴 결과를 상태로 옮기기만
+하므로 분기 로직은 T3-69와 같다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from langchain_core.tools import BaseTool, tool
+
+from kosis_agent.graph.context import LLMReader, Mode, chart_request, read_turn
+from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
+from kosis_agent.graph.multiquery import SplitReader, split_question
+from kosis_agent.graph.react import Judge, Steps, UnderstandStep, grounded, safe
+from kosis_ai.schemas import Source
+from kosis_rag.parse.schemas import ParsedQuery
+
+STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer")
+
+
+def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
+             *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
+             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None) -> dict:
+    """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함)."""
+    if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
+        source = f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"
+        return {"intent": "rewrite", "rewrite_source": source,
+                "trace": [{"step": "understand", "action": "rewrite", "by": "rule", "thought": "되묻기에 대한 답"}]}
+    # ReAct가 매 턴 먼저 판단한다(규칙 판단 없음). LLM이 없거나 장애면 search(= ReAct 전 동작, 범위 밖은 gate가 거절)
+    got = safe(lambda: judge.understand(question, previous_question)) if judge else None
+    decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
+    trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
+    if decided.action == "clarify" and not decided.missing:
+        # 빠진 슬롯(지표·지역·기간)을 말하지 못한 되묻기는 검색으로 보낸다(T3-69). 표가 없으면 검색 gate가 거절한다
+        decided = decided.model_copy(update={"action": "search"})
+        trace.append({"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"})
+    if decided.action == "template":
+        # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
+        return {"intent": "template", "template": decided.kind or "not_statistics", "refusal_reason": "out_of_scope",
+                "trace": trace}
+    if decided.action == "clarify":
+        return {"intent": "clarify", "missing": list(decided.missing), "trace": trace}
+    # search·rewrite: 직전 표를 다시 쓰는 턴(지시어·이월·차트만, T3-27)인지 본다.
+    # 후속 질문 규칙(T3-60)이 먼저 보고, 해당하지 않으면 기존 해석(read_turn)이 정한다
+    reading = follow_up(question, previous_question, parse) if previous_table else None
+    if reading is None:
+        reading = read_turn(question, active_table=previous_table, active_question=previous_question, parse=parse,
+                            mode=interpreter, llm=llm)
+    if (reading.use_previous_table and not reading.chart_only
+            and region_gap(reading.resolved_question, previous_table, parse, regions_of)):
+        reading = reading.model_copy(update={"use_previous_table": False})  # 직전 표에 없는 시도: 새로 찾음
+    wants_chart = reading.chart_only or reading.chart_type is not None or chart_request(question)[0]
+    # 다시 쓴 문장으로 새로 찾는 턴(지표만 바꾼 이월, 직전 표에 없는 시도): candidates가 resolved_question으로 찾는다
+    search_again = not reading.use_previous_table and not reading.chart_only and reading.resolved_question != question
+    # 이월 턴 = 직전 표를 쓰되 질문을 다시 쓴 턴(또는 위의 새로 찾는 턴). 지시어 턴("그 표에서 …")은 원문을 그대로 쓴다.
+    carried = ((reading.use_previous_table or search_again) and not reading.chart_only
+               and reading.resolved_question != question)
+    base = {"resolved_question": reading.resolved_question, "interpreted_by": reading.by,
+            "reused_table": reading.use_previous_table, "carried_over": carried, "chart_requested": wants_chart,
+            "chart_type": reading.chart_type, "chart_only": reading.chart_only}
+    if reading.use_previous_table:
+        action = "chart_only" if reading.chart_only else "reuse"
+        trace.append({"step": "context", "action": action, "by": reading.by, "thought": "직전 표를 다시 씀"})
+        return {**base, "intent": "search", "trace": trace}
+    if search_again:  # 조건을 채운 독립 질문이 이미 있으므로 재작성·분해 없이 그 문장으로 찾는다
+        trace.append({"step": "context", "action": "search_again", "by": reading.by,
+                      "thought": "직전 조건을 채운 문장으로 새로 찾음"})
+        return {**base, "intent": "search", "trace": trace}
+    if decided.action == "rewrite":
+        return {**base, "intent": "rewrite", "rewrite_source": f"질문: {question}", "trace": trace}
+    split = split_question(question, parse, splitter)
+    subs = split.sub_questions if len(split.sub_questions) > 1 else []
+    if subs and split.by == "rule" and steps == "b" and judge is not None:
+        # 규칙 분해 오류는 대부분 같은 표 비교를 과분해한 것(plans/T3-46.md: rag → rewrite 14)이라 한 번 검토한다
+        review = safe(lambda: judge.split(question, subs))
+        if review is not None:
+            trace.append({"step": "split", "action": review.action, "by": "llm", "thought": review.thought})
+            if review.action == "merge":
+                subs = []
+    return {**base, "intent": "search", "sub_questions": subs, "combine_op": split.op if subs else None,
+            "split_by": split.by if subs else None, "trace": trace}
+
+
+def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Callable[[str], ParsedQuery],
+            steps: Steps) -> dict:
+    """재작성 한 번 + 충분성 판단. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장(또는 원문)을 쓴다."""
+    fallback = source.split("\n")[-1].split(": ", 1)[-1]  # LLM 없이: 되묻기 답이면 원 질문 + 답, 아니면 원문
+    if "되묻기에 대한 답" in source:
+        fallback = " ".join(line.split(": ", 1)[-1] for line in source.split("\n"))
+    got = safe(lambda: judge.rewrite(source, feedback)) if judge else None
+    if got is not None and grounded(got.question, source, parse):
+        question, by, thought = got.question, "llm", got.thought
+    else:
+        question, by, thought = fallback, "rule", "원문(·되묻기 답)을 그대로 이어 씀"
+    verdict = safe(lambda: judge.sufficiency(question)) if (judge and steps == "b") else None
+    sufficient = verdict is None or verdict.action == "sufficient"
+    return {"question": question, "by": by, "thought": thought,
+            "sufficiency": "sufficient" if sufficient else "retry", "sufficiency_by": "llm" if verdict else "none",
+            "sufficiency_thought": verdict.thought if verdict else "",
+            "missing": [] if sufficient else list(verdict.missing)}
+
+
+def review(text: str, source: dict | None, numbers_verified: bool | None, chart_drawn: bool,
+           chart_available: bool) -> dict:
+    """답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가. 출처는 코드 citation만 붙인다."""
+    src = Source.model_validate(source) if source else None
+    checks: dict[str, Any] = {"numbers_verified": numbers_verified}
+    cited = src is not None and src.survey_nm in text and src.tbl_nm in text
+    checks["source"] = cited
+    if src is not None and not cited:
+        text = f"{text}\n\n출처: {src.citation()}"
+    # 시각화할 수 없는 경우(차트 데이터 없음)는 통과로 본다. 요청했는데 못 그렸으면 chart_note가 이유를 말한다.
+    checks["chart"] = chart_drawn or not chart_available
+    ok = checks["source"] and checks["chart"]
+    thought = "" if ok else ", ".join(k for k in ("source", "chart") if not checks[k]) + " 보완"
+    return {"text": text, "review": checks, "ok": ok, "thought": thought}
+
+
+def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode,
+                    llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
+                    regions_of: RegionsOf | None) -> tuple[BaseTool, BaseTool, BaseTool]:
+    """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다."""
+
+    @tool("classify_question", response_format="content_and_artifact")
+    def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
+                          pending_question: str | None = None) -> tuple[dict, dict]:
+        """사용자 질문을 분류한다: template(통계와 무관) · clarify(무엇을 찾는지 모름, missing = 빠진 지표·지역·기간) ·
+        rewrite(다듬어야 검색 가능) · search. 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지, 하위 질문으로 나눌지도 정한다.
+        previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다."""
+        out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
+                       interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of)
+        return out, out
+
+    @tool("rewrite_question", response_format="content_and_artifact")
+    def rewrite_question(source: str, feedback: str | None = None) -> tuple[dict, dict]:
+        """검색에 쓸 한 문장 질문으로 다시 쓰고, 그 문장으로 표를 찾을 수 있는지(sufficient | retry) 판단한다.
+        다시 쓴 문장에는 source에 있는 숫자·시도·낱말만 쓴다. feedback은 이전 시도가 부족했던 이유다."""
+        out = rewrite(source, feedback, judge=judge, parse=parse, steps=steps)
+        return out, out
+
+    @tool("review_answer", response_format="content_and_artifact")
+    def review_answer(text: str, source: dict | None = None, numbers_verified: bool | None = None,
+                      chart_drawn: bool = False, chart_available: bool = False) -> tuple[dict, dict]:
+        """답 문장을 검수한다: 출처 줄(KOSIS / 조사명 / 통계표명)이 없으면 코드가 붙이고, 숫자 검증 결과와 차트가
+        그려졌는지 기록한다. 숫자나 문장을 새로 만들지 않는다."""
+        out = review(text, source, numbers_verified, chart_drawn, chart_available)
+        return out, out
+
+    return classify_question, rewrite_question, review_answer

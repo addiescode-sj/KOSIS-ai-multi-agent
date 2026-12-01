@@ -15,7 +15,7 @@ export function SelectField<V extends string>({ label, value, options, onChange,
         value={value}
         onChange={(e) => onChange(e.target.value as V)}
         aria-label={label ? undefined : Object.values<string>(options).join("·")}
-        className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+        className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70"
       >
         {(Object.keys(options) as V[]).map((v) => <option key={v} value={v}>{options[v]}</option>)}
       </select>

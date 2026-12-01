@@ -5,6 +5,7 @@ import { queryKeys } from "../query/keys.ts";
 import { request } from "../backend/request.ts";
 
 import { SearchOutput, SearchRequest, type TableCandidate } from "./schemas.ts";
+import { COPY } from "@/lib/copy";
 
 // The search page's table query, shared by the server prefetch (app/search/page.tsx) and the browser
 // (useSuspenseQuery) so both use one key. An expected failure is a value, not a throw: a thrown error crossing
@@ -28,7 +29,7 @@ async function fetchTables(q: string, signal: AbortSignal): Promise<TablesResult
   });
   if (res.ok) return { ok: true, out: res.data };
   if (res.code === "aborted") throw new Error(res.message); // a cancelled query is not a failed search
-  return { ok: false, message: res.status === null ? `통계표 검색에 실패했습니다 (${res.message})` : res.message };
+  return { ok: false, message: res.status === null ? COPY.search.failedWith(res.message) : res.message };
 }
 
 // Picked tables first, then the other candidates without repeating a picked one.

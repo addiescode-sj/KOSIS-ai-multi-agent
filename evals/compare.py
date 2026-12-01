@@ -113,12 +113,15 @@ def ragas_verdict(scores: dict) -> tuple[str, list[str]]:
 
 
 def violations(row: dict) -> list[str]:
-    """What breaks a project principle in one answer: a number without a source fact, a missing source line, a crash."""
+    """What breaks a project principle in one answer: a number without a source fact, a missing source line, a number a
+    model made up (T3-70), a crash."""
     out = []
     if row.get("unsupported_numbers"):
         out.append("unsupported_numbers")
     if row.get("missing_sources"):
         out.append("missing_sources")
+    if row.get("hallucinated_numbers"):  # T3-70: a number a model wrote that the answered table does not hold
+        out.append("llm_number_hallucination")
     if row.get("error") or "run_failure" in (row.get("errors") or []):
         out.append("run_failure")
     return out

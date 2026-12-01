@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { LazyScrollReveal } from "@/components/motion/lazy";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth/use-me";
 import { useOnline } from "@/lib/browser/use-online";
 import { requestIdOf, threadIdOf } from "@/lib/chat/answer";
@@ -21,6 +20,7 @@ import { sessionHeaders } from "@/lib/chat/session";
 import { streamAbort } from "@/lib/chat/screen-events";
 import { textOf } from "@/lib/chat/text";
 import { useTrack } from "@/lib/events/use-track";
+import { useLit } from "@/lib/ui/use-lit";
 import { ChatListChange, chatListChanged } from "@/lib/chat/queries";
 import type { ChatMessage, InputMethod } from "@/types/chat";
 import type { Conversation } from "@/types/conversation";
@@ -28,8 +28,10 @@ import type { Conversation } from "@/types/conversation";
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
 import { ErrorCard } from "./error-card";
+import { FeatureCard } from "./feature-card";
 import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
+import { COPY } from "@/lib/copy";
 
 // One conversation. `/` starts a new one (empty state = the prototype home); the first question moves the URL to
 // /chat/<id> without a remount. The backend thread_id from `meta` goes back with the next question so follow-ups
@@ -69,6 +71,14 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   });
   const busy = status === "submitted" || status === "streaming";
   const online = useOnline();
+  // the conversation's light rises one frame after its screen is up, so the CSS transition runs (T3-71)
+  const hasTurns = messages.length > 0;
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    if (!hasTurns) return;
+    const frame = requestAnimationFrame(() => setLit(true));
+    return () => cancelAnimationFrame(frame);
+  }, [hasTurns]);
   const bottom = useRef<HTMLDivElement>(null);
   const track = useTrack();
   const startedAt = useRef<number | null>(null); // when the streaming question was sent; null when none runs
@@ -110,7 +120,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   }, [busy, id, messages, member, client]);
 
   function send(text: string, inputMethod: InputMethod = "direct") {
-    if (!text.trim() || busy || !online) return; // offline: the notice on top says why (T3-68)
+    if (!text.trim() || busy || !online) return; // offline: the notice on top says why (T3-72)
     if (messages.length === 0 && window.location.pathname !== `/chat/${id}`) {
       window.history.replaceState(null, "", `/chat/${id}`); // Next's router picks this up; no remount
     }
@@ -137,23 +147,23 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   const failure = lastAnswer?.parts.findLast((p) => p.type === "data-failure");
   const failed = failure?.type === "data-failure" ? failure.data : null;
   const canRetry = failed?.status !== 422; // bad input: the same again fails
-  // T3-68: the card's sentence comes from the error code. No data-failure part means the browser's own request to
+  // T3-72: the card's sentence comes from the error code. No data-failure part means the browser's own request to
   // /api/chat failed: offline, or the service could not be reached.
   const errorCard: ErrorView = failed
     ? failed.status === 422 ? { title: "질문을 다시 확인해 주세요", text: error?.message ?? "" } : errorView(failed.code, error?.message)
     : online ? ANSWER_ERRORS.network_error : ANSWER_ERRORS.offline;
 
-  if (messages.length === 0) return <Home prefill={prefill} onSend={send} note={!member ? "대화는 이 탭에만 저장됩니다" : keeps ? "대화는 계정에 저장됩니다" : "대화 기록 저장이 꺼져 있습니다"} />;
+  if (messages.length === 0) return <Home prefill={prefill} onSend={send} note={!member ? COPY.home.note.guest : keeps ? COPY.home.note.saved : COPY.home.note.off} />;
 
   return (
-    <AppShell title={titleOf(messages)} sub={!member ? "대화 · 이 탭에 저장됨" : keeps || initial ? "대화 · 계정에 저장됨" : "대화 · 저장하지 않음 (설정에서 변경)"}>
+    <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
       <div className="flex gap-6">
       <ConversationHistory activeId={activeId} />
-      <div className="mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5">
+      <div className="lit-surface mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5" data-active={lit || undefined}>
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div key={m.id} className="flex justify-end">
-              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white">
+              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-[0_8px_24px_rgba(34,87,232,0.3)]">
                 {textOf(m)}
               </p>
             </div>
@@ -168,59 +178,59 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
         )}
         {error && <ErrorCard view={errorCard} requestId={failed?.requestId ?? null} onRetry={canRetry && online ? retry : undefined} />}
         <div ref={bottom} />
-        <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder="이어서 질문하세요. 예: 같은 기간 서울은?" />
+        <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp} />
       </div>
       </div>
     </AppShell>
   );
 }
 
-const FEATURES = [
-  { icon: Calculator, t: "정확한 수치", d: "숫자는 AI가 추측하지 않습니다. 코드가 통계표에서 직접 계산합니다." },
-  { icon: FileCheck2, t: "명확한 출처", d: "모든 답변에 KOSIS 조사명, 통계표명, 원본 링크를 함께 제공합니다." },
-  { icon: MessageSquareText, t: "자연어 검색", d: "표 이름을 몰라도 됩니다. 평소 말로 질문하면 맞는 표를 찾아 드립니다." },
-];
+const FEATURES = [Calculator, FileCheck2, MessageSquareText].map((icon, i) => ({ icon, ...COPY.home.features[i] }));
 
 function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: string) => void; note: string }) {
   const [text, setText] = useState(prefill ?? "");
+  const lit = useLit();
   return (
-    <AppShell title="새 대화">
-      <div className="mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-          <Sparkles size={13} />KOSIS 국가통계 기반
+    <AppShell>
+      <div className="lit-surface mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10" data-active>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-accent-fg">
+          <Sparkles size={13} />{COPY.home.badge}
         </span>
-        <h2 className="mt-5 text-[28px] leading-tight font-bold tracking-tight md:text-[34px]">
-          표 이름을 몰라도 됩니다.<br />말로 물으면 <span className="text-brand-600">정확한 국가통계</span>를 찾아 드립니다.
+        <h2 className="mt-5 text-[28px] whitespace-normal leading-tight font-bold tracking-tight md:text-[34px]">
+          {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
         </h2>
-        <p className="mt-4 text-[15px] text-sub">코드가 직접 계산한 수치와 출처를 함께 제공합니다.</p>
+        <p className="mt-4 text-[15px] text-sub">{COPY.home.lead}</p>
 
-        <Card className="mt-10 w-full p-3 text-left shadow-[0_8px_30px_rgba(17,24,39,0.06)]">
-          <form onSubmit={(e) => { e.preventDefault(); onSend(text); }}>
+        {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
+        <form onPointerMove={lit.onPointerMove} onSubmit={(e) => { e.preventDefault(); onSend(text); }}
+          className="lit group mt-10 w-full rounded-3xl p-3 text-left shadow-elev-2">
             <textarea
               rows={3}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                lit.typing(e);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   onSend(text);
                 }
               }}
-              placeholder="궁금한 통계를 평소 말로 입력하세요"
-              aria-label="질문"
+              placeholder={COPY.home.placeholder}
+              aria-label={COPY.composer.label}
               maxLength={QUESTION_MAX}
               className="w-full resize-none bg-transparent px-3 pt-2 text-[15px] outline-none placeholder:text-mute"
             />
             <div className="flex items-center justify-between border-t border-line px-2 pt-3">
               <span className="text-xs text-mute">{note}</span>
-              <Button type="submit" disabled={!text.trim()}><ArrowUp />바로 질문하기</Button>
+              <Button type="submit" disabled={!text.trim()} className="duration-500 group-data-typing:shadow-glow-lg"><ArrowUp />{COPY.home.submit}</Button>
             </div>
-          </form>
-        </Card>
+        </form>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => onSend(e)}
-              className="cursor-pointer rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] text-sub hover:border-brand-300 hover:text-brand-600">
+              className="cursor-pointer rounded-full border border-line bg-surface/60 px-3.5 py-1.5 text-[13px] text-sub backdrop-blur transition-[color,border-color,box-shadow] hover:border-brand-fg hover:text-ink hover:shadow-glow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg">
               {e}
             </button>
           ))}
@@ -229,11 +239,11 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
         <div className="mt-14 grid w-full gap-4 text-left md:grid-cols-3">
           {FEATURES.map((f) => (
             <LazyScrollReveal key={f.t}>
-              <Card className="h-full p-5">
-                <span className="flex size-10 items-center justify-center rounded-full border border-brand-100 bg-brand-50 text-brand-600"><f.icon size={18} /></span>
+              <FeatureCard>
+                <span className="flex size-10 items-center justify-center rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white shadow-[0_4px_12px_rgba(34,87,232,0.28)] transition-shadow duration-500 group-hover:shadow-glow-md"><f.icon size={18} /></span>
                 <h3 className="mt-4 text-[15px] font-semibold">{f.t}</h3>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-sub">{f.d}</p>
-              </Card>
+              </FeatureCard>
             </LazyScrollReveal>
           ))}
         </div>

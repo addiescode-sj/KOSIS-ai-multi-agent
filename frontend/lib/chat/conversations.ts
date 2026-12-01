@@ -6,6 +6,7 @@ import type { Conversation } from "../../types/conversation.ts";
 
 import { TurnFeedback } from "./schemas.ts";
 import { textOf } from "./text.ts";
+import { COPY } from "../copy.ts";
 
 // A guest's conversations live in this tab only (sessionStorage, api.md 1장), as they were shown (results, charts,
 // sources): the server keeps no guest list. threadId is the backend's id for the follow-up turns. A list kept in
@@ -83,7 +84,7 @@ export function feedbackOf(conversation: Pick<Conversation, "feedback"> | null |
 export function titleOf(messages: ChatMessage[]): string {
   const first = messages.find((m) => m.role === "user");
   const text = first ? textOf(first).trim() : "";
-  return text.length > 40 ? `${text.slice(0, 40)}…` : text || "새 대화";
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text || COPY.chat.untitled;
 }
 
 // Case-insensitive match on the title and on every question and answer text of the conversation.

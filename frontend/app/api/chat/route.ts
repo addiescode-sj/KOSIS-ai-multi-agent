@@ -3,17 +3,19 @@ import { ZodError } from "zod";
 
 import { callerHeaders } from "@/lib/backend/proxy";
 import {
-  droppedFailure, type ErrorReply, type Failure, failureFromEvent, failureFromStatus, finalMessage, shouldReconnect,
-  unreachableFailure,
+  droppedFailure, type ErrorReply, type Failure, failureFromEvent, failureFromStatus, finalMessage, retryKind,
+  shouldReconnect, unreachableFailure,
 } from "@/lib/chat/reconnect";
 import { errorFrom, errorResponse, issuesText } from "@/lib/backend/errors";
 import {
   ChatResult, ChatStreamRequest, ErrorEvent, Meta, NodeEvent, QUESTION_MAX, StatEvent, TokenEvent,
 } from "@/lib/chat/schemas";
+import { demoResult } from "@/lib/chat/demo";
 import { parseSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/types/chat";
 
 import { ChatRequestBody, EXPIRED_NOTICE, lastQuestion } from "./schemas";
+import { COPY } from "@/lib/copy";
 
 // Proxy to the FastAPI agent graph (POST /chat/stream), re-sent as the AI SDK UI message stream:
 //   meta -> data-meta (thread_id for the next turn, request_id) + data-notice when the guest conversation expired,
@@ -27,7 +29,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return errorResponse(422, "invalid_request", issuesText(parsed.error));
   const { threadId, retryOf, inputMethod } = parsed.data;
   const question = lastQuestion(parsed.data.messages);
-  if (!question) return errorResponse(422, "invalid_request", "질문을 입력해 주세요.");
+  if (!question) return errorResponse(422, "invalid_request", COPY.streamError.empty);
+  // ponytail: demo branch, the backend is off. Recorded result or the server-off card; the code below is unreachable here.
+  return demoResponse(question);
   // Read per request: a module-level constant would be fixed at build time in the standalone image
   const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -42,10 +46,12 @@ export async function POST(request: Request) {
       for (let reconnects = 0; ; reconnects++) {
         // the backend's request, checked before it is sent; a question it would refuse (over 200 characters)
         // ends the turn as the backend's 422 would: the error card, no reconnect
-        const body = ChatStreamRequest.safeParse({ question, thread_id: thread, retry_of: retry, input_method: inputMethod });
+        const body = ChatStreamRequest.safeParse({
+          question, thread_id: thread, retry_of: retry, retry_kind: retryKind(retry, reconnects), input_method: inputMethod,
+        });
         const attempt = body.success
           ? await answerOnce(`${backend}/chat/stream`, headers, body.data, writer, request.signal, reconnects)
-          : { failure: failureFromStatus(422, { message: `질문은 ${QUESTION_MAX}자까지 입력할 수 있습니다.` }), threadId: null };
+          : { failure: failureFromStatus(422, { message: COPY.streamError.tooLong(QUESTION_MAX) }), threadId: null };
         if (attempt.failure === null) return;
         const { failure } = attempt;
         if (!shouldReconnect(failure, reconnects)) {
@@ -61,7 +67,7 @@ export async function POST(request: Request) {
         retry = failure.requestId ?? retry; // the reconnect is linked to the attempt that failed
       }
     },
-    onError: (error) => (error instanceof Error ? error.message : "알 수 없는 오류"),
+    onError: (error) => (error instanceof Error ? error.message : COPY.streamError.unknown),
   });
   return createUIMessageStreamResponse({
     stream,
@@ -131,7 +137,7 @@ async function answerOnce(
 }
 
 // The code, message and cause of a non-2xx answer: {"error": {code, message, cause}}, FastAPI's 422 {"detail": [...]},
-// or a body of another shape (an entry proxy's page): then only the status speaks (T3-68: its text is not shown)
+// or a body of another shape (an entry proxy's page): then only the status speaks (T3-72: its text is not shown)
 async function reply(res: Response): Promise<ErrorReply> {
   const text = await res.text().catch(() => "");
   try {
@@ -139,4 +145,19 @@ async function reply(res: Response): Promise<ErrorReply> {
   } catch {
     return { code: `http_${res.status}`, message: "" };
   }
+}
+
+// The same parts a backend `result` event becomes (data-result + the answer as text), from lib/chat/demo
+function demoResponse(question: string) {
+  const result = demoResult(question);
+  const stream = createUIMessageStream<ChatMessage>({
+    execute: ({ writer }) => {
+      writer.write({ type: "start" });
+      writer.write({ type: "data-result", id: "result", data: result });
+      writer.write({ type: "text-start", id: "answer" });
+      writer.write({ type: "text-delta", id: "answer", delta: result.answer });
+      writer.write({ type: "text-end", id: "answer" });
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
 }

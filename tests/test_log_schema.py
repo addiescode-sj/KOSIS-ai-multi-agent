@@ -140,7 +140,8 @@ def test_failed_stage_is_the_first_span_that_did_not_end_ok():
 
 # ---------------------------------------------------------------- a real service turn -> one row (log_rows)
 
-def _service_turn(outcome: str = "refused", fail: bool = False, thread: str = "thread-1", code: str | None = None):
+def _service_turn(outcome: str = "refused", fail: bool = False, thread: str = "thread-1", code: str | None = None,
+                  retry_of: str | None = None, retry_kind: str | None = None):
     """One turn traced the way the service traces it (start_turn + LiveSpans, T3-30~32), on made-up nodes:
     search node -> search_tables tool, statistics node -> one chat model call. Returns (finished spans, root)."""
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -181,8 +182,12 @@ def _service_turn(outcome: str = "refused", fail: bool = False, thread: str = "t
         RunnableLambda(turn, name="LangGraph").invoke("2023년 출생아 수", {"callbacks": [spans]})
     except TimeoutError:
         pass
-    if code:  # what backend/app/main.py leaves on the root of a failed answer (T3-68)
+    if code:  # what backend/app/main.py leaves on the root of a failed answer (T3-72)
         root.set_attribute("kosis.error.code", code)
+    if retry_of:
+        root.set_attribute("kosis.turn.retry_of", retry_of)  # as /chat/stream sets it (backend/app/main.py)
+    if retry_kind:
+        root.set_attribute("kosis.turn.retry_kind", retry_kind)
     root.end()
     return memory.get_finished_spans(), root
 
@@ -238,7 +243,7 @@ def test_an_error_turn_keeps_the_error_type_and_drops_its_message():
 
 @offline
 def test_an_error_turn_records_the_error_code_when_the_service_left_one():
-    """T3-68: reason_code is the error code (backend/app/errors.py); the class stays in the step's error_type."""
+    """T3-72: reason_code is the error code (backend/app/errors.py); the class stays in the step's error_type."""
     from kosis_store.log_rows import row_from_turn
 
     finished, _ = _service_turn(fail=True, code="timeout")
@@ -248,7 +253,7 @@ def test_an_error_turn_records_the_error_code_when_the_service_left_one():
 
 @offline
 def test_the_react_graph_nodes_have_their_stage():
-    """T3-68: the ReAct graph (T3-03) nodes. candidates is the search's candidate share, so a failure there (the
+    """T3-72: the ReAct graph (T3-03) nodes. candidates is the search's candidate share, so a failure there (the
     embed or rerank server) is a search failure, not an agent one."""
     from kosis_store.log_rows import STAGES
 
@@ -272,6 +277,22 @@ def test_aborted_and_harness_turns():
     # the picked list does not hold the answer's table: no survey name rather than another table's
     other = {**answered, "picked": [{"key": "K0", "survey_name": "S0"}]}
     assert row_from_turn(finished, other)["survey_name"] is None
+
+
+@offline
+def test_a_retried_turn_keeps_what_it_retried():
+    """T3-68: the retry_of the screen sent reaches request_logs, cut to the column; a plain turn has none."""
+    from kosis_store.log_rows import row_from_turn
+
+    def got(**kw):
+        row = row_from_turn(_service_turn("answered", **kw)[0], {"outcome": "answered"})
+        return row["retry_of"], row["retry_kind"]
+
+    assert got(retry_of="ab" * 16 + "extra", retry_kind="auto") == ("ab" * 16, "auto")
+    assert got(retry_of="ab" * 16) == ("ab" * 16, None)  # an older client sends no kind
+    assert got(retry_of="ab" * 16, retry_kind="manual") == ("ab" * 16, None)  # unknown kind: not past the column CHECK
+    assert got(retry_kind="user") == (None, None)  # a kind without retry_of means nothing
+    assert got() == (None, None)
 
 
 @offline

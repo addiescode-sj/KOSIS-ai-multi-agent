@@ -20,7 +20,7 @@ export function Panel({ title, sub, action, className, children }: {
           {sub && <p className="mt-0.5 text-[13px] text-sub">{sub}</p>}
         </div>
         {action ?? (
-          <button type="button" className="rounded-md p-1 text-mute hover:bg-gray-100" aria-label={`${title} 더보기`}>
+          <button type="button" className="rounded-md p-1 text-mute hover:bg-surface-2" aria-label={`${title} 더보기`}>
             <MoreHorizontal size={18} />
           </button>
         )}

@@ -38,6 +38,9 @@ frontend/next-env.d.ts
 # docs/research
 docs/research/
 
+# notebooks (Colab, Jupyter)
+colab/
+
 # Vector store (ChromaDB, rebuilt from data/)
 chroma/
 
@@ -47,3 +50,6 @@ docker-compose.override.yml
 # Server deploy: per-server addresses (T3-62). deploy/site.env.example is the template
 deploy/site.env
 deploy/overlay/
+
+# local before -> after worktrees and logs (evals/ab_local.py)
+.ab/

@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { COPY } from "../copy.ts";
 
 // The error bodies of the backend's JSON endpoints (api.md 0장, openapi ErrorResponse / HTTPValidationError), in one
 // place for every caller and route handler.
 
 // {"error": {"code", "message"}}: every error the service code answers
-// cause (optional, T3-68): the error code behind a 503 `unavailable` (why the agent could not be opened)
+// cause (optional, T3-72): the error code behind a 503 `unavailable` (why the agent could not be opened)
 export const ErrorBody = z.looseObject({
   error: z.looseObject({ code: z.string(), message: z.string(), cause: z.string().nullish() }),
 });
@@ -30,6 +31,17 @@ export function errorFrom(status: number, body: unknown): ApiError {
   const text = DetailText.safeParse(body);
   if (text.success) return { code: `http_${status}`, message: text.data.detail };
   return { code: `http_${status}`, message: `서버 오류 (${status})` };
+}
+
+// Demo branch: the backend is off. Every "could not reach the backend" answer says so, and carries SERVER_OFF_HEADER
+// so the page-wide alert (components/demo/server-off-alert.tsx) can tell it from other errors.
+export const SERVER_OFF = COPY.serverOff.title;
+export const SERVER_OFF_HEADER = "x-server-off";
+export const SERVER_OFF_EVENT = "kosis:server-off"; // window event: components/demo/server-off-signal.tsx
+
+export function serverOffResponse(): Response {
+  return Response.json({ error: { code: "unavailable", message: SERVER_OFF } } satisfies ErrorBody,
+    { status: 503, headers: { [SERVER_OFF_HEADER]: "1", "cache-control": "no-store" } });
 }
 
 /** A route handler's own error answer, in the backend's shape. */

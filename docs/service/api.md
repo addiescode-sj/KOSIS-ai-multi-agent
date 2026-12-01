@@ -71,9 +71,9 @@
 | 409 | 꺼진 노드 호출(개발용 `/dev/nodes/*`) |
 | 422 | 입력 검증 실패(빈 질문, 200자 초과, 레지스트리에 없는 표 키, 선택지 조합 오류, 선택지 누락) |
 | 429 | 요청 제한 초과(피드백: 같은 IP 분당 10회) |
-| 503 | 에이전트 자원(벡터 DB PostgreSQL+pgvector·모델·키)을 아직 못 엶. 다음 요청에서 다시 시도. `/health`는 이때도 200. 선택 필드 `cause`에 원인 오류 코드(2장 `error`의 `code`, 예 `model_unavailable`)를 붙인다(T3-68) |
+| 503 | 에이전트 자원(벡터 DB PostgreSQL+pgvector·모델·키)을 아직 못 엶. 다음 요청에서 다시 시도. `/health`는 이때도 200. 선택 필드 `cause`에 원인 오류 코드(2장 `error`의 `code`, 예 `model_unavailable`)를 붙인다(T3-72) |
 
-- `message`에 예외 이름·예외 문구·내부 주소를 넣지 않는다(T3-68). 개발용 `POST /dev/chat`의 500은 고정 문구 + 문의 번호(`request_id` 앞 8자리).
+- `message`에 예외 이름·예외 문구·내부 주소를 넣지 않는다(T3-72). 개발용 `POST /dev/chat`의 500은 고정 문구 + 문의 번호(`request_id` 앞 8자리).
 - 오류 본문은 한 곳(전역 처리기)에서 만든다. 상태 코드는 그대로 두고 `code`만 붙인다: `not_found`·`method_not_allowed`·`unavailable`·`internal_error`·`login_required`·`forbidden_origin`·`conversation_busy`·`too_many_requests`·`invalid_feedback`·`failed_answer`·`unknown_table`·`invalid_cursor`. `message`는 화면에 보여도 되는 문장이다 (11/25, T3-55).
 - 입력 형식 오류(빈 질문, 200자 초과, 빠진 필드, 잘못된 타입)만 FastAPI 기본 본문 `{"detail": [...]}`으로 422를 돌려준다. 프론트는 422면 `error.message`, 없으면 `detail`을 본다.
 
@@ -119,6 +119,7 @@ X-Session-Id: 3f1c…   (비회원 필수, 회원은 쿠키로 대체)
   "question": "2024년 출생아 수와 사망자 수 알려 줘",
   "thread_id": "8a1d…",
   "retry_of": null,
+  "retry_kind": null,
   "input_method": "direct"
 }
 ```
@@ -128,6 +129,7 @@ X-Session-Id: 3f1c…   (비회원 필수, 회원은 쿠키로 대체)
 | `question` | string(1~200자) | 예 | 빈 값·200자 초과면 422. 지금 코드는 최소 1자만 검사 → **최대 200자 추가** |
 | `thread_id` | string | 아니요 | 없으면 새 대화(서버가 만들어 `meta`로 돌려줌). 있으면 이전 턴의 표·조건을 이어받는다 [현재] |
 | `retry_of` | string | 아니요 | **[신규]** "다시 시도"로 보낼 때 원 요청의 `request_id`. 서버는 새 `request_id`를 만들고 원 요청과 연결한다(F-ZTUGMI) |
+| `retry_kind` | `user` \| `auto` \| null | 아니요 | `retry_of`를 보낸 쪽(T3-68). `user`: 다시 시도 버튼, `auto`: 프론트 서버의 자동 재연결. 재시도율에서 자동 재연결을 따로 세는 로그용 |
 | `input_method` | `direct` \| `clarify_option` | 아니요 | **[신규]** 직접 입력 / 되묻기 선택지 버튼. 서버 이벤트 로그용(F-TTIAJU) |
 
 ### 응답 이벤트 순서 [현재]
@@ -292,7 +294,7 @@ F-JJWJTZ는 "재검색·재연결 중임을 일반 진행과 구분해 보여 �
   "retryable": true, "request_id": "4bf92f…", "type": "InferenceError", "detail": "…" }
 ```
 
-- `code`·`message` **[T3-68]**: 오류 코드 7종과 그 고정 문구(`backend/app/errors.py`). 지금은 예외 종류로 정하는 변환표이고, KOS-211에서 앞단 에이전트의 판단으로 바뀐다(같은 코드 목록).
+- `code`·`message` **[T3-72]**: 오류 코드 7종과 그 고정 문구(`backend/app/errors.py`). 지금은 예외 종류로 정하는 변환표이고, KOS-211에서 앞단 에이전트의 판단으로 바뀐다(같은 코드 목록).
 
   | `code` | 언제 | `retryable` |
   | -- | -- | -- |

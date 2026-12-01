@@ -32,8 +32,12 @@ SLOTS = ("지표", "지역", "기간")
 
 
 def _slots(value) -> list[str]:
-    """missing 정규화: Qwen이 null이나 목록 밖 이름("연도" 등)을 내도 판단 전체를 버리지 않고 아는 슬롯만 남긴다(2026-11-23 실측)."""
-    return [v for v in (value or []) if v in SLOTS]
+    """missing 정규화: Qwen이 null이나 목록 밖 이름("연도" 등)을 내도 판단 전체를 버리지 않고 아는 슬롯만 남긴다(2026-11-23 실측).
+
+    문자열은 글자 단위로 돌지 않고 한 항목으로 본다(T3-69): 8B가 "지표"나 "지표: 혼인 건수, 지역: …" 같은 설명 문장을 주면
+    "지표"만 슬롯으로 남고 설명 문장은 빈 목록이 된다. 목록·문자열이 아닌 값(dict 등)도 빈 목록."""
+    items = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    return [v for v in items if v in SLOTS]
 
 # ---------------------------------------------------------------- 코드 고정 문장 (LLM 아님)
 TEMPLATES = {
@@ -125,9 +129,18 @@ class Judge:
         return parse_step(str(reply.content), model)
 
     def understand(self, question: str, previous: str | None) -> UnderstandStep:
+        # T3-69: 8B가 "KOSIS에 없을 것 같다"며 clarify를 고르고 missing을 설명 문장으로 주던 것을 막는다(e2e 120 되묻기 43, 골든 6).
+        # 지표의 뜻·clarify 조건·missing 형식을 못박고 예시 두 개를 둔다. 같은 120문항 시뮬레이션에서 되묻기 43 → 0
         task = ("사용자 질문을 보고 다음 행동을 하나 고른다. 직전 질문을 이어 묻는 말(\"그 표로 그래프\", \"부산은?\", \"작년은?\")은 search다. "
-                "그런 표가 있는지·그 연도 값이 있는지는 판단하지 마라. 검색 단계가 표를 찾아 보고 없으면 거절한다. "
-                "지표가 들어 있는 통계 질문은 조건이 아무리 세밀해도 search다. 애매하면 search를 고른다.")
+                "그런 표가 있는지·그 연도 값이 있는지는 판단하지 마라. KOSIS에 없을 것 같다는 이유로 clarify를 고르지 마라. "
+                "검색 단계가 표를 찾아 보고 없으면 거절한다. "
+                "지표(무엇을 세는지: 인구·출생아 수·혼인 건수·근로자 수·비율 등)가 들어 있는 통계 질문은 조건이 아무리 세밀하거나 낯설어도 search다. "
+                "clarify는 '통계 좀 알려줘', '그거 어때?'처럼 무엇을 세는지 전혀 알 수 없을 때만 고른다. 애매하면 search를 고른다. "
+                "missing은 질문에 정말 없는 것의 이름만 [\"지표\", \"지역\", \"기간\"] 중에서 목록으로 쓴다(설명 문장 금지). "
+                "kind는 template일 때만 쓰고 아니면 null.\n"
+                "예: \"2010년 경상남도 동남아 출신 결혼이민자 수\" → "
+                "{\"thought\": \"지표(결혼이민자 수)·지역·기간이 있음\", \"action\": \"search\", \"kind\": null, \"missing\": []}\n"
+                "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}")
         human = (f"직전 질문: {previous}\n" if previous else "") + f"이번 질문: {question}"
         return self._ask(UnderstandStep, task, human)
 

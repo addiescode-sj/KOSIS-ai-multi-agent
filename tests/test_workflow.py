@@ -271,8 +271,9 @@ def test_summarize_stat_args_carry_the_conditions_of_each_turn():
              "table_key": "101_A"}
     rows, records = _graded(graph, ("2024년 서울 출생아 수", seoul), ("그 표에서 부산은?", busan))
     assert [r["passed"] for r in rows] == [True, True], [r["errors"] for r in rows]
-    assert [c["name"] for c in records[1]["calls"]] == ["summarize_stat"]  # 지시어 턴은 검색하지 않음
-    assert records[1]["calls"][0]["args"]["question"] == "그 표에서 부산은?"
+    # 지시어 턴은 검색하지 않음 (T3-70: 분류·검수 단계 툴만 앞뒤에 남는다)
+    assert [c["name"] for c in records[1]["calls"]] == ["classify_question", "summarize_stat", "review_answer"]
+    assert records[1]["calls"][1]["args"]["question"] == "그 표에서 부산은?"
 
 
 # ---------------------------------------------------------------- T3-27: 이월 해석 (graph/context.py)

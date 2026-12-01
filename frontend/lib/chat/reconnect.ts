@@ -1,7 +1,8 @@
+import { COPY } from "../copy.ts";
 // When the chat proxy reconnects to the backend on its own (api.md 2 `error`, 10장 제안 8: once). A failure the
 // user can fix (422: bad input) is never retried; a dropped connection, a 5xx or an `error` event with
 // `retryable: true` is retried once, then the turn ends with the "다시 시도" card.
-// T3-68: every failure carries an error code; the card picks its sentence by code (lib/chat/errors.ts) and never
+// T3-72: every failure carries an error code; the card picks its sentence by code (lib/chat/errors.ts) and never
 // shows the backend's exception name or text.
 
 import { errorView } from "./errors.ts";
@@ -19,6 +20,13 @@ export type Failure = {
 // A backend error body as the proxy read it ({"error": {code, message, cause}}, api.md 0장)
 export type ErrorReply = { code?: string | null; message?: string | null; cause?: string | null };
 
+/** Who sent retry_of (T3-68, logged as request_logs.retry_kind): the 다시 시도 button on the first attempt, this proxy
+ *  on a reconnect. null when nothing is retried. Keeps the user's retry rate free of automatic reconnects. */
+export function retryKind(retryOf: string | null, reconnects: number): "user" | "auto" | null {
+  if (retryOf === null) return null;
+  return reconnects > 0 ? "auto" : "user";
+}
+
 export function shouldReconnect(failure: Failure, reconnects: number): boolean {
   return failure.retryable && failure.status !== 422 && reconnects < MAX_RECONNECTS;
 }
@@ -28,7 +36,7 @@ export function shouldReconnect(failure: Failure, reconnects: number): boolean {
 export function failureFromStatus(status: number, reply: ErrorReply): Failure {
   const message = reply.message ?? "";
   if (status === 422) {
-    return { retryable: false, status, code: "invalid_request", message: message || "질문을 입력해 주세요.", requestId: null };
+    return { retryable: false, status, code: "invalid_request", message: message || COPY.streamError.empty, requestId: null };
   }
   const code = reply.cause ?? (status >= 500 ? "backend_unreachable" : reply.code ?? "internal_error");
   return { retryable: status >= 500, status, code, message, requestId: null };
