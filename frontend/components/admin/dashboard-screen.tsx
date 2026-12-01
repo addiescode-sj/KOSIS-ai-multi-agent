@@ -1,5 +1,6 @@
 "use client";
 
+import { DotLoader } from "@/components/ui/dot-loader";
 import { useQuery } from "@tanstack/react-query";
 import { SlidersHorizontal } from "@/components/icons";
 import Link from "next/link";
@@ -47,7 +48,7 @@ export function DashboardScreen({ filter, tab: initialTab }: { filter: AdminFilt
       <div className={cn("space-y-6 transition-opacity", (pending || isPending) && "opacity-60")} aria-busy={pending || isPending}>
         <FilterBar filter={filter} onChange={apply} tab={tab} onTab={pick} />
         {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
-        {isPending ? <p className="text-sm text-mute">지표를 불러오는 중…</p> : data && (data.ok ? <DashboardBody d={data.data} tab={tab} /> : <ReadFailure {...data} />)}
+        {isPending ? <DotLoader label="지표를 불러오는 중…" /> : data && (data.ok ? <DashboardBody d={data.data} tab={tab} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>
   );

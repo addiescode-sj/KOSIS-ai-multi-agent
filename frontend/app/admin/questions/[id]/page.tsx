@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 
+import { RouteLoading } from "@/components/route-loading";
+
 import { AdminGate } from "@/components/admin/admin-gate";
 import { QuestionScreen } from "@/components/admin/question-screen";
 
@@ -7,7 +9,7 @@ import { QuestionScreen } from "@/components/admin/question-screen";
 export default function Page({ params }: PageProps<"/admin/questions/[id]">) {
   return (
     <AdminGate>
-      <Suspense>
+      <Suspense fallback={<RouteLoading />}>
         {params.then(({ id }) => <QuestionScreen key={id} id={id} />)}
       </Suspense>
     </AdminGate>

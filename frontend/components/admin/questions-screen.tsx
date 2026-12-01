@@ -1,5 +1,6 @@
 "use client";
 
+import { DotLoader } from "@/components/ui/dot-loader";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { cn } from "cn";
@@ -28,7 +29,7 @@ export function QuestionsScreen({ query }: { query: string }) {
       <div className={cn("space-y-4", isPending && "opacity-60")} aria-busy={isPending}>
         {data?.ok && <Filter list={data.data} />}
         {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
-        {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Rows list={data.data} params={params} /> : <ReadFailure {...data} />)}
+        {isPending ? <DotLoader label="불러오는 중…" /> : data && (data.ok ? <Rows list={data.data} params={params} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>
   );

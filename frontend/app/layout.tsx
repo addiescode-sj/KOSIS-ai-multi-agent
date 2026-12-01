@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+
+import { RouteLoading } from "@/components/route-loading";
 import "./globals.css";
 
 import { AuthHydration } from "@/components/account/auth-hydration";
@@ -25,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <Providers>
           {/* the login is read per request (cookies), so every page streams behind this boundary */}
-          <Suspense>
+          <Suspense fallback={<RouteLoading />}>
             <AuthHydration>{children}</AuthHydration>
           </Suspense>
         </Providers>
