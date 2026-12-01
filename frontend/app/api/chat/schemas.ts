@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COPY } from "@/lib/copy";
 
 // What only this proxy reads: what the browser posts besides the AI SDK messages. The SSE events are in lib/chat/schemas.
 
@@ -16,7 +17,7 @@ export const ChatRequestBody = z.object({
   inputMethod: z.enum(["direct", "clarify_option"]).default("direct"),
 });
 
-export const EXPIRED_NOTICE = "이전 대화가 만료되었습니다. 새 대화로 답합니다.";
+export const EXPIRED_NOTICE = COPY.chat.expired;
 
 /** The text of the last user message: the question sent to the backend. */
 export function lastQuestion(messages: z.infer<typeof Message>[]): string {

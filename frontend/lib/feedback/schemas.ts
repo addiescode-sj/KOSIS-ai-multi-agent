@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COPY } from "../copy.ts";
 
 // POST /feedback (api.md 3장, openapi FeedbackRequest / FeedbackResponse)
 
@@ -25,10 +26,10 @@ export const FeedbackRequest = z.strictObject({
   reason: z.string().trim().min(1).max(REASON_MAX).optional(),
 }).superRefine((body, ctx) => {
   if (body.category !== null && !FEEDBACK_CATEGORIES[body.value].includes(body.category)) {
-    ctx.addIssue({ code: "custom", path: ["category"], message: `${body.value}에 없는 선택지입니다` });
+    ctx.addIssue({ code: "custom", path: ["category"], message: COPY.feedback.errors.notChoice(body.value) });
   }
   if (body.category === "other" && !body.reason) {
-    ctx.addIssue({ code: "custom", path: ["reason"], message: "기타를 고르면 이유를 입력해야 합니다" });
+    ctx.addIssue({ code: "custom", path: ["reason"], message: COPY.feedback.errors.otherNeedsReason });
   }
 });
 export type FeedbackRequest = z.infer<typeof FeedbackRequest>;

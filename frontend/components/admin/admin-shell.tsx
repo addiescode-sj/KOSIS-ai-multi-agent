@@ -46,7 +46,7 @@ export function AdminShell({ title, sub, actions, status, children }: {
   const side = "flex h-10 items-center gap-3 rounded-lg px-3 text-[14px] text-white/60 hover:bg-white/5 hover:text-white";
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col bg-ink text-white">
+      <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col bg-deep text-white">
         <div className="flex h-[72px] items-center gap-2.5 border-b border-white/10 px-6">
           <span className="flex size-8 items-center justify-center rounded-full bg-brand-600">
             <ChartNoAxesColumn size={17} strokeWidth={2.5} />
@@ -105,7 +105,7 @@ export function AdminShell({ title, sub, actions, status, children }: {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line bg-white/90 px-8 backdrop-blur">
+        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line bg-surface/90 px-8 backdrop-blur">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
             {sub && <p className="text-xs text-mute">{sub}</p>}

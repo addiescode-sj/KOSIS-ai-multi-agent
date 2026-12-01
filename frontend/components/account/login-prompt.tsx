@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 
 import { KakaoLoginButton } from "./kakao-login-button";
+import { COPY } from "@/lib/copy";
 
 // Where a login prompt sits: one look per place, the same message and button everywhere else.
 export const LoginPromptLayout = {
@@ -14,9 +15,9 @@ export type LoginPromptLayout = (typeof LoginPromptLayout)[keyof typeof LoginPro
 
 // The sentences the screens use to ask a guest to log in
 export const LOGIN_PROMPT = {
-  ANY_DEVICE: "로그인하면 어느 기기에서나 대화를 볼 수 있어요.",
-  GUEST_TAB: "지금 대화는 이 탭에만 저장됩니다. 로그인하면 어느 기기에서나 대화 이력을 볼 수 있어요.",
-  SETTINGS: "개인정보와 이용 설정은 카카오로 로그인한 회원만 관리할 수 있어요.",
+  ANY_DEVICE: COPY.account.prompts.ANY_DEVICE,
+  GUEST_TAB: COPY.account.prompts.GUEST_TAB,
+  SETTINGS: COPY.account.prompts.SETTINGS,
 } as const;
 
 // Any flow that asks a guest to log in: a message and the Kakao login button (GET /auth/kakao/login).
