@@ -13,6 +13,8 @@ import { LOGIN_PROMPT, LoginPrompt, LoginPromptLayout } from "@/components/accou
 import { useAuth } from "@/lib/auth/use-me";
 import { COPY } from "@/lib/copy";
 
+import { LazyOperatorLink } from "./lazy-operator-link";
+
 const NAV = [
   { href: "/main", label: COPY.nav.newChat, icon: MessageSquarePlus, active: (p: string) => p === "/main" || p.startsWith("/chat/") },
   { href: "/chat", label: COPY.nav.chats, icon: History, active: (p: string) => p === "/chat" },
@@ -53,6 +55,7 @@ export function SidebarContent({ search }: { search?: ReactNode }) {
         <Link href={member ? "/settings" : "/login?next=%2Fsettings"} className={cn(ITEM, pathname === "/settings" ? ON : OFF)}>
           <Settings size={18} className="text-accent-fg" />{COPY.nav.settings}
         </Link>
+        {member && <LazyOperatorLink className={cn(ITEM, OFF)} />}
       </nav>
       <div className="border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         {auth.status === "member" ? <AccountCard /> : auth.status === "error" ? <AuthNotice message={auth.message} /> : <LoginPrompt layout={LoginPromptLayout.SIDEBAR} message={LOGIN_PROMPT.GUEST_TAB} />}
