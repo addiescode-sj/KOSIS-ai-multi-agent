@@ -533,6 +533,15 @@
       transition: none;
     }
   }
+  /* over a control ([data-bp-off], set by BlueprintCursor) every mark is cut at once instead of fading out */
+  [data-bp-off] .ruler-x::before,
+  [data-bp-off] .ruler-y::before,
+  [data-bp-off] .blueprint-cursor::before,
+  [data-bp-off] .blueprint-cursor::after,
+  [data-bp-off] .blueprint-ground::after {
+    opacity: 0;
+    transition: none;
+  }
 }
 
 /* DotLoader (components/ui/dot-loader.tsx): each dot rises and brightens in turn, 160ms apart */

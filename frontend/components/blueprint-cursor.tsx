@@ -44,8 +44,10 @@ export function BlueprintCursor() {
       if (e.target instanceof Element && e.target.closest(CONTROLS)) {
         clearTimeout(idle);
         stop();
+        root.setAttribute("data-bp-off", ""); // cut at once, no fade: the control's dotted outline takes over
         return;
       }
+      root.removeAttribute("data-bp-off");
       pointer = { x: e.clientX, y: e.clientY };
       schedule();
       root.setAttribute("data-bp-live", "");
