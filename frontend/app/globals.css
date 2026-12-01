@@ -232,16 +232,17 @@
     border-radius: inherit;
     pointer-events: none;
   }
+  /* the running light sits just outside the 1px border (an outline), not over it */
   .lit::before {
-    inset: -1px;
-    padding: 1px;
+    inset: -2px;
+    padding: 1px; /* radius: inherited from ::before/::after above, so it fits every .lit shape */
     z-index: 1;
     background: conic-gradient(
       from var(--lit-angle),
       transparent 0 55%,
       var(--color-brand-200) 66%,
       var(--color-brand-500) 76%,
-      var(--color-brand-700) 82%,
+      color-mix(in oklch, var(--color-brand-700) 78%, white) 82%,
       var(--color-brand-300) 88%,
       transparent 96%
     );

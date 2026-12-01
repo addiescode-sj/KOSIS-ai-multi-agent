@@ -15,17 +15,19 @@ import { HeaderSearch } from "@/components/nav/header-search";
 import { SidebarContent } from "@/components/nav/sidebar-content";
 import { useAuth } from "@/lib/auth/use-me";
 import { usePersisted } from "@/lib/storage/use-persisted";
+import { PAGE_COLUMN, PageWidth } from "@/lib/ui/page-layout";
 import { COPY } from "@/lib/copy";
 
 // Sidebar + sticky header of every customer screen (prototype Layout): a member sees the account card and menu,
 // a guest the Kakao login buttons (T3-11 Change 4). Notifications and help have no screen and are left out.
 // One breakpoint, 768px (Tailwind md, T3-64): from there up the sidebar is shown; below it the header's ☰ opens
 // the same sidebar as a drawer (MobileNav).
-export function AppShell({ title, sub, actions, query, children }: {
+export function AppShell({ title, sub, actions, query, width = PageWidth.TEXT, children }: {
   title?: string; // none: the header shows no page title (home)
   sub?: string;
   actions?: ReactNode;
   query?: string; // the search box value on the search page
+  width?: PageWidth; // the page column's max width; its left/top edge is fixed (lib/ui/page-layout)
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -70,7 +72,7 @@ export function AppShell({ title, sub, actions, query, children }: {
         </header>
         <main className="blueprint-ground flex-1 p-4 md:p-8">
           <BlueprintCursor />
-          {children}
+          <div className={cn(PAGE_COLUMN, width)}>{children}</div>
         </main>
       </div>
     </div>

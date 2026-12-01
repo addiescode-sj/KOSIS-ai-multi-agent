@@ -26,7 +26,6 @@ import type { Conversation } from "@/types/conversation";
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
 import { ErrorCard } from "./error-card";
-import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
 import { COPY } from "@/lib/copy";
 
@@ -44,7 +43,6 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   useEffect(() => { keepsRef.current = keeps || (member && initial !== null); }, [keeps, member, initial]);
   const client = useQueryClient();
   const threadId = useRef<string | null>(initial?.threadId ?? null);
-  const [activeId, setActiveId] = useState(initial?.id ?? id);
   // turns this screen opened with (a restored conversation): shown as they are, without the T3-64 entrance
   const [openedWith] = useState(() => new Set(initial?.messages.map((m) => m.id) ?? []));
   const [transport] = useState(() => new DefaultChatTransport<ChatMessage>({ api: "/api/chat" }));
@@ -62,7 +60,6 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
       threadId.current = part.data.threadId;
       if (keepsRef.current) {
         window.history.replaceState(null, "", `/chat/${part.data.threadId}`);
-        setActiveId(part.data.threadId);
       }
     },
   });
@@ -154,9 +151,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
 
   return (
     <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
-      <div className="flex gap-6">
-      <ConversationHistory activeId={activeId} />
-      <div className="lit-surface mx-auto flex min-w-0 max-w-3xl flex-1 flex-col gap-5" data-active={lit || undefined}>
+      <div className="lit-surface flex flex-col gap-5" data-active={lit || undefined}>
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div key={m.id} className="flex justify-end">
@@ -177,19 +172,17 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
         <div ref={bottom} />
         <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp} />
       </div>
-      </div>
     </AppShell>
   );
 }
 
-// Home: the headline, the question box and the example questions only (GPT-like). Left edge on the 2nd fine grid
-// line (80px into main) and top on the 1st (40px): main's padding p-4/md:p-8 + pl/pt below = 40/80px and 40px.
+// Home: the headline, the question box and the example questions only (GPT-like). Placed on the grid by AppShell.
 function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) => void }) {
   const [text, setText] = useState(prefill ?? "");
   const lit = useLit();
   return (
     <AppShell>
-      <div className="group/home flex max-w-[760px] flex-col pt-6 pl-6 md:pt-2 md:pl-12">
+      <div className="group/home flex flex-col">
         <h2 className="text-xl leading-tight font-bold tracking-tight whitespace-normal break-keep">
           {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
           {/* the caret hands over to the box's own caret once it has focus */}
