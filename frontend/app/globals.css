@@ -159,7 +159,7 @@
 /* ── Glass boxes (T3-75, design system "KOSIS 통계 AI Light Glow" v3) ───────────────────────────────────────────
    .glass         cards, sidebar, search panel, auth/error boxes: gradient fill, white hairline, top highlight
    .glass-strong  over busy content (dialog, drawer, dropdown): the same glass filled more densely
-   .glass-pane    fill and blur only, for a side panel that keeps its own divider (sidebar)
+   .glass-pane    fill and blur only, for a side panel that keeps its own divider (sidebar, app header)
    .glass-inset   a brighter panel nested in a glass box (source box, notice box, feedback form)               */
 @layer components {
   .glass,

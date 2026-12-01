@@ -34,7 +34,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 | --- | --- | --- | --- |
 | `deep` | `#0f172a` | 운영자 사이드바(`bg-deep text-white`), 카카오 마크 원, 서버 꺼짐 알림 토스트 | 페이지·카드 바탕 |
 | `canvas` | `#f5f7fb` | 페이지 바탕(`body`), 카드 안의 움푹한 영역(출처 박스, MetricTile) | — |
-| `surface` | `#ffffff` | 헤더(`bg-surface/90` + `backdrop-blur`), 보조 버튼, 입력 필드. 박스(카드·사이드바·다이얼로그)는 `surface`가 아니라 유리(7.0) | 컨테이너 박스 바탕 |
+| `surface` | `#ffffff` | 보조 버튼, 입력 필드. 박스(카드·사이드바·다이얼로그)는 `surface`가 아니라 유리(7.0) | 컨테이너 박스 바탕 |
 | `surface-2` | `#eef2f8` | hover 채움, 회색 배지, 중단 버튼, 닫기 버튼 hover | `mute` 글자의 바탕보다 진한 바탕을 새로 만들기 |
 | `line` | `#e3e8f0` | 헤어라인: 카드 테두리, 구분선(`border-t border-line`, `divide-line`) | 조작 요소의 유일한 경계 |
 | `line-strong` | `#8a94a6` | 반드시 보여야 하는 조작 경계: 꺼진 스위치 트랙, 테두리만 있는 입력 (3.06:1) | 장식선 |
@@ -116,11 +116,11 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 | 답의 핵심 수치 | `text-[40px] leading-none` | `font-bold tracking-tight` | `0.55` + 단위 `text-xl font-semibold text-sub` |
 | 랜딩 헤드라인 | `.landing-headline` (42–79px, 폭에 따라) | `font-bold`, 자간 −0.06em | "대한민국의 지금," (`/`만, T3-75) |
 | 랜딩 스토리 질문 | `.landing-question` (34–70px) | `font-bold`, 자간 −0.06em | "2023년 합계출산율은 얼마였을까?" (`/`만) |
-| 홈 헤드라인 | `text-[28px] md:text-[34px] leading-tight` | `font-bold tracking-tight` | "표 이름을 몰라도 됩니다." |
+| 홈 헤드라인 | `text-xl leading-tight` + 끝에 `landing-caret` | `font-bold tracking-tight` | "표 이름을 몰라도 됩니다." |
 | 대시보드 숫자 | `text-[28px]`, `text-2xl` | `font-semibold tracking-tight` | 운영자 지표 |
 | 헤더 제목 | `text-lg md:text-xl` | `font-semibold tracking-tight` | AppShell `title` |
 | 카드·알림 제목 | `text-[17px]` | `font-semibold` | Notice 제목, 오류 카드 |
-| 패널·기능 카드 제목 | `text-[15px]` | `font-semibold` | Panel, FeatureCard |
+| 패널·기능 카드 제목 | `text-[15px]` | `font-semibold` | Panel |
 | 본문 | `text-[15px] leading-relaxed` | 400 | 답 문장, 입력창 |
 | 기본 UI | `text-sm`(14) / `text-[14px]` | 400–500 | 버튼, 사이드바 항목, 알림 본문 |
 | 보조 | `text-[13px]` | 400–500 | 설명, 칩, 출처, 링크 |
@@ -141,12 +141,13 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 | 부분 | 값 |
 | --- | --- |
 | 사이드바 | `w-64`(256px), `glass-pane`, `border-r border-line`, `md`(768px) 이상에서만 보임 |
-| 헤더 | `h-[72px]`, `sticky top-0 z-20`, `bg-surface/90 backdrop-blur`, `border-b border-line`, 좌우 `px-4 md:px-8` |
+| 헤더 | `h-[72px]`, `sticky top-0 z-20`, `glass-pane`(사이드바와 같은 유리), `border-b border-line`, 좌우 `px-4 md:px-8` |
 | 본문 | `main`의 `p-4 md:p-8` |
 | 대화·콘텐츠 열 | `mx-auto max-w-3xl`, 블록 간격 `gap-5` |
+| 홈(새 대화) | 헤드라인·입력창·추천 질문만, 왼쪽 정렬 `max-w-[760px]`. 왼쪽 끝은 격자 둘째 가는 선(main 안 80px, 모바일 40px), 위는 첫째 선(40px): `pt-6 pl-6 md:pt-2 md:pl-12` |
 | 768px 미만 | 사이드바는 헤더 ☰로 여는 서랍(`MobileNav`). 가로 넘침 0 |
 
-브레이크포인트는 `md`(768) 하나를 기준으로 쓴다. `lg`는 헤더 검색창을 보이는 데에만 쓴다(`hidden w-72 lg:flex`).
+브레이크포인트는 `md`(768) 하나를 기준으로 쓴다. `lg`는 헤더 검색을 보이는 데에만 쓴다(`HeaderSearch`: 평소엔 검색 아이콘 버튼, 누르면 `w-72` 검색창이 펼쳐지고 Esc·빈 칸에서 포커스가 빠지면 다시 접힌다. `/search`에서는 펼친 채로 둔다).
 
 ### 4.2 간격 단위
 
@@ -159,7 +160,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 | 사이드바 항목 안 | `gap-3 px-3`(12px) |
 | 카드 안 여백 | `p-6`(24px). 작은 카드는 `p-5`, 오류 카드도 `p-6` |
 | 카드 안 블록 사이 | `space-y-5`, 구획은 `border-t border-line pt-5`/`pt-6` |
-| 섹션 사이 | `mt-10`, `mt-14`(홈) |
+| 섹션 사이 | `mt-10` |
 
 ---
 
@@ -223,9 +224,9 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 | 포커스(`:focus-within`) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 진해짐(`glass-strong`과 같은 채움) | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
 | 타이핑(`[data-typing]`) | 링이 1.4초에 한 바퀴로 빨라짐, 마지막 입력 900ms 뒤 해제 | `useLit().typing(e)` |
 
-변형: 없음. 예전 `.lit.lit-solid`(흰 단색 카드)는 T3-75 유리 전환에서 뺐다. 답 카드·기능 카드도 유리다.
+변형: 없음. 예전 `.lit.lit-solid`(흰 단색 카드)는 T3-75 유리 전환에서 뺐다. 답 카드도 유리다.
 
-**쓰는 곳(허용 목록)**: 입력창(홈·하단 Composer), 헤더 검색창, 답 카드(`ResultCard`), 홈 기능 카드(`FeatureCard`).
+**쓰는 곳(허용 목록)**: 입력창(홈·하단 Composer), 헤더 검색창, 답 카드(`ResultCard`).
 새 곳에 붙이려면 "사용자가 지금 입력하거나 읽는 주 대상인가"를 확인한다. 목록·표의 행, 버튼, 배지, 사이드바에는 `.lit`을 쓰지 않는다. 버튼·칩은 `hover:shadow-glow-sm`로 충분하다.
 
 **규칙**
@@ -372,7 +373,6 @@ useEffect(() => {
 | 출처 | `components/chat/answer/source-block.tsx` | `rounded-xl bg-canvas px-4 py-3`, 라벨 "출처", `text-[13px]`, `원표 보기` `text-brand-fg` + 외부 링크 아이콘 13px |
 | 라벨 | `components/chat/answer/label.tsx` | `text-xs font-medium text-mute` |
 | 입력창 | `components/chat/composer.tsx`, 홈은 `chat.tsx`의 `Home` | `lit group rounded-3xl shadow-elev-2`, 전송 `size-10 rounded-xl bg-brand-600` + `group-data-typing:shadow-glow-lg`, 중단 버튼 `bg-surface-2`. Enter 전송, Shift+Enter 줄바꿈, IME 조합 중(`isComposing`)에는 보내지 않음 |
-| 기능 카드 | `components/chat/feature-card.tsx` | `lit group rounded-2xl p-5`(유리), 아이콘 타일 `rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white` + 옅은 파란 그림자(레퍼런스의 파란 타일), hover 때 `group-hover:shadow-glow-md` |
 
 ### 10.3 탐색·뼈대
 

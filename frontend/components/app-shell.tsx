@@ -11,7 +11,7 @@ import { KakaoLoginButton } from "@/components/account/kakao-login-button";
 import { LazyScrollProgress } from "@/components/motion/lazy";
 import { MobileNav } from "@/components/nav/mobile-nav";
 import { OfflineNotice } from "@/components/offline-notice";
-import { SearchForm } from "@/components/nav/search-form";
+import { HeaderSearch } from "@/components/nav/header-search";
 import { SidebarContent } from "@/components/nav/sidebar-content";
 import { useAuth } from "@/lib/auth/use-me";
 import { usePersisted } from "@/lib/storage/use-persisted";
@@ -47,7 +47,7 @@ export function AppShell({ title, sub, actions, query, children }: {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <OfflineNotice />
-        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur md:gap-4 md:px-8">
+        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line glass-pane px-4 md:gap-4 md:px-8">
           <MobileNav query={query} />
           <button
             type="button"
@@ -65,7 +65,7 @@ export function AppShell({ title, sub, actions, query, children }: {
             {sub && <p className="truncate text-xs text-mute">{sub}</p>}
           </div>
           {actions}
-          <SearchForm query={query} className="hidden w-72 lg:flex" />
+          <HeaderSearch query={query} />
           {member ? <AccountMenu /> : auth.status === "guest" && <KakaoLoginButton size="sm">{COPY.nav.login}</KakaoLoginButton>}
         </header>
         <main className="blueprint-ground flex-1 p-4 md:p-8">
