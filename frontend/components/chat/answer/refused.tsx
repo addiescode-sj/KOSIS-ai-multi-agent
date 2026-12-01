@@ -29,7 +29,7 @@ export function Refused({ result, onAsk }: { result: ChatResult; onAsk?: Ask }) 
         <p>{COPY.refused.retry}</p>
       </Notice>
       {suggest && onAsk && (
-        <div className="rounded-xl bg-canvas p-4">
+        <div className="glass-inset rounded-xl p-4">
           <p className="text-[13px] font-medium">{COPY.refused.suggest}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {EXAMPLES.slice(0, 2).map((e) => <Chip key={e} onClick={() => onAsk(e)}>{e}</Chip>)}

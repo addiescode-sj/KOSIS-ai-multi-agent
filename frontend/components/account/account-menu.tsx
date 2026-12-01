@@ -25,7 +25,7 @@ export function AccountMenu() {
           <ChevronDown size={15} className="text-mute" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={8} className="z-30 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_40px_rgba(17,24,39,0.12)]">
+          <DropdownMenu.Content align="end" sideOffset={8} className="z-30 w-64 glass-strong rounded-xl p-1.5">
             <DropdownMenu.Item asChild className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-3 outline-none data-[highlighted]:bg-surface-2">
               <Link href="/settings">
                 <Avatar name={member.name} color={member.color} />

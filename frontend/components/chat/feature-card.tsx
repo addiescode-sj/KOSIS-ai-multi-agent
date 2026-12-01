@@ -8,7 +8,7 @@ import { useLit } from "@/lib/ui/use-lit";
 export function FeatureCard({ children }: { children: ReactNode }) {
   const lit = useLit();
   return (
-    <div onPointerMove={lit.onPointerMove} className="lit lit-solid group h-full rounded-2xl p-5">
+    <div onPointerMove={lit.onPointerMove} className="lit group h-full rounded-2xl p-5">
       {children}
     </div>
   );

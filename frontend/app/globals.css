@@ -52,6 +52,8 @@
 
   --shadow-elev-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
   --shadow-elev-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 16px 48px rgba(34, 87, 232, 0.1);
+  /* glass box at rest: a bright top highlight and a soft blue drop (T3-75 glass) */
+  --shadow-elev-glass: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 40px rgba(34, 87, 232, 0.08);
   --shadow-glow-sm: 0 0 0 1px rgba(59, 116, 246, 0.45), 0 0 16px rgba(59, 116, 246, 0.28);
   --shadow-glow-md: 0 0 0 1px rgba(59, 116, 246, 0.55), 0 0 24px rgba(59, 116, 246, 0.3), 0 0 64px rgba(59, 116, 246, 0.18);
   --shadow-glow-lg: 0 6px 24px rgba(34, 87, 232, 0.45), 0 0 56px rgba(59, 116, 246, 0.35);
@@ -105,6 +107,17 @@
   --ring: #2257e8; /* brand-fg */
 
   --lit-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Glass (T3-75): every container box is translucent white over the page haze. Not color tokens on purpose — they are
+     translucent, so they live here and only the .glass* classes below use them. glass-bottom 0.58 is the floor: mute
+     keeps 4.5:1 even over the brand-200 edge of the haze. */
+  --glass-top: rgba(255, 255, 255, 0.7);
+  --glass-bottom: rgba(255, 255, 255, 0.58);
+  --glass-strong-top: rgba(255, 255, 255, 0.92);
+  --glass-strong-bottom: rgba(255, 255, 255, 0.72);
+  --glass-inset: rgba(255, 255, 255, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.8);
+  --glass-blur: blur(18px) saturate(160%);
 }
 
 @layer base {
@@ -113,6 +126,11 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    /* the light glass refracts: brand-200 → brand-100 haze at both side edges of the canvas */
+    background-image:
+      radial-gradient(42% 75% at 0% 45%, var(--color-brand-200), var(--color-brand-100) 40%, transparent 75%),
+      radial-gradient(42% 75% at 100% 45%, var(--color-brand-200), var(--color-brand-100) 40%, transparent 75%);
+    background-attachment: fixed;
     /* Korean breaks between words; a single long token (URL, table id) still wraps instead of overflowing */
     word-break: keep-all;
     overflow-wrap: break-word;
@@ -136,8 +154,46 @@
   }
 }
 
+/* ── Glass boxes (T3-75, design system "KOSIS 통계 AI Light Glow" v3) ───────────────────────────────────────────
+   .glass         cards, sidebar, search panel, auth/error boxes: gradient fill, white hairline, top highlight
+   .glass-strong  over busy content (dialog, drawer, dropdown): the same glass filled more densely
+   .glass-pane    fill and blur only, for a side panel that keeps its own divider (sidebar)
+   .glass-inset   a brighter panel nested in a glass box (source box, notice box, feedback form)               */
+@layer components {
+  .glass,
+  .glass-strong,
+  .glass-pane {
+    background-image: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  .glass,
+  .glass-strong {
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--shadow-elev-glass);
+  }
+  .glass-strong {
+    background-image: linear-gradient(180deg, var(--glass-strong-top), var(--glass-strong-bottom));
+  }
+  .glass-inset {
+    background-image: linear-gradient(180deg, var(--glass-inset), var(--glass-top));
+    border: 1px solid var(--glass-edge);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 16px rgba(34, 87, 232, 0.05);
+  }
+  /* no backdrop-filter: near-opaque white so text keeps its contrast */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass,
+    .glass-pane,
+    .glass-strong,
+    .lit {
+      background-image: none;
+      background-color: var(--glass-strong-top);
+    }
+  }
+}
+
 /* ── Light that answers the user (design system .kd-lit, T3-71) ───────────────────────────────────────────────
-   .lit            glass + hairline; a light pool follows the pointer (--mx/--my from useLit)
+   .lit            glass + white hairline; a light pool follows the pointer (--mx/--my from useLit)
    :focus-within   a ring of light runs along the border, outer halo glow-md
    [data-typing]   the ring runs faster while keys arrive                                                         */
 @property --lit-angle {
@@ -155,9 +211,11 @@
   .lit {
     position: relative;
     isolation: isolate;
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(18px);
-    border: 1px solid var(--color-line);
+    background-image: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--shadow-elev-glass);
     transition:
       box-shadow 480ms var(--lit-ease),
       border-color 480ms var(--lit-ease),
@@ -210,11 +268,6 @@
   .lit[data-typing]::before {
     animation-duration: 1.4s;
   }
-  /* a solid card that still lights (answer card): keep its own ground */
-  .lit.lit-solid {
-    background: var(--color-surface);
-    backdrop-filter: none;
-  }
 
   /* the light turns on above an active conversation */
   .lit-surface {
@@ -246,10 +299,7 @@
 .lit:focus-within {
   border-color: transparent;
   box-shadow: var(--shadow-glow-md);
-  background-color: #ffffff;
-}
-.lit.lit-solid:focus-within {
-  background-color: var(--color-surface);
+  background-image: linear-gradient(180deg, var(--glass-strong-top), var(--glass-strong-bottom));
 }
 
 /* ── Blueprint marks on the app shell (T3-75, the landing key visual carried into the customer screens) ──────────────

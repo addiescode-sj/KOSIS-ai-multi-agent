@@ -39,7 +39,7 @@ export function AppShell({ title, sub, actions, query, children }: {
         id="sidebar"
         inert={collapsed}
         className={cn(
-          "ruler-y sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none md:block",
+          "ruler-y sticky top-0 hidden h-dvh shrink-0 overflow-hidden glass-pane border-line transition-[width] duration-200 motion-reduce:transition-none md:block",
           collapsed ? "w-0" : "w-64 border-r",
         )}
       >

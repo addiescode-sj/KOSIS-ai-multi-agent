@@ -14,7 +14,7 @@ export function SearchForm({ q }: { q: string }) {
     <form
       role="search"
       onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget).get("q")?.toString().trim() ?? ""); }}
-      className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-2 shadow-[0_8px_30px_rgba(17,24,39,0.05)] focus-within:border-brand-500"
+      className="flex items-center gap-3 glass rounded-2xl px-4 py-2 focus-within:border-brand-500"
     >
       <SearchIcon size={20} className="text-mute" />
       <input name="q" key={q} defaultValue={q} aria-label={COPY.search.label} className="h-11 flex-1 text-[16px] outline-none" placeholder={COPY.search.placeholder} />
