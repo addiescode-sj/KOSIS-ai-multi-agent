@@ -235,8 +235,7 @@
   /* the running light sits just outside the 1px border (an outline), not over it */
   .lit::before {
     inset: -2px;
-    padding: 1px;
-    border-radius: calc(var(--lit-radius, 24px) + 2px);
+    padding: 1px; /* radius: inherited from ::before/::after above, so it fits every .lit shape */
     z-index: 1;
     background: conic-gradient(
       from var(--lit-angle),
