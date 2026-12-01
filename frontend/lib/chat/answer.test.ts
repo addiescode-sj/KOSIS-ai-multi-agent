@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 
 import type { ChatMessage } from "../../types/chat.ts";
 import {
-  answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, cardHeadlines, citations, displayText, questionLabel,
+  announcement, answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, cardHeadlines, citations, displayText, questionLabel,
   GeneratingStatus,
   turnState,
 } from "./answer.ts";
@@ -164,4 +164,15 @@ test("a sub-question label drops its request ending", () => {
 
 test("a label keeps a word that only looks like a particle", () => {
   expect(questionLabel("서울 평균 나이?")).toBe("서울 평균 나이");
+});
+
+test("announcement: the card's own words once, a refusal or failure led by its title (T3-78)", () => {
+  const answered = ChatResult.parse(ANSWERED);
+  expect(announcement(answered)).toBe(`${COPY.a11y.arrived} ${displayText(answered.answer).trim()}`);
+  const refused = ChatResult.parse(REFUSED);
+  expect(announcement(refused).startsWith(refusalTitle(refusalReason(refused)).title)).toBe(true);
+  expect(announcement(ChatResult.parse(CLARIFY)).startsWith(COPY.a11y.clarify)).toBe(true);
+  expect(announcement(ChatResult.parse(PARTIAL)).startsWith(COPY.a11y.partArrived)).toBe(true);
+  // no link text is read out (the card shows none either)
+  expect(announcement(ChatResult.parse({ ...ANSWERED, answer: "합계 100명 (https://kosis.kr/x)" }))).toBe(`${COPY.a11y.arrived} 합계 100명`);
 });

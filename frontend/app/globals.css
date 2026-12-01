@@ -288,10 +288,11 @@
     opacity: 0;
     transition: opacity 480ms var(--lit-ease);
   }
-  .lit:hover {
+  /* a question box (form.lit) shows the blueprint's dotted outline on hover instead (below, with the controls) */
+  .lit:not(form):hover {
     border-color: var(--color-brand-200);
   }
-  .lit:hover::after,
+  .lit:not(form):hover::after,
   .lit[data-typing]::after {
     opacity: 1;
   }
@@ -460,6 +461,17 @@
     .blueprint-cursor::after {
       transition: none;
     }
+  }
+  /* a control on the ground takes over from the measuring marks (BlueprintCursor turns them off over it): a fine
+     dotted outline, the dots of the blueprint's leader lines. Keyboard focus (and a focused question box) keeps its own ring. */
+  .blueprint-ground :is(a, button, [role="button"], [role="tab"]):not(:disabled):hover:not(:focus-visible),
+  .blueprint-ground form.lit:hover:not(:focus-within) {
+    outline: 1px dotted var(--color-brand-300);
+    outline-offset: 3px;
+  }
+  /* inside a box that has its own outline, the box's outline is enough */
+  .blueprint-ground form.lit :is(a, button):hover:not(:focus-visible) {
+    outline: none;
   }
 
   .blueprint-ground {

@@ -13,11 +13,12 @@ export function SearchForm({ q }: { q: string }) {
   return (
     <form
       role="search"
+      aria-label={COPY.a11y.pageSearch}
       onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget).get("q")?.toString().trim() ?? ""); }}
       className="flex items-center gap-3 glass rounded-2xl px-4 py-2 focus-within:border-brand-500"
     >
       <SearchIcon size={20} className="text-mute" />
-      <input name="q" key={q} defaultValue={q} aria-label={COPY.search.label} className="h-11 flex-1 text-[16px] outline-none" placeholder={COPY.search.placeholder} />
+      <input name="q" key={q} defaultValue={q} aria-label={COPY.search.label} className="h-11 min-w-0 flex-1 text-[16px] outline-none" placeholder={COPY.search.placeholder} />
       {q && <button type="button" onClick={() => submit("")} className="cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2" aria-label={COPY.search.clear}><X size={16} /></button>}
       <Button type="submit">{COPY.search.submit}</Button>
     </form>

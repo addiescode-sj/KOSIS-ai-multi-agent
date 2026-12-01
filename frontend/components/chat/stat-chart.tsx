@@ -6,9 +6,11 @@ import {
   Sector, Tooltip, XAxis, YAxis, type BarShapeProps, type PieSectorShapeProps, type TooltipContentProps,
 } from "recharts";
 
-import { toChartView } from "@/lib/chat/chart";
+import { chartRows, toChartView } from "@/lib/chat/chart";
 import type { ChartView, Point } from "@/types/chart";
 import { COPY } from "@/lib/copy";
+
+import { RowsTable } from "./rows-table";
 
 // Draws ChatResult.chart (phase 1 ChartSpec data, KOS-202: no Vega-Lite) with Recharts through lib/chat/chart.ts. Bar
 // heights, points and slices are the backend's values; labels and tooltips are its display strings as they are.
@@ -19,8 +21,11 @@ const AXIS = { stroke: "#e3e8f0", tick: { fill: "#636b7c", fontSize: 12 }, tickL
 
 type Datum = Point & { mark: string }; // mark: the label shown on the chart ("" when not highlighted)
 
+// T3-78: the drawing is hidden from screen readers (Recharts' keyboard layer would be an unnamed "application" Tab
+// stop per chart); they read the same labels and display strings from a table under the caption instead.
 export function StatChart({ spec }: { spec: unknown }) {
   const view = useMemo(() => toChartView(spec), [spec]);
+  const text = chartRows(view);
   return (
     <figure className="space-y-3">
       {(view.title || ("unitTitle" in view && view.unitTitle)) && (
@@ -29,7 +34,12 @@ export function StatChart({ spec }: { spec: unknown }) {
           {"unitTitle" in view && view.unitTitle && <span className="text-xs text-mute">{view.unitTitle}</span>}
         </figcaption>
       )}
-      <Body view={view} />
+      {text ? (
+        <>
+          <div aria-hidden><Body view={view} /></div>
+          <div className="sr-only"><RowsTable columns={text.columns} rows={text.rows} caption={view.title || COPY.chart.data} /></div>
+        </>
+      ) : <Body view={view} />}
     </figure>
   );
 }
@@ -49,7 +59,12 @@ function Body({ view }: { view: ChartView }) {
     case "stacked_bar":
       return <Grid kind={view.kind} periods={view.periods} series={view.series} />;
     case "table":
-      return <RowsTable columns={view.columns} rows={view.rows} />;
+      return (
+        // a wide table scrolls sideways: focusable so a keyboard can scroll it (T3-78)
+        <div tabIndex={0} role="region" aria-label={view.title || COPY.chart.data} className="overflow-x-auto rounded-xl border border-line">
+          <RowsTable columns={view.columns} rows={view.rows} />
+        </div>
+      );
     case "none":
       return <p className="text-[13px] text-mute">{COPY.chart.unavailable}</p>;
   }
@@ -65,7 +80,7 @@ const colored = (props: BarShapeProps) => (
 function HorizontalBars({ points }: { points: Point[] }) {
   return (
     <ResponsiveContainer width="100%" height={points.length * 34 + 24}>
-      <BarChart data={data(points, true)} layout="vertical" margin={{ top: 4, right: 72, bottom: 4, left: 4 }}>
+      <BarChart accessibilityLayer={false} data={data(points, true)} layout="vertical" margin={{ top: 4, right: 72, bottom: 4, left: 4 }}>
         <XAxis type="number" hide />
         <YAxis type="category" dataKey="label" width={96} {...AXIS} axisLine={false} />
         <Tooltip content={PointTooltip} cursor={{ fill: "#eef2f8" }} />
@@ -80,7 +95,7 @@ function HorizontalBars({ points }: { points: Point[] }) {
 function ColumnBars({ points, labelAll = false }: { points: Point[]; labelAll?: boolean }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={data(points, labelAll)} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
+      <BarChart accessibilityLayer={false} data={data(points, labelAll)} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="#e3e8f0" strokeDasharray="4 4" />
         <XAxis dataKey="label" {...AXIS} interval={points.length > 12 ? "preserveStartEnd" : 0} />
         <YAxis {...AXIS} axisLine={false} width={56} />
@@ -96,7 +111,7 @@ function ColumnBars({ points, labelAll = false }: { points: Point[]; labelAll?: 
 function PeriodLine({ points }: { points: Point[] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <LineChart data={data(points)} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
+      <LineChart accessibilityLayer={false} data={data(points)} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="#e3e8f0" strokeDasharray="4 4" />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis {...AXIS} axisLine={false} width={56} domain={["auto", "auto"]} />
@@ -122,9 +137,9 @@ function Donut({ points }: { points: Point[] }) {
   const colors = points.map((p, i) => (p.highlight ? SERIES[i % SERIES.length] : OTHER));
   return (
     <div className="flex flex-wrap items-center gap-6">
-      <div className="size-48">
+      <div className="size-48" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
+          <PieChart accessibilityLayer={false}>
             <Pie
               data={data(points)}
               dataKey="value"
@@ -133,6 +148,7 @@ function Donut({ points }: { points: Point[] }) {
               outerRadius={88}
               stroke="#ffffff"
               isAnimationActive={false}
+              rootTabIndex={-1}
               shape={(props: PieSectorShapeProps) => <Sector {...props} fill={colors[props.index ?? 0]} />}
             />
             <Tooltip content={PointTooltip} />
@@ -142,7 +158,7 @@ function Donut({ points }: { points: Point[] }) {
       <ul className="space-y-1.5 text-[13px]">
         {points.map((p, i) => (
           <li key={p.label} className="flex items-center gap-2">
-            <span className="size-2.5 rounded-sm" style={{ background: colors[i] }} />
+            <span aria-hidden className="size-2.5 rounded-sm" style={{ background: colors[i] }} />
             <span className="text-sub">{p.label}</span>
             <span className="font-medium">{p.display}</span>
           </li>
@@ -174,7 +190,7 @@ function Grid({ kind, periods, series }: { kind: "grouped_bar" | "multi_line" | 
     <ResponsiveContainer width="100%" height={240}>
       {kind === "stacked_bar" ? (
         // composition change (T3-02): one 100% bar per period, the part (highlight color) under its rest
-        <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <BarChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           {common}
           {series.map((s, i) => (
             <Bar key={s.name} dataKey={s.name} stackId="share" fill={i === 0 ? HIGHLIGHT : OTHER} isAnimationActive={false} maxBarSize={56}>
@@ -183,32 +199,17 @@ function Grid({ kind, periods, series }: { kind: "grouped_bar" | "multi_line" | 
           ))}
         </BarChart>
       ) : kind === "grouped_bar" ? (
-        <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <BarChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           {common}
           {series.map((s, i) => <Bar key={s.name} dataKey={s.name} fill={SERIES[i % SERIES.length]} radius={[4, 4, 0, 0]} isAnimationActive={false} maxBarSize={36} />)}
         </BarChart>
       ) : (
-        <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+        <LineChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           {common}
           {series.map((s, i) => <Line key={s.name} dataKey={s.name} stroke={SERIES[i % SERIES.length]} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} connectNulls={false} />)}
         </LineChart>
       )}
     </ResponsiveContainer>
-  );
-}
-
-function RowsTable({ columns, rows }: { columns: string[]; rows: string[][] }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-line">
-      <table className="w-full text-[13px]">
-        <thead className="bg-canvas text-left text-xs text-sub">
-          <tr>{columns.map((c) => <th key={c} className="px-3 py-2 font-medium">{c}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="px-3 py-2 tabular-nums">{c}</td>)}</tr>)}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
