@@ -28,7 +28,7 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
   const kind = answerKind(result);
   return (
     // glass .lit: the answer being read (focus inside: copy, source link, feedback) lights its edge (T3-71)
-    <Card className="lit space-y-5 p-6">
+    <Card className="lit space-y-5 p-6 [--lit-radius:16px]">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           {result.reused_table && <Badge variant="blue">{COPY.result.badge.reusedTable}</Badge>}
