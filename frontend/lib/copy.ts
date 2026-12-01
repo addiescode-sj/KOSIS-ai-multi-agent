@@ -262,14 +262,6 @@ export const COPY = {
   },
 
   history: {
-    newChat: "새 대화",
-    mine: "내 대화",
-    saved: (n: number, more: boolean) =>
-      `계정에 저장됨 · ${n}${more ? "+" : ""}개`,
-    earlier: "이전 대화",
-    empty: "아직 저장된 대화가 없어요.",
-    deleteLabel: (title: string) => `‘${title}’ 삭제`,
-    all: "전체 대화 보기",
     days: { today: "오늘", yesterday: "어제", week: "지난 7일", older: "이전" },
   },
 
