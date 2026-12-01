@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
 
 import { RouteLoading } from "@/components/route-loading";
@@ -9,6 +10,10 @@ import { AuthHydration } from "@/components/account/auth-hydration";
 import { Providers } from "./providers";
 import { COPY } from "@/lib/copy";
 
+// The mono face (figures, blueprint labels): self-hosted by next/font at build time, exposed as --font-jetbrains for
+// the --font-mono token (globals.css)
+const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
+
 export const metadata: Metadata = {
   title: COPY.app.name,
   description: COPY.app.description,
@@ -16,7 +21,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className="h-full">
+    <html lang="ko" className={`h-full ${jetbrainsMono.variable}`}>
       <head>
         {/* Pretendard (prototype font), served by jsDelivr */}
         <link

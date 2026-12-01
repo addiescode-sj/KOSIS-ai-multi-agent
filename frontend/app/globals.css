@@ -11,7 +11,7 @@
    opacity modifiers and contrast checks (scripts/ui_tokens_check.py) work on it. */
 @theme inline {
   --font-sans: "Pretendard", "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 
   /* grounds */
   --color-deep: #0f172a; /* dark admin sidebar, Kakao mark disc */
