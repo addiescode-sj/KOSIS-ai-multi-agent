@@ -38,8 +38,8 @@ export async function proxy(request: Request, path: string | null): Promise<Resp
       signal: request.signal,
     });
   } catch {
-    // a page load (the Kakao login link) goes back home, where the alert reads the flag; a fetch gets the 503
-    if (request.headers.get("sec-fetch-mode") === "navigate") return Response.redirect(new URL(`/?${SERVER_OFF_HEADER}=1`, request.url), 303);
+    // a page load (the Kakao login link) goes to the new-chat screen, where the alert reads the flag; a fetch gets the 503
+    if (request.headers.get("sec-fetch-mode") === "navigate") return Response.redirect(new URL(`/main?${SERVER_OFF_HEADER}=1`, request.url), 303);
     return serverOffResponse();
   }
   const headers = new Headers({ "cache-control": "no-store" });

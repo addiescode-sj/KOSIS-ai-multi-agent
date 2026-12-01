@@ -1,9 +1,11 @@
 "use client";
 
-import { Activity, ChartNoAxesColumn, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Activity, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
+
+import { BrandLogo } from "@/components/brand-logo";
 
 import { useOperator } from "./operator-context";
 
@@ -30,13 +32,11 @@ export function AdminSidebarContent({ leaving, loggingOut, onLogout }: { leaving
   return (
     <>
       <div className="flex h-[72px] shrink-0 items-center gap-2.5 border-b border-white/10 px-6">
-        <span className="flex size-8 items-center justify-center rounded-full bg-brand-600">
-          <ChartNoAxesColumn size={17} strokeWidth={2.5} />
+        {/* the navy wordmark needs a light ground on the dark sidebar */}
+        <span className="rounded-lg bg-surface px-2 py-1">
+          <BrandLogo height={24} />
         </span>
-        <div className="leading-tight">
-          <p className="text-[15px] font-bold tracking-tight">KOSIS 통계 AI</p>
-          <p className="text-[11px] font-medium text-brand-300">Admin Console</p>
-        </div>
+        <p className="text-[11px] font-medium text-brand-300">Admin Console</p>
       </div>
       <nav aria-label="운영자 메뉴" className="flex-1 space-y-1 overflow-y-auto p-4">
         <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-white/40">운영</p>

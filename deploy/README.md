@@ -23,7 +23,7 @@
 | `k8s/30-backend.yaml`·`31-frontend.yaml` | 앱, 2개씩 노드마다 1개 |
 | `k8s/32-admin.yaml` | 운영자 앱: 데이터 창구 `/admin/api`, 이전 화면 `/admin/classic`, 정리 작업 03:30. 화면 `/admin`은 프론트(T3-67) |
 | `k8s/33-db-jobs.yaml` | DB 백업 04:00(node-2), 정리 04:30 |
-| `k8s/34-jaeger.yaml` | 운영 trace 저장소 Jaeger(T3-75), node-1 고정, 볼륨 1Gi, 30일 보관. 화면은 인터넷에 열지 않음(아래 "trace 보기") |
+| `k8s/34-jaeger.yaml` | 운영 trace 저장소 Jaeger(T3-76), node-1 고정, 볼륨 1Gi, 30일 보관. 화면은 인터넷에 열지 않음(아래 "trace 보기") |
 | `k8s/39-traefik-https.yaml` | HTTPS 인증서(Let's Encrypt). kube-system이라 따로 적용 |
 | `k8s/40-ingress.yaml` | 입구: HTTPS만, `/admin/api`·`/admin/classic`은 운영자 앱(나머지 `/admin`은 프론트), http는 https로 보냄 |
 | `scripts/00`~`21` | 서버 처음 설치(아래 순서) |
@@ -68,7 +68,7 @@
 9. **앱:** `bash scripts/60-deploy.sh`(DB 변경 + 앱). 그다음 벡터 `kubectl -n kosis apply -f k8s/12-vectors-job.yaml`.
 10. **확인:** `docs/infra/operations.md` 2절 점검
 
-## trace 보기 (T3-75)
+## trace 보기 (T3-76)
 
 백엔드는 질문마다 trace를 `jaeger`(클러스터 안)로 보낸다. 질문 한 건의 `request_id`(운영자 화면 질문 상세)가 trace id다.
 

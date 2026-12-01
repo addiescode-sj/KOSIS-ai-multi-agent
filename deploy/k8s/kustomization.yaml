@@ -11,7 +11,7 @@ resources:
   - 33-db-jobs.yaml
   - 40-ingress.yaml
   - 32-admin.yaml   # 운영자 페이지. 아직 GHCR 이미지가 없어 태그는 그 파일에 고정(아래 images 에 없음)
-  - 34-jaeger.yaml  # 운영 trace 저장소(T3-75). 배포 뒤 `kubectl -n kosis rollout status sts/jaeger` 로 따로 확인(60-deploy.sh 는 backend·frontend만 확인)
+  - 34-jaeger.yaml  # 운영 trace 저장소(T3-76). 배포 뒤 `kubectl -n kosis rollout status sts/jaeger` 로 따로 확인(60-deploy.sh 는 backend·frontend만 확인)
 images:
   - { name: kosis/backend,  newName: ghcr.io/addiescode-sj/kosis-agent-backend,  newTag: "sha-1c58899606b8970ddd09a1bc35c790b0cf1291c9" }
   - { name: kosis/migrate,  newName: ghcr.io/addiescode-sj/kosis-agent-migrate,  newTag: "sha-1c58899606b8970ddd09a1bc35c790b0cf1291c9" }

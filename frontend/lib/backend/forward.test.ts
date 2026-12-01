@@ -40,12 +40,12 @@ test("the backend's answer: passed on when it fits, 502 bad_backend_response whe
   expect(res.status).toBe(503);
 });
 
-test("demo: an unreachable backend answers with the server-off message and header, a page load goes home", async () => {
+test("demo: an unreachable backend answers with the server-off message and header, a page load goes to the new-chat screen", async () => {
   globalThis.fetch = (async () => { throw new TypeError("down"); }) as typeof fetch;
   const res = await forward(post('{"question":"q"}'), "/x", { bodySchema: Body, responseSchema: Out });
   expect([res.status, res.headers.get(SERVER_OFF_HEADER), (await res.json()).error.message]).toEqual([503, "1", SERVER_OFF]);
   const proxied = await proxy(new Request("http://front/api/chats"), "/chats");
   expect(proxied.headers.get(SERVER_OFF_HEADER)).toBe("1");
   const nav = await proxy(new Request("http://front/auth/kakao/login", { headers: { "sec-fetch-mode": "navigate" } }), "/auth/kakao/login");
-  expect([nav.status, nav.headers.get("location")]).toEqual([303, `http://front/?${SERVER_OFF_HEADER}=1`]);
+  expect([nav.status, nav.headers.get("location")]).toEqual([303, `http://front/main?${SERVER_OFF_HEADER}=1`]);
 });

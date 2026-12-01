@@ -148,14 +148,14 @@ def test_a_cancel_with_the_right_state_does_not_log_in(svc):
 def test_the_state_works_once(svc):
     http = svc.browser()
     state = parse_qs(urlsplit(http.get("/auth/kakao/login").headers["location"]).query)["state"][0]
-    assert http.get("/auth/kakao/callback", params={"code": "C", "state": state}).headers["location"] == "/"
+    assert http.get("/auth/kakao/callback", params={"code": "C", "state": state}).headers["location"] == "/main"
     assert "/login?error=kakao" in http.get("/auth/kakao/callback", params={"code": "C", "state": state}).headers["location"]
 
 
 @pytest.mark.parametrize("bad", ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example",
                                  "javascript:alert(1)", "", "/auth/logout", "/api/x", "evil", "/a\r\nSet-Cookie:x", None])
 def test_return_paths_stay_on_our_pages(bad):
-    assert auth.safe_return(bad) == "/"
+    assert auth.safe_return(bad) == "/main"
 
 
 def test_return_paths_that_are_ours_are_kept():

@@ -1,4 +1,4 @@
-# 운영 trace 저장소 (T3-75). 백엔드가 질문마다 만든 trace(request_id = trace id)를 받아 30일 둔다.
+# 운영 trace 저장소 (T3-76). 백엔드가 질문마다 만든 trace(request_id = trace id)를 받아 30일 둔다.
 # 화면(16686)은 인터넷에 열지 않는다: ingress·NodePort 없음. 보는 법은 deploy/README.md "trace 보기".
 # 루트 span에 질문·답 원문(kosis.turn.question·answer)이 있어 보관은 30일(docs/log-schema.md 10.4: 90일 이하).
 # Postgres처럼 StatefulSet + local-path PVC로 데이터 노드에 둔다(재시작해도 trace 유지).
