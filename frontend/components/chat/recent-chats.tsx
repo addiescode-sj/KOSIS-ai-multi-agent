@@ -12,7 +12,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 // The home's latest conversations (member: GET /chat, guest: this tab), newest first; nothing until there are some.
 // Drawn like a blueprint ledger: a dimension line over the list, numbered rows on a ruler, and each row's
-// measurements (questions, day) in mono at the end of a dotted leader.
+// measurements (questions, day) in mono at the end.
 export function RecentChats() {
   const items = useChatList().items.slice(0, RECENT_MAX);
   if (!items.length) return null;
@@ -30,8 +30,8 @@ export function RecentChats() {
               className="group ml-3 flex items-center gap-3 rounded-md py-2 pr-3 pl-1 text-[14px] text-sub hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-fg">
               <span aria-hidden className="font-mono text-[11px] text-mute group-hover:text-accent-fg">{pad(i + 1)}</span>
               <span className="min-w-0 truncate">{c.title}</span>
-              {/* dotted leader to the row's measurements */}
-              <span aria-hidden className="min-w-6 flex-1 translate-y-1 border-b border-dotted border-line" />
+              {/* pushes the row's measurements to the end */}
+              <span aria-hidden className="min-w-6 flex-1" />
               <span className="shrink-0 font-mono text-[11px] text-mute tabular-nums">
                 Q{c.questions} · {formatDay(c.updatedAt)}
               </span>
