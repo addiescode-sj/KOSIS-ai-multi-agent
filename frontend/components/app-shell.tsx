@@ -8,7 +8,6 @@ import { z } from "zod";
 import { AccountMenu } from "@/components/account/account-menu";
 import { BlueprintCursor } from "@/components/blueprint-cursor";
 import { KakaoLoginButton } from "@/components/account/kakao-login-button";
-import { LazyScrollProgress } from "@/components/motion/lazy";
 import { MobileNav } from "@/components/nav/mobile-nav";
 import { OfflineNotice } from "@/components/offline-notice";
 import { HeaderSearch } from "@/components/nav/header-search";
@@ -36,20 +35,22 @@ export function AppShell({ title, sub, actions, query, width = PageWidth.TEXT, c
   const [collapsed, setCollapsed] = usePersisted("kosis.sidebar-collapsed.v1", z.boolean(), { area: "local", fallback: false });
   return (
     <div data-blueprint className="flex min-h-dvh">
-      <LazyScrollProgress />
       <aside
         id="sidebar"
         inert={collapsed}
         className={cn(
           "ruler-y sticky top-0 hidden h-dvh shrink-0 overflow-hidden glass-pane border-line transition-[width] duration-200 motion-reduce:transition-none md:block",
-          collapsed ? "w-0" : "w-64 border-r",
+          // folded: a 12px strip stays so the ruler (and the scroll progress on it) is still there
+          collapsed ? "w-3 border-r" : "w-64 border-r",
         )}
       >
-        <div className="flex h-full w-64 flex-col"><SidebarContent /></div>
+        <div className={cn("flex h-full w-64 flex-col", collapsed && "invisible")}><SidebarContent /></div>
+        {/* scroll progress: the ruler ticks fill in from the top (.ruler-progress, globals.css) */}
+        <span aria-hidden className="ruler-progress" />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <OfflineNotice />
-        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line glass-pane px-4 md:gap-4 md:px-8">
+        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line glass-pane glass-pane-scroll px-4 md:gap-4 md:px-8">
           <MobileNav query={query} />
           <button
             type="button"

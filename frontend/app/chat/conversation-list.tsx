@@ -11,6 +11,8 @@ import { LIST_SUB, showsLoginPrompt } from "@/lib/chat/list-view";
 import { itemsFromBrowser } from "@/lib/chat/restore";
 import { useGuestChatList, useMemberChatList, type ChatList } from "@/lib/chat/use-chat-list";
 import { PageWidth } from "@/lib/ui/page-layout";
+import { useDebounce } from "@/lib/ui/use-debounce";
+import { DotLoader } from "@/components/ui/dot-loader";
 import type { ConversationItem } from "@/types/account";
 
 import { DeletedNotice } from "./components/deleted-notice";
@@ -44,7 +46,10 @@ function ListView({ list }: { list: ChatList }) {
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<ConversationItem | null>(null);
   const [deleted, setDeleted] = useState(false);
-  const shown = shownItems(list, query);
+  // filter once typing pauses, not per jamo; until then the list area shows the loader
+  const settled = useDebounce(query);
+  const searching = query !== settled;
+  const shown = shownItems(list, settled);
 
   function handleQuery(q: string) {
     setQuery(q);
@@ -69,8 +74,8 @@ function ListView({ list }: { list: ChatList }) {
       <div className="space-y-4">
         {deleted && <DeletedNotice />}
         <ListToolbar query={query} member={list.member} onQuery={handleQuery} />
-        <ListBody list={list} shown={shown} onDelete={handleDelete} />
-        {list.more && <LoadMore list={list} />}
+        {searching ? <DotLoader label={COPY.list.searching} /> : <ListBody list={list} shown={shown} onDelete={handleDelete} />}
+        {!searching && list.more && <LoadMore list={list} />}
         {showsLoginPrompt(list) && <LoginPrompt layout={LoginPromptLayout.INLINE} message={LOGIN_PROMPT.ANY_DEVICE} />}
       </div>
       <DeleteChatDialog item={pending} member={list.member} onClose={handleDialogClose} onDeleted={handleDeleted} />

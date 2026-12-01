@@ -38,8 +38,20 @@ export function StoryMotion({ t, target }: { t: StoryText; target: RefObject<HTM
         plate={`PLATE 0${index + 1} / 0${SCENES.length}`}
         meter={SCENES.map((x, i) => <Meter key={x.counter} at={at} index={i} />)}
         drawing={<Plate key={index} scene={s} at={at} index={index} still={reduce} />}
+        hint={<ScrollHint text={t.storyHint} at={at} />}
       />
     </LazyMotion>
+  );
+}
+
+// "스크롤해 보세요" in the middle of the stage: fully there at the start, gone a little way into the first plate
+function ScrollHint({ text, at }: { text: string; at: MotionValue<number> }) {
+  const opacity = useTransform(at, [0, 0.12], [1, 0]);
+  return (
+    <m.p style={{ opacity }} className="glass flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-accent-fg">
+      {text}
+      <span aria-hidden className="animate-bounce motion-reduce:animate-none">↓</span>
+    </m.p>
   );
 }
 
