@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { errorFrom, issuesText, SERVER_OFF } from "./errors.ts";
+import { errorFrom, issuesText } from "./errors.ts";
 
 // The one typed fetch of the app. The outgoing body is checked with its zod schema before anything is sent, the
 // answer with its schema after; the outcome is a value, never a throw (AGENTS.md: "없음"·"오류" are screens).
@@ -56,7 +56,7 @@ export async function request<T>(url: string, opts: RequestOptions<T>): Promise<
     res = await fetch(url, { cache: "no-store", ...opts.init, method: opts.method ?? "GET", headers, body: payload, signal: opts.signal });
   } catch {
     if (opts.signal?.aborted) return { ok: false, status: null, code: "aborted", message: "요청을 취소했습니다." };
-    return { ok: false, status: null, code: "network", message: SERVER_OFF };
+    return { ok: false, status: null, code: "network", message: "서버에 연결하지 못했습니다." };
   }
   const text = await res.text().catch(() => "");
   return resultFrom(res.status, text, opts.responseSchema);
