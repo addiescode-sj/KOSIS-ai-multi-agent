@@ -40,6 +40,10 @@ spec:
             - { name: RERANK_URL, value: "http://gpu.example.invalid:8003" }
             - { name: COND_SCOPE, value: years }
             - { name: INTERPRETER_MODEL, value: stage2 }          # 이어 묻기·질문 나누기도 Qwen (STAGE2_* 서버)
+            # trace를 클러스터 안 Jaeger로 (T3-75, 34-jaeger.yaml). 보내기는 비동기라 Jaeger가 멈춰도 답은 나간다
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger:4317" }
+            # 종료 때 막힌 Jaeger로 flush를 기다리는 시간. 이 판의 Python exporter는 초 단위(기본 10초) → 25초 종료 대기와 합쳐 grace 30초를 넘지 않게
+            - { name: OTEL_EXPORTER_OTLP_TIMEOUT, value: "2" }
           ports: [{ containerPort: 8000 }]
           startupProbe:
             httpGet: { path: /health, port: 8000 }

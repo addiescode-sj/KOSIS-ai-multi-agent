@@ -23,6 +23,7 @@
 | `k8s/30-backend.yaml`·`31-frontend.yaml` | 앱, 2개씩 노드마다 1개 |
 | `k8s/32-admin.yaml` | 운영자 앱: 데이터 창구 `/admin/api`, 이전 화면 `/admin/classic`, 정리 작업 03:30. 화면 `/admin`은 프론트(T3-67) |
 | `k8s/33-db-jobs.yaml` | DB 백업 04:00(node-2), 정리 04:30 |
+| `k8s/34-jaeger.yaml` | 운영 trace 저장소 Jaeger(T3-75), node-1 고정, 볼륨 1Gi, 30일 보관. 화면은 인터넷에 열지 않음(아래 "trace 보기") |
 | `k8s/39-traefik-https.yaml` | HTTPS 인증서(Let's Encrypt). kube-system이라 따로 적용 |
 | `k8s/40-ingress.yaml` | 입구: HTTPS만, `/admin/api`·`/admin/classic`은 운영자 앱(나머지 `/admin`은 프론트), http는 https로 보냄 |
 | `scripts/00`~`21` | 서버 처음 설치(아래 순서) |
@@ -66,3 +67,16 @@
 8. **HTTPS:** `kubectl apply -f k8s/39-traefik-https.yaml`
 9. **앱:** `bash scripts/60-deploy.sh`(DB 변경 + 앱). 그다음 벡터 `kubectl -n kosis apply -f k8s/12-vectors-job.yaml`.
 10. **확인:** `docs/infra/operations.md` 2절 점검
+
+## trace 보기 (T3-75)
+
+백엔드는 질문마다 trace를 `jaeger`(클러스터 안)로 보낸다. 질문 한 건의 `request_id`(운영자 화면 질문 상세)가 trace id다.
+
+- **보관:** 30일(`--badger.span-store-ttl=720h`). 루트 span에 질문·답 원문이 있어 `docs/log-schema.md` 10.4의 90일 이하 규칙을 지킨다.
+- **화면은 인터넷에 열지 않는다.** ingress·NodePort가 없다. 내 컴퓨터에서 두 단계로 연다.
+  1. node-1에서 화면을 node-1 자신에게만 연다: `sudo k3s kubectl -n kosis port-forward svc/jaeger 16686:16686`
+  2. 내 컴퓨터에서 SSH 터널을 연다: `ssh -N -L 16686:127.0.0.1:16686 kosis-node1`
+  3. http://localhost:16686 → Search에서 Service `kosis-agent`, 또는 위쪽 "Lookup by Trace ID"에 `request_id`
+- **배포 확인:** `60-deploy.sh`는 backend·frontend만 확인한다. 배포 뒤 `kubectl -n kosis rollout status sts/jaeger --timeout=120s`를 따로 본다.
+- **Jaeger가 멈췄을 때:** 답에는 영향이 없다(보내기는 비동기). 멈춘 동안의 trace는 백엔드 큐(약 50턴)를 넘으면 버려진다. 백엔드 종료 때 flush는 `OTEL_EXPORTER_OTLP_TIMEOUT=2`(초)까지만 기다린다.
+- **한계:** NetworkPolicy가 없어 클러스터 안 pod는 16686 화면에 닿을 수 있다.
