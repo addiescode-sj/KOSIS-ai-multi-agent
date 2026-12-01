@@ -418,6 +418,7 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 - 원본: `frontend/assets/icons/*.svg`(디자인 도구용 에셋), React export는 `components/icons/index.ts`. 둘 다 `scripts/icons/build_icons.py`가 만든다(`uv run --with shapely python scripts/icons/build_icons.py`). 손으로 고치지 않고 스크립트의 도형을 고친다. 새 아이콘도 스크립트에 추가한다.
 - 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px.
 - 색은 글자색을 따른다(`currentColor`). 아이콘에 따로 색을 줄 때도 2장 토큰만 쓴다.
+- 탐색 아이콘(사이드바 항목, 헤더의 사이드바 접기·검색·☰ 버튼)은 로고 심볼과 같은 `text-accent-fg`, hover는 `bg-brand-50` + `brand-700`. 본문·버튼 안 아이콘은 글자색을 따른다.
 - 로고: `public/logo/`의 SVG 4종(가로 `kosis-horizontal-color`, 세로 `kosis-stacked-color`, 심볼 `kosis-icon-color`, 정사각 `kosis-color`). 심볼+글자 자리에는 `components/brand-logo.tsx`(`BrandLogo`, 가로형, 기본 높이 32px)를 쓴다. 남색 글자라 어두운 바탕(운영자 사이드바)에서는 `bg-surface` 타일 위에 둔다. 로고를 그려 만들거나 색을 바꾸지 않는다. 로그인 화면의 원형 아이콘(`AuthShell`)은 로고가 아니다.
 - 카카오 마크: `bg-deep` 원 + `text-kakao` "K"(`kakao-mark.tsx`). 카카오 공식 로고를 다시 그리지 않는다.
 

@@ -56,7 +56,7 @@ export function AppShell({ title, sub, actions, query, children }: {
             aria-expanded={!collapsed}
             aria-label={collapsed ? COPY.nav.sidebarOpen : COPY.nav.sidebarClose}
             title={collapsed ? COPY.nav.sidebarOpen : COPY.nav.sidebarClose}
-            className="-ml-1.5 hidden size-10 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none md:flex"
+            className="-ml-1.5 hidden size-10 shrink-0 items-center justify-center rounded-lg text-accent-fg hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none md:flex"
           >
             {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
