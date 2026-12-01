@@ -3,13 +3,13 @@ import { ZodError } from "zod";
 
 import { callerHeaders } from "@/lib/backend/proxy";
 import {
-  droppedFailure, type Failure, failureFromEvent, failureFromStatus, finalMessage, retryKind, shouldReconnect,
+  droppedFailure, type ErrorReply, type Failure, failureFromEvent, failureFromStatus, finalMessage, retryKind,
+  shouldReconnect, unreachableFailure,
 } from "@/lib/chat/reconnect";
 import { errorFrom, errorResponse, issuesText } from "@/lib/backend/errors";
 import {
   ChatResult, ChatStreamRequest, ErrorEvent, Meta, NodeEvent, QUESTION_MAX, StatEvent, TokenEvent,
 } from "@/lib/chat/schemas";
-import { demoResult } from "@/lib/chat/demo";
 import { parseSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/types/chat";
 
@@ -29,8 +29,6 @@ export async function POST(request: Request) {
   const { threadId, retryOf, inputMethod } = parsed.data;
   const question = lastQuestion(parsed.data.messages);
   if (!question) return errorResponse(422, "invalid_request", COPY.streamError.empty);
-  // ponytail: demo branch, the backend is off. Recorded result or the server-off card; the code below is unreachable here.
-  return demoResponse(question);
   // Read per request: a module-level constant would be fixed at build time in the standalone image
   const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -50,14 +48,14 @@ export async function POST(request: Request) {
         });
         const attempt = body.success
           ? await answerOnce(`${backend}/chat/stream`, headers, body.data, writer, request.signal, reconnects)
-          : { failure: failureFromStatus(422, COPY.streamError.tooLong(QUESTION_MAX)), threadId: null };
+          : { failure: failureFromStatus(422, { message: COPY.streamError.tooLong(QUESTION_MAX) }), threadId: null };
         if (attempt.failure === null) return;
         const { failure } = attempt;
         if (!shouldReconnect(failure, reconnects)) {
           writer.write({
             type: "data-failure",
             id: "failure",
-            data: { retryable: failure.retryable, status: failure.status, requestId: failure.requestId },
+            data: { retryable: failure.retryable, status: failure.status, requestId: failure.requestId, code: failure.code },
           });
           throw new Error(finalMessage(failure));
         }
@@ -91,9 +89,9 @@ async function answerOnce(
     res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
   } catch (e) {
     if (signal.aborted) throw e;
-    return { failure: droppedFailure(null), threadId: null };
+    return { failure: unreachableFailure(), threadId: null }; // no answer at all: the backend is not reachable
   }
-  if (!res.ok || !res.body) return { failure: failureFromStatus(res.status, await detail(res)), threadId: null };
+  if (!res.ok || !res.body) return { failure: failureFromStatus(res.status, await reply(res)), threadId: null };
 
   let draft = "";
   let threadId: string | null = null;
@@ -135,27 +133,14 @@ async function answerOnce(
   return { failure: droppedFailure(requestId), threadId }; // the stream ended without `result` or `error`
 }
 
-// The message of a non-2xx answer: {"error": {code, message}}, FastAPI's 422 {"detail": [...]}, or the raw text
-async function detail(res: Response): Promise<string> {
+// The code, message and cause of a non-2xx answer: {"error": {code, message, cause}}, FastAPI's 422 {"detail": [...]},
+// or a body of another shape (an entry proxy's page): then only the status speaks (T3-73: its text is not shown)
+async function reply(res: Response): Promise<ErrorReply> {
   const text = await res.text().catch(() => "");
   try {
-    return errorFrom(res.status, JSON.parse(text)).message;
+    return errorFrom(res.status, JSON.parse(text));
   } catch {
-    return text || res.statusText;
+    return { code: `http_${res.status}`, message: "" };
   }
 }
 
-// The same parts a backend `result` event becomes (data-result + the answer as text), from lib/chat/demo
-function demoResponse(question: string) {
-  const result = demoResult(question);
-  const stream = createUIMessageStream<ChatMessage>({
-    execute: ({ writer }) => {
-      writer.write({ type: "start" });
-      writer.write({ type: "data-result", id: "result", data: result });
-      writer.write({ type: "text-start", id: "answer" });
-      writer.write({ type: "text-delta", id: "answer", delta: result.answer });
-      writer.write({ type: "text-end", id: "answer" });
-    },
-  });
-  return createUIMessageStreamResponse({ stream });
-}

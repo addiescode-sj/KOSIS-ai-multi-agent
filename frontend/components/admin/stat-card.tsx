@@ -1,10 +1,12 @@
-import { MessageSquare, ShieldX, Target, ThumbsUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { MessageSquare, ShieldX, Target, ThumbsUp, TrendingDown, TrendingUp, type KosisIcon } from "@/components/icons";
 import { cn } from "cn";
 
-import { signed, withUnit } from "@/lib/admin/format";
+import { numberPart, signed } from "@/lib/admin/format";
 import type { StatKey, StatView } from "@/lib/admin/view";
 
-const ICON: Record<StatKey, LucideIcon> = {
+import { CountNumber } from "./count-number";
+
+const ICON: Record<StatKey, KosisIcon> = {
   questions: MessageSquare,
   refusal_rate: ShieldX,
   accuracy: Target,
@@ -18,7 +20,7 @@ export function StatCard({ stat }: { stat: StatView }) {
   const Arrow = (stat.delta ?? 0) < 0 ? TrendingDown : TrendingUp;
   const tone = stat.good ? "text-success" : "text-danger";
   return (
-    <div className="p-5">
+    <div className="min-w-40 flex-1 bg-card p-4 md:p-5">
       <span className="flex size-9 items-center justify-center rounded-full border border-brand-100 bg-brand-50 text-brand-fg">
         <Icon size={16} />
       </span>
@@ -26,7 +28,7 @@ export function StatCard({ stat }: { stat: StatView }) {
       {stat.value == null ? (
         <p className="mt-1 text-[28px] font-semibold tracking-tight text-mute">데이터 없음</p>
       ) : (
-        <p className="mt-1 text-[28px] font-semibold tracking-tight">{withUnit(stat.value, stat.unit)}</p>
+        <p className="mt-1 text-[28px] font-semibold tracking-tight"><CountNumber part={numberPart(stat.value, stat.unit)} unit={stat.unit} /></p>
       )}
       <p className="mt-1 flex items-center gap-1 text-xs">
         {stat.delta != null && (

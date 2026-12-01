@@ -14,6 +14,9 @@ feedback). Passing events go to ui_events
 Text: the handler passes the question already masked (kosis_store.masking). The span attributes are not read for text.
 T3-50: a turn whose question the agent rewrote (carry-over, multi-query) also gets request_rewrites rows, built from the
 ChatResult and masked by kosis_store.log_rows.rewrite_rows; they are queued right after the turn row.
+T3-72: the same kept spans also become request_spans rows (kosis_store.log_rows.span_rows: the step tree, the allowed keys
+of each tool's arguments and result, the masked reasoning), queued after the rewrites. A span that ends after its turn
+was finished (a prefetch search still running) is dropped and counted as late_span.
 """
 
 from __future__ import annotations
@@ -30,13 +33,14 @@ from typing import Any
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 
 from kosis_store.log_models import (FEEDBACK_CHOICES, FEEDBACK_REASON_MAX, LOG_VERSION, UI_EVENT_TYPES, DailyUsage,
-                                    IngestReject, RequestLog, RequestRewrite, UiEvent)
-from kosis_store.log_rows import ROOT_SPAN, rewrite_rows, row_from_turn
+                                    IngestReject, RequestLog, RequestRewrite, RequestSpan, UiEvent)
+from kosis_store.log_rows import ROOT_SPAN, rewrite_rows, row_from_turn, span_rows
 from kosis_store.masking import mask
 
 Writer = Callable[[str, list[dict]], None]  # (table name, rows) -> None; raises on failure
 
 MAX_PENDING_TRACES = 256  # spans kept for turns not finished yet; the oldest go first past this (counted)
+MAX_FINISHED_TRACES = 256  # finished turns remembered so a span ending after its turn is dropped, not kept pending
 MAX_EVENTS_PER_BATCH = 100
 CLOCK_SKEW = timedelta(minutes=5)  # a browser clock further off than this is replaced by the server's (flagged)
 MAX_PROP_TEXT = 64
@@ -61,6 +65,7 @@ class TurnLogCollector(SpanProcessor):
         self._write = write
         self._max_pending = max_pending
         self._spans: OrderedDict[int, list[ReadableSpan]] = OrderedDict()
+        self._finished: OrderedDict[int, None] = OrderedDict()  # trace ids already written (T3-72)
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kosis-log-writer")
         self.counts: Counter[str] = Counter()  # written / failed / skipped, by kind (shown by the service)
@@ -74,6 +79,9 @@ class TurnLogCollector(SpanProcessor):
         if not trace_id:
             return
         with self._lock:
+            if trace_id in self._finished:  # the turn was written already: no row can take this span any more
+                self.counts["late_span"] += 1
+                return
             if span.parent is None and span.name != ROOT_SPAN:  # the root of a non-turn trace (POST /tools/...)
                 self._spans.pop(trace_id, None)
                 return
@@ -105,14 +113,25 @@ class TurnLogCollector(SpanProcessor):
                 return
             with self._lock:
                 spans = self._spans.pop(trace_id, [])
+                self._finished[trace_id] = None
+                while len(self._finished) > MAX_FINISHED_TRACES:
+                    self._finished.popitem(last=False)
             values = row_from_turn(spans, result, **row)
-            rewrites = rewrite_rows(values["request_id"], result, is_internal=bool(row.get("is_internal")))
+            internal = bool(row.get("is_internal"))
+            rewrites = rewrite_rows(values["request_id"], result, is_internal=internal)
         except Exception:  # noqa: BLE001 - logging must not break the answer
             self.counts["skipped_bad_turn"] += 1
             return
+        try:
+            steps = span_rows(spans, values["request_id"], is_internal=internal)
+        except Exception:  # noqa: BLE001 - the step rows are extra: the turn row is still written
+            steps = []
+            self.counts["skipped_bad_spans"] += 1
         self.submit("request_logs", [values])
         if rewrites:  # after the turn row (one writer thread keeps the order): the foreign key needs it first
             self.submit("request_rewrites", rewrites)
+        if steps:
+            self.submit("request_spans", steps)
 
     # -- screen events
     def add_events(self, events: Iterable[Any], *, is_internal: bool = False,
@@ -231,9 +250,10 @@ def _check_event(event: Any, received_at: datetime, is_internal: bool) -> tuple[
     }, None
 
 
-_MODELS = {"request_logs": RequestLog, "request_rewrites": RequestRewrite, "ui_events": UiEvent,
-           "ingest_rejects": IngestReject, "daily_usage": DailyUsage}
-_KEYS = {"request_logs": ["request_id"], "request_rewrites": ["request_id", "seq"], "ui_events": ["event_id"]}  # a resent row with the same key is ignored
+_MODELS = {"request_logs": RequestLog, "request_rewrites": RequestRewrite, "request_spans": RequestSpan,
+           "ui_events": UiEvent, "ingest_rejects": IngestReject, "daily_usage": DailyUsage}
+_KEYS = {"request_logs": ["request_id"], "request_rewrites": ["request_id", "seq"], "request_spans": ["request_id", "seq"],
+         "ui_events": ["event_id"]}  # a resent row with the same key is ignored
 
 
 def db_writer(engine) -> Writer:

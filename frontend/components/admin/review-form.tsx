@@ -48,7 +48,7 @@ export function ReviewForm({ requestId, review, people, onSaved }: {
   const result = save.data;
   return (
     <form
-      className="grid grid-cols-[10rem_10rem_1fr_9rem_auto] items-end gap-3"
+      className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_10rem_1fr_9rem_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();

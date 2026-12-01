@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { LogOut } from "@/components/icons";
 import Link from "next/link";
 
 import { AuthShell } from "@/components/account/auth-shell";
@@ -11,7 +11,7 @@ export default function Page() {
       <h1 className="mt-5 text-xl font-semibold">{COPY.logout.done}</h1>
       <p className="mt-2 text-sm text-sub">{COPY.logout.text}</p>
       <KakaoLoginButton size="lg" className="mt-7">{COPY.logout.again}</KakaoLoginButton>
-      <Link href="/" className="mt-5 inline-block text-sm font-medium text-sub hover:text-ink">{COPY.login.guest}</Link>
+      <Link href="/main" className="mt-5 inline-block text-sm font-medium text-sub hover:text-ink">{COPY.login.guest}</Link>
     </AuthShell>
   );
 }

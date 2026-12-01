@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, LogOut } from "lucide-react";
+import { ChevronRight, LogOut } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 

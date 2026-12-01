@@ -1,29 +1,33 @@
 "use client";
 
 import { cn } from "cn";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "@/components/icons";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { AccountMenu } from "@/components/account/account-menu";
+import { BlueprintCursor } from "@/components/blueprint-cursor";
 import { KakaoLoginButton } from "@/components/account/kakao-login-button";
 import { LazyScrollProgress } from "@/components/motion/lazy";
 import { MobileNav } from "@/components/nav/mobile-nav";
-import { SearchForm } from "@/components/nav/search-form";
+import { OfflineNotice } from "@/components/offline-notice";
+import { HeaderSearch } from "@/components/nav/header-search";
 import { SidebarContent } from "@/components/nav/sidebar-content";
 import { useAuth } from "@/lib/auth/use-me";
 import { usePersisted } from "@/lib/storage/use-persisted";
+import { PAGE_COLUMN, PageWidth } from "@/lib/ui/page-layout";
 import { COPY } from "@/lib/copy";
 
 // Sidebar + sticky header of every customer screen (prototype Layout): a member sees the account card and menu,
 // a guest the Kakao login buttons (T3-11 Change 4). Notifications and help have no screen and are left out.
 // One breakpoint, 768px (Tailwind md, T3-64): from there up the sidebar is shown; below it the header's ☰ opens
 // the same sidebar as a drawer (MobileNav).
-export function AppShell({ title, sub, actions, query, children }: {
+export function AppShell({ title, sub, actions, query, width = PageWidth.TEXT, children }: {
   title?: string; // none: the header shows no page title (home)
   sub?: string;
   actions?: ReactNode;
   query?: string; // the search box value on the search page
+  width?: PageWidth; // the page column's max width; its left/top edge is fixed (lib/ui/page-layout)
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -31,20 +35,21 @@ export function AppShell({ title, sub, actions, query, children }: {
   // from 768px up the header button folds the sidebar away; kept in this browser across visits
   const [collapsed, setCollapsed] = usePersisted("kosis.sidebar-collapsed.v1", z.boolean(), { area: "local", fallback: false });
   return (
-    <div className="flex min-h-dvh">
+    <div data-blueprint className="flex min-h-dvh">
       <LazyScrollProgress />
       <aside
         id="sidebar"
         inert={collapsed}
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none md:block",
+          "ruler-y sticky top-0 hidden h-dvh shrink-0 overflow-hidden glass-pane border-line transition-[width] duration-200 motion-reduce:transition-none md:block",
           collapsed ? "w-0" : "w-64 border-r",
         )}
       >
         <div className="flex h-full w-64 flex-col"><SidebarContent /></div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur md:gap-4 md:px-8">
+        <OfflineNotice />
+        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line glass-pane px-4 md:gap-4 md:px-8">
           <MobileNav query={query} />
           <button
             type="button"
@@ -53,7 +58,7 @@ export function AppShell({ title, sub, actions, query, children }: {
             aria-expanded={!collapsed}
             aria-label={collapsed ? COPY.nav.sidebarOpen : COPY.nav.sidebarClose}
             title={collapsed ? COPY.nav.sidebarOpen : COPY.nav.sidebarClose}
-            className="-ml-1.5 hidden size-10 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none md:flex"
+            className="-ml-1.5 hidden size-10 shrink-0 items-center justify-center rounded-lg text-accent-fg hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none md:flex"
           >
             {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
@@ -62,10 +67,13 @@ export function AppShell({ title, sub, actions, query, children }: {
             {sub && <p className="truncate text-xs text-mute">{sub}</p>}
           </div>
           {actions}
-          <SearchForm query={query} className="hidden w-72 lg:flex" />
+          <HeaderSearch query={query} />
           {member ? <AccountMenu /> : auth.status === "guest" && <KakaoLoginButton size="sm">{COPY.nav.login}</KakaoLoginButton>}
         </header>
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <main className="blueprint-ground flex-1 p-4 md:p-8">
+          <BlueprintCursor />
+          <div className={cn(PAGE_COLUMN, width)}>{children}</div>
+        </main>
       </div>
     </div>
   );

@@ -10,43 +10,45 @@ export const COPY = {
       "궁금한 통계를 평소 말로 물어보세요. KOSIS 통계표에서 정확한 수치를 찾아 출처와 함께 알려 드려요.",
   },
 
+  // ── Landing (`/`, T3-75) ───────────────────────────────────────────────────────────────────────────────────────
+  landing: {
+    eyebrow: "A BLUEPRINT FOR BETTER ANSWERS",
+    sheet: "KOSIS / NATIONAL STATISTICS / SHEET 01",
+    headline: ["대한민국의 지금,", "정확한 숫자로", "그려내다"] as const,
+    lead: ["궁금한 통계 질문을 물어보시면,", "국가통계 원표에서 수치를 확인하고", "출처까지 한 장의 도면처럼 펼쳐 보여 드려요."] as const,
+    ask: "질문하러 가기",
+    trace: ["> QUESTION → TABLE → CALCULATION → SOURCE", "> Every number has a place it came from_"] as const,
+    samples: "통계 예시 선택",
+    verified: "VERIFIED DATA POINT",
+    source: "출처",
+    openSource: "원표 보기",
+    storyLabel: "국가통계 질문 예시",
+    storyEyebrow: "KOSIS / QUESTIONS IN MOTION",
+    storyCaption: "우리가 통계에 묻는 것들",
+    storyScroll: "SCROLL TO DRAW THE NEXT QUESTION ↓",
+    footIntro: ["HOW THE ANSWER IS DRAWN", "질문에서 출처까지, 한눈에."] as const,
+    steps: [
+      { tag: "01 / ASK", text: "궁금한 통계를 평소 말로 질문" },
+      { tag: "02 / VERIFY", text: "국가통계 원표에서 수치 확인" },
+      { tag: "03 / TRACE", text: "계산 결과와 출처를 함께 제시" },
+    ],
+  },
+
   // ── Home ───────────────────────────────────────────────────────────────────────────────────────────────────────
   home: {
     // title: "새 대화",
-    badge: "KOSIS 국가통계 기반",
     headline: [
       "궁금한 통계를 질문하시면 ",
       "정확한 통계 데이터",
       "를 찾아 드릴게요.",
     ] as const,
-    lead: "핵심 수치를 원표에서 직접 계산하고, 출처도 함께 보여 드려요.",
     placeholder: "궁금한 통계를 편하게 물어보세요",
-    submit: "질문하기",
-    features: [
-      {
-        t: "정확한 수치",
-        d: "통계표에서 찾을 수 있는 정확한 수치를 계산해 드려요.",
-      },
-      {
-        t: "분명한 출처",
-        d: "모든 답에 조사명, 통계표명, 원표 링크를 함께 드려요.",
-      },
-      {
-        t: "자연어로 찾는 통계",
-        d: "표 이름을 몰라도 돼요. 궁금한 통계를 질문하시면 맞는 표를 찾아 드려요.",
-      },
-    ],
     examples: [
       "2023년 합계출산율은?",
       "2024년 출생아 수와 사망자 수 알려 줘",
       "최근 5년 혼인 건수 추이",
       "서울 고령 인구 비율",
     ],
-    note: {
-      guest: "대화는 이 탭에만 저장돼요",
-      saved: "대화는 계정에 저장돼요",
-      off: "대화 기록 저장이 꺼져 있어요",
-    },
   },
 
   composer: {
@@ -180,12 +182,6 @@ export const COPY = {
     unknown: "알 수 없는 문제가 생겼어요.",
   },
 
-  serverOff: {
-    title: "지금은 데모 모드라 새 질문에 답할 수 없어요",
-    text: "지금은 데모 모드라 서버가 꺼져 있어요.\n아래 추천 질문을 누르면 미리 받아 둔 실제 답변을 보여 드릴게요.",
-    close: "닫기",
-  },
-
   // ── Under an answer ────────────────────────────────────────────────────────────────────────────────────────────
   copyButton: {
     label: "답변 복사",
@@ -266,14 +262,6 @@ export const COPY = {
   },
 
   history: {
-    newChat: "새 대화",
-    mine: "내 대화",
-    saved: (n: number, more: boolean) =>
-      `계정에 저장됨 · ${n}${more ? "+" : ""}개`,
-    earlier: "이전 대화",
-    empty: "아직 저장된 대화가 없어요.",
-    deleteLabel: (title: string) => `‘${title}’ 삭제`,
-    all: "전체 대화 보기",
     days: { today: "오늘", yesterday: "어제", week: "지난 7일", older: "이전" },
   },
 
@@ -332,6 +320,7 @@ export const COPY = {
     sub: "대화와 통계표를 함께 찾아요",
     subFor: (q: string) => `‘${q}’ 검색 결과`,
     box: "대화·통계표 검색",
+    open: "대화·통계표 검색 열기",
     placeholder: "대화나 통계표를 찾아보세요",
     label: "검색어",
     clear: "지우기",

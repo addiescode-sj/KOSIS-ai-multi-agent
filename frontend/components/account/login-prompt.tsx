@@ -45,7 +45,7 @@ export function LoginPrompt({ layout, message, title, notice, next }: {
     );
   }
   return (
-    <Card className="mx-auto max-w-md p-8 text-center">
+    <Card className="max-w-md p-8 text-center">
       {notice && <div className="mb-5 text-left">{notice}</div>}
       {title && <h2 className="text-lg font-semibold">{title}</h2>}
       <p className="mt-1.5 text-sm text-sub">{message}</p>

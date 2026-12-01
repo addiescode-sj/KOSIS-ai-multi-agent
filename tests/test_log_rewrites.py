@@ -95,9 +95,11 @@ def test_collector_writes_the_turn_row_then_its_rewrites(store):
     new = _finish(collector, provider, "n", NEW)
     harness = _finish(collector, provider, "h", CARRY, internal=True)
     collector.force_flush()
-    # the rewrites follow their own turn row (foreign key); turns kept as typed and harness turns add none
-    assert calls == ["request_logs", "request_rewrites", "request_logs", "request_rewrites", "request_logs",
-                     "request_logs"]
+    # the rewrites follow their own turn row (foreign key); turns kept as typed and harness turns add none.
+    # T3-72: each turn's span rows come last for that turn (they need the turn row too)
+    assert [c for c in calls if c != "request_spans"] == ["request_logs", "request_rewrites", "request_logs",
+                                                          "request_rewrites", "request_logs", "request_logs"]
+    assert all(calls[i - 1] in ("request_logs", "request_rewrites") for i, c in enumerate(calls) if c == "request_spans")
     with session_scope(store) as s:
         logs = {r.request_id: (r.rewrite_kind, r.interpreted_by) for r in s.scalars(select(RequestLog))}
         texts = [(r.request_id, r.seq, r.text) for r in s.scalars(select(RequestRewrite).order_by(
@@ -194,7 +196,7 @@ def test_down_answers_show_the_rewritten_question_until_retention(pg):
 @pytest.mark.postgres
 def test_purge_texts_reaches_every_free_text_column_and_rows_go_with_their_turn(pg):
     with session_scope(pg) as s:
-        assert purge_texts(s, _at(23)) == {"question": 5, "rewrite": 4, "feedback_reason": 0}
+        assert purge_texts(s, _at(23)) == {"question": 5, "rewrite": 4, "span_text": 0, "feedback_reason": 0}
     with session_scope(pg) as s:
         s.delete(s.get(RequestLog, R[4]))  # deleting a turn takes its rewrites with it (ON DELETE CASCADE)
     with session_scope(pg) as s:

@@ -1,4 +1,4 @@
-import { SearchX } from "lucide-react";
+import { SearchX } from "@/components/icons";
 import { Tabs } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export function ResultsView({ q, convs, tables }: { q: string; convs: Conversati
         <p className="mt-1.5 text-sm text-sub">
           {!tables.ok ? tables.message : tables.out.refusal_text ?? COPY.search.noneHint}
         </p>
-        <Button asChild className="mt-6"><a href={`/?q=${encodeURIComponent(q)}`}>{COPY.search.askInstead(q)}</a></Button>
+        <Button asChild className="mt-6"><a href={`/main?q=${encodeURIComponent(q)}`}>{COPY.search.askInstead(q)}</a></Button>
       </Card>
     );
   }

@@ -10,6 +10,7 @@ import { matchConversations } from "@/lib/chat/conversations";
 import { LIST_SUB, showsLoginPrompt } from "@/lib/chat/list-view";
 import { itemsFromBrowser } from "@/lib/chat/restore";
 import { useGuestChatList, useMemberChatList, type ChatList } from "@/lib/chat/use-chat-list";
+import { PageWidth } from "@/lib/ui/page-layout";
 import type { ConversationItem } from "@/types/account";
 
 import { DeletedNotice } from "./components/deleted-notice";
@@ -64,8 +65,8 @@ function ListView({ list }: { list: ChatList }) {
   }
 
   return (
-    <AppShell title={COPY.list.title} sub={list.member ? LIST_SUB.member : LIST_SUB.guest}>
-      <div className="mx-auto max-w-4xl space-y-4">
+    <AppShell title={COPY.list.title} sub={list.member ? LIST_SUB.member : LIST_SUB.guest} width={PageWidth.LIST}>
+      <div className="space-y-4">
         {deleted && <DeletedNotice />}
         <ListToolbar query={query} member={list.member} onQuery={handleQuery} />
         <ListBody list={list} shown={shown} onDelete={handleDelete} />

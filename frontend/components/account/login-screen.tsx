@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
+import { CircleAlert } from "@/components/icons";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -28,14 +28,14 @@ export function LoginScreen() {
         <li>{COPY.login.notes[0]}</li>
         <li>{COPY.login.notes[1]}</li>
       </ul>
-      <Link href="/" className="mt-5 inline-block text-sm font-medium text-sub hover:text-ink">{COPY.login.guest}</Link>
+      <Link href="/main" className="mt-5 inline-block text-sm font-medium text-sub hover:text-ink">{COPY.login.guest}</Link>
 
       <Dialog.Root open={failed} onOpenChange={(o) => !o && router.replace(next ? `/login?next=${encodeURIComponent(next)}` : "/login")}>
         <Dialog.Content>
           <Dialog.Title className="flex items-center gap-2"><CircleAlert size={20} className="text-danger" />{COPY.login.failedTitle}</Dialog.Title>
           <Dialog.Description>{COPY.login.failedText}</Dialog.Description>
           <Dialog.Footer>
-            <Button variant="secondary" asChild><Link href="/">{COPY.login.guestShort}</Link></Button>
+            <Button variant="secondary" asChild><Link href="/main">{COPY.login.guestShort}</Link></Button>
             <Button asChild><a href={loginHref(next)}>{COPY.login.retry}</a></Button>
           </Dialog.Footer>
         </Dialog.Content>

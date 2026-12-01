@@ -13,25 +13,30 @@ tests/test_log_schema.py checks they still match.
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any, Iterable
 
-from kosis_store.log_models import LOG_VERSION, RETRY_KINDS, UNKNOWN_REASON, clean_spans, failed_stage
+from kosis_store.log_models import (LOG_VERSION, RETRY_KINDS, SPAN_ERROR_MAX, SPAN_NAME_MAX, SPAN_TEXT_MAX, UNKNOWN_REASON,
+                                    clean_spans, failed_stage)
 from kosis_store.masking import mask
 
 ROOT_SPAN = "invoke_agent"
 TOOL_PREFIX = "execute_tool "
 CHAT = "chat"  # gen_ai.operation.name of every LLM call span: the eval ops count LLM calls the same way (T3-31)
+MAX_DETAIL_KEYS = 10  # table keys kept per list in a span detail (retrieve_candidates shows 10)
+SLOT_NAMES = ("지표", "지역", "기간")  # the only values a missing-slot list may hold (step_tools prompt)
 CONVERSATION_ID_MAX = 64  # request_logs.conversation_id is VARCHAR(64); a sha256 hex digest is exactly 64
 
 # The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the tools (step tools
-# classify_question · rewrite_question · review_answer fall to "agent");
-# phase 1 and 2 nodes inside a tool take the tool's stage.
+# classify_question · rewrite_question · review_answer fall to "agent"); phase 1 and 2 nodes inside a tool take the
+# tool's stage. T3-73: the ReAct graph's nodes understand / rewrite / rewrite_after_search / review are agent steps.
 STAGES = {
     "search": "search", "search_tables": "search",
     "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
     "context": "agent", "multi": "agent", "finalize": "agent",
+    "understand": "agent", "rewrite": "agent", "rewrite_after_search": "agent", "review": "agent",
 }
 
 
@@ -124,7 +129,8 @@ def row_from_turn(spans: Iterable, result: dict | None, *, aborted: bool = False
 
     reason = a.get("kosis.no_answer_reason") or r.get("no_answer_reason")
     if outcome == "error":
-        reason = a.get("error.type") or reason
+        # T3-73: the error code (backend/app/errors.py) the service left on the root; older spans carry only the class
+        reason = a.get("kosis.error.code") or a.get("error.type") or reason
     if outcome == "refused" and not reason:
         reason = UNKNOWN_REASON
 
@@ -216,4 +222,144 @@ def rewrite_rows(request_id: str, result: dict | None, *, is_internal: bool = Fa
     for seq, (text_kind, raw) in enumerate(texts):
         masked = mask(raw)
         rows.append({"request_id": request_id, "seq": seq, "kind": text_kind, "text": masked, "text_len": len(masked)})
+    return rows
+
+
+# ---------------------------------------------------------------- the spans of a turn (T3-72)
+def _keys(items, limit: int = MAX_DETAIL_KEYS) -> list[str]:
+    return [str(c["key"]) for c in (items or [])[:limit] if isinstance(c, dict) and c.get("key")]
+
+
+def _scored(items, limit: int = MAX_DETAIL_KEYS) -> list[list]:
+    """[key, score] of each candidate: the retriever score is the search's own number, not a statistic."""
+    return [[str(c["key"]), round(c["score"], 3) if isinstance(c.get("score"), (int, float)) else None]
+            for c in (items or [])[:limit] if isinstance(c, dict) and c.get("key")]
+
+
+def _pick(d: dict, *names: str) -> dict:
+    return {n: d[n] for n in names if d.get(n) is not None}
+
+
+def _classify(args: dict, out: dict) -> tuple[dict, list[str]]:
+    trace = [t for t in out.get("trace") or [] if isinstance(t, dict)]
+    detail = {
+        **_pick(args, "previous_table"),
+        "had_previous": bool(args.get("previous_question")),
+        "had_pending": bool(args.get("pending_question")),
+        **_pick(out, "intent", "interpreted_by", "reused_table", "carried_over", "chart_requested", "chart_type",
+                "chart_only", "template", "refusal_reason", "combine_op", "split_by"),
+        "missing": [m for m in out.get("missing") or [] if m in SLOT_NAMES],
+        "n_sub_questions": len(out.get("sub_questions") or []),
+        "steps": [_pick(t, "step", "action", "by") for t in trace],
+    }
+    texts = [f"{t.get('step')}: {t['thought']}" for t in trace if t.get("thought")]
+    if out.get("resolved_question") and out.get("carried_over"):
+        texts.append(f"resolved: {out['resolved_question']}")
+    return detail, texts
+
+
+def _rewrite(args: dict, out: dict) -> tuple[dict, list[str]]:
+    detail = {"had_feedback": bool(args.get("feedback")), **_pick(out, "by", "sufficiency", "sufficiency_by"),
+              "missing": [m for m in out.get("missing") or [] if m in SLOT_NAMES]}
+    texts = [f"{k}: {out[k]}" for k in ("question", "thought", "sufficiency_thought") if out.get(k)]
+    return detail, texts
+
+
+def _retrieve(args: dict, out: dict) -> tuple[dict, list[str]]:
+    return {**_pick(out, "prefetch", "deferred", "n_candidates"),
+            "candidates": [str(k) for k in (out.get("candidates") or [])[:MAX_DETAIL_KEYS]]}, []
+
+
+def _search(args: dict, out: dict) -> tuple[dict, list[str]]:
+    rerank2 = [s for s in out.get("spans") or [] if isinstance(s, dict) and s.get("node") == "rerank2"]
+    return {**_pick(out, "route", "refusal_reason"), "picked": _keys(out.get("picked")),
+            "candidates": _scored(out.get("candidates")),
+            "stage2_failed": any(bool(s.get("stage2_error")) for s in rerank2)}, []
+
+
+def _stat(args: dict, out: dict) -> tuple[dict, list[str]]:
+    refusal = out.get("refusal") if isinstance(out.get("refusal"), dict) else {}
+    return {**_pick(args, "table_key", "period_start", "period_end", "regions", "dimensions", "table_keys"),
+            **_pick(out, "outcome", "numbers_origin", "numbers_verified", "defaults_verified"),
+            "refusal_reason": refusal.get("reason"),
+            "default_applied": sorted((out.get("default_applied") or {}).keys()),
+            "sources": [s.get("tbl_id") for s in out.get("sources") or [] if isinstance(s, dict)][:MAX_DETAIL_KEYS]}, []
+
+
+def _chart(args: dict, out: dict) -> tuple[dict, list[str]]:
+    return _pick(out, "table_key", "chart_type", "kind", "drawn"), []
+
+
+def _combine(args: dict, out: dict) -> tuple[dict, list[str]]:
+    return {**_pick(args, "op"), "n_answers": len(args.get("answers") or [])}, []
+
+
+def _review(args: dict, out: dict) -> tuple[dict, list[str]]:
+    checks = out.get("review") if isinstance(out.get("review"), dict) else {}
+    return {**_pick(args, "numbers_verified", "chart_drawn", "chart_available"), **_pick(out, "ok"),
+            "checks": {k: v for k, v in checks.items() if isinstance(v, bool) or v is None}}, []
+
+
+# tool name -> (arguments, result) -> (detail of allowed keys, reasoning texts). A tool not listed keeps the skeleton only.
+# The names are the agent's tools (tests/test_log_schema.py checks they still exist). Question and answer text are never
+# read: they are in request_logs already, and a copy here would escape nothing but the 90-day purge of that column.
+TOOL_DETAIL = {
+    "classify_question": _classify, "rewrite_question": _rewrite, "retrieve_candidates": _retrieve,
+    "search_tables": _search, "summarize_stat": _stat, "make_chart": _chart, "combine_values": _combine,
+    "review_answer": _review,
+}
+
+
+def _json(value) -> dict:
+    if not value:
+        return {}
+    try:
+        got = json.loads(value) if isinstance(value, str) else value
+    except ValueError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False) -> list[dict]:
+    """The request_spans rows of one turn: every span of the trace in start order, the root first (seq 0).
+
+    Tool spans get `detail` (TOOL_DETAIL) and, unless is_internal, the masked reasoning `text`. A detail reader that
+    fails leaves that span with the skeleton only (a tool result shape the store does not know). Side effects: none.
+    """
+    spans = list(spans)
+    root = next((s for s in spans if s.name == ROOT_SPAN), None)
+    if root is None:
+        return []
+    by_id = {s.context.span_id: s for s in spans if s.context.trace_id == root.context.trace_id}
+    ordered = [root, *sorted((s for s in by_id.values() if s is not root), key=lambda s: s.start_time or 0)]
+    seq_of = {s.context.span_id: i for i, s in enumerate(ordered)}
+    t0 = root.start_time
+    rows = []
+    for seq, span in enumerate(ordered):
+        a = span.attributes or {}
+        kind = "turn" if span is root else _kind(span)
+        row = {
+            "request_id": request_id, "seq": seq,
+            "parent_seq": seq_of.get(span.parent.span_id) if span.parent is not None else None,
+            "name": span.name[:SPAN_NAME_MAX], "kind": kind,
+            "stage": "agent" if span is root else _stage(span, by_id),
+            "start_ms": round((span.start_time - t0) / 1e6) if span.start_time and t0 else None,
+            "duration_ms": _ms(span),
+            "status": "error" if span.status.status_code.name == "ERROR" else "ok",
+            "error_type": str(a["error.type"])[:SPAN_ERROR_MAX] if a.get("error.type") else None,
+            "model": str(a["gen_ai.request.model"])[:64] if a.get("gen_ai.request.model") else None,
+            "input_tokens": a.get("gen_ai.usage.input_tokens"), "output_tokens": a.get("gen_ai.usage.output_tokens"),
+            "detail": None, "text": None, "text_len": None,
+        }
+        reader = TOOL_DETAIL.get(_key(span)) if kind == "tool" else None
+        if reader is not None:
+            try:
+                detail, texts = reader(_json(a.get("gen_ai.tool.call.arguments")), _json(a.get("gen_ai.tool.call.result")))
+            except Exception:  # noqa: BLE001 - an unknown result shape keeps the skeleton
+                detail, texts = None, []
+            row["detail"] = detail
+            if texts and not is_internal:
+                masked = mask("\n".join(texts))
+                row["text"], row["text_len"] = masked[:SPAN_TEXT_MAX], len(masked)
+        rows.append(row)
     return rows

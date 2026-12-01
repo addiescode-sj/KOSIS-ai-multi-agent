@@ -1,6 +1,9 @@
 "use client";
 
 import { useId } from "react";
+import { cn } from "cn";
+
+import { tickIndexes } from "@/lib/admin/format";
 
 const W = 600;
 const H = 200;
@@ -36,8 +39,17 @@ export function AreaChart({ data, labels, height = 200 }: { data: number[]; labe
         )}
       </div>
       {labels && (
-        <div className="mt-3 flex justify-between text-xs text-mute">
-          {labels.map((l) => <span key={l}>{l}</span>)}
+        // Only a few dates, each under its own point (the first and last kept inside the card)
+        <div className="relative mt-3 h-4 text-xs whitespace-nowrap text-mute">
+          {tickIndexes(labels.length).map((i, k, all) => (
+            <span
+              key={i}
+              className={cn("absolute", k === 0 ? "left-0" : k === all.length - 1 ? "right-0" : "-translate-x-1/2")}
+              style={k === 0 || k === all.length - 1 ? undefined : { left: `${(pts[i][0] / W) * 100}%` }}
+            >
+              {labels[i]}
+            </span>
+          ))}
         </div>
       )}
     </div>

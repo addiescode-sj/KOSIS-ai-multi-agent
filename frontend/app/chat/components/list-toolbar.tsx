@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 import type { ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,8 @@ export function ListToolbar({ query, member, onQuery }: { query: string; member:
           placeholder={member ? SEARCH_PLACEHOLDER.member : SEARCH_PLACEHOLDER.guest}
         />
       </label>
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load: see the "새 대화" link in app-shell */}
-      <Button asChild><a href="/">{COPY.list.newChat}</a></Button>
+      {/* full load on purpose: see the "새 대화" link in app-shell */}
+      <Button asChild><a href="/main">{COPY.list.newChat}</a></Button>
     </div>
   );
 }

@@ -14,7 +14,7 @@
 
 ## 1. 원칙
 
-1. **밝고 조용한 바탕.** 바탕은 밝은 회청색(`canvas`)이고 그 위에 흰 카드(`surface`)와 반투명 흰 유리를 얹는다. 쉬는 상태는 `line` 헤어라인과 옅은 그림자뿐이라 버튼·요소가 튀지 않는다.
+1. **밝고 조용한 바탕.** 바탕은 밝은 회청색(`canvas`)에 양옆으로 옅은 파란 빛(`brand-100`)이 번지고, 그 위의 박스는 모두 뒤의 도면 격자가 비치는 투명한 흰 유리(7.0)다. 쉬는 상태는 흰 유리 테두리와 옅은 그림자뿐이라 버튼·요소가 튀지 않는다.
 2. **빛은 사용자 반응에만 켜진다.** hover·포커스·타이핑·활성 대화일 때만 KOSIS 블루 빛(테두리 glow, 도는 링, 옅은 파란 haze)이 켜지고, 반응이 끝나면 가라앉는다. 한 화면에서 가장 밝게 빛나는 것은 하나뿐이다(보통 포커스된 입력창).
 3. **굵고 분명하게.** 제목과 숫자는 굵게(600–700), 자간을 좁게 쓴다. 한 카드에서 숫자 하나가 주인공이다.
 4. **숫자는 코드가, 출처는 항상.** 화면은 서버가 준 숫자 문자열을 그대로 보여 준다. 화면에서 다시 계산하거나 반올림하지 않는다. 모든 답에는 출처 줄이 붙고, 자료가 없으면 없다고 보여 준다(9장).
@@ -34,7 +34,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 | --- | --- | --- | --- |
 | `deep` | `#0f172a` | 운영자 사이드바(`bg-deep text-white`), 카카오 마크 원, 서버 꺼짐 알림 토스트 | 페이지·카드 바탕 |
 | `canvas` | `#f5f7fb` | 페이지 바탕(`body`), 카드 안의 움푹한 영역(출처 박스, MetricTile) | — |
-| `surface` | `#ffffff` | 카드, 사이드바, 헤더(`bg-surface/90` + `backdrop-blur`), 다이얼로그, 보조 버튼 | — |
+| `surface` | `#ffffff` | 보조 버튼, 입력 필드. 박스(카드·사이드바·다이얼로그)는 `surface`가 아니라 유리(7.0) | 컨테이너 박스 바탕 |
 | `surface-2` | `#eef2f8` | hover 채움, 회색 배지, 중단 버튼, 닫기 버튼 hover | `mute` 글자의 바탕보다 진한 바탕을 새로 만들기 |
 | `line` | `#e3e8f0` | 헤어라인: 카드 테두리, 구분선(`border-t border-line`, `divide-line`) | 조작 요소의 유일한 경계 |
 | `line-strong` | `#8a94a6` | 반드시 보여야 하는 조작 경계: 꺼진 스위치 트랙, 테두리만 있는 입력 (3.06:1) | 장식선 |
@@ -97,7 +97,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 ### 2.3 쓰지 않는 색 클래스
 
 - Tailwind 기본 팔레트 단계: `gray-*`, `slate-*`, `zinc-*`, `red-*`, `rose-*`, `amber-*`, `yellow-*`, `emerald-*`, `green-*`, `blue-*`, `sky-*`, `orange-*` 전부. 대신 2.1의 의미 토큰을 쓴다.
-- `bg-white`, `text-black`, `bg-black`. 카드 바탕은 `bg-surface`다.
+- `bg-white`, `text-black`, `bg-black`. 카드 바탕은 `glass`다(7.0).
 - 임의 hex 클래스(`bg-[#...]`, `text-[#...]`). 필요한 색이 없으면 10장 절차로 토큰을 추가한다.
 - `--color-white`를 `@theme`에서 덮어쓰는 것. `text-white` 20여 곳이 한꺼번에 깨진다.
 
@@ -108,17 +108,19 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 ## 3. 글자(타이포그래피)
 
 - 서체: **Pretendard**(`font-sans`, `app/layout.tsx`가 jsDelivr `pretendard@v1.3.9`를 불러온다). 다른 서체를 추가하지 않는다.
-- `font-mono`(JetBrains Mono 스택)는 토큰만 있고 아직 불러오지 않는다. 쓰려면 먼저 `layout.tsx`에 폰트 로드를 추가한다.
+- `font-mono`(JetBrains Mono 스택)는 토큰만 있고 아직 불러오지 않는다. 쓰려면 먼저 `layout.tsx`에 폰트 로드를 추가한다. 랜딩(`/`)의 도면 라벨은 불러오지 않은 채 시스템 모노로 보인다(T3-75).
 - 크기는 아래 단계만 쓴다. 새 크기를 만들지 않는다.
 
 | 역할 | 클래스 | 굵기·자간 | 예 |
 | --- | --- | --- | --- |
 | 답의 핵심 수치 | `text-[40px] leading-none` | `font-bold tracking-tight` | `0.55` + 단위 `text-xl font-semibold text-sub` |
-| 홈 헤드라인 | `text-[28px] md:text-[34px] leading-tight` | `font-bold tracking-tight` | "표 이름을 몰라도 됩니다." |
+| 랜딩 헤드라인 | `.landing-headline` (42–79px, 폭에 따라) | `font-bold`, 자간 −0.06em | "대한민국의 지금," (`/`만, T3-75) |
+| 랜딩 스토리 질문 | `.landing-question` (34–70px) | `font-bold`, 자간 −0.06em | "2023년 합계출산율은 얼마였을까?" (`/`만) |
+| 홈 헤드라인 | `text-xl leading-tight` + 끝에 `landing-caret` | `font-bold tracking-tight` | "표 이름을 몰라도 됩니다." |
 | 대시보드 숫자 | `text-[28px]`, `text-2xl` | `font-semibold tracking-tight` | 운영자 지표 |
 | 헤더 제목 | `text-lg md:text-xl` | `font-semibold tracking-tight` | AppShell `title` |
 | 카드·알림 제목 | `text-[17px]` | `font-semibold` | Notice 제목, 오류 카드 |
-| 패널·기능 카드 제목 | `text-[15px]` | `font-semibold` | Panel, FeatureCard |
+| 패널·기능 카드 제목 | `text-[15px]` | `font-semibold` | Panel |
 | 본문 | `text-[15px] leading-relaxed` | 400 | 답 문장, 입력창 |
 | 기본 UI | `text-sm`(14) / `text-[14px]` | 400–500 | 버튼, 사이드바 항목, 알림 본문 |
 | 보조 | `text-[13px]` | 400–500 | 설명, 칩, 출처, 링크 |
@@ -134,17 +136,18 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 
 ### 4.1 화면 뼈대 (`components/app-shell.tsx`)
 
-모든 고객 화면은 `AppShell`로 감싼다. 새 화면이 자기 레이아웃을 따로 만들지 않는다.
+모든 고객 화면은 `AppShell`로 감싼다. 새 화면이 자기 레이아웃을 따로 만들지 않는다. 예외는 랜딩 `/`(`components/landing/`, T3-75) 하나다: 서비스 소개 화면이라 사이드바 없이 자기 헤더를 쓰고, 새 대화 화면은 `/main`이다.
 
 | 부분 | 값 |
 | --- | --- |
-| 사이드바 | `w-64`(256px), `bg-surface`, `border-r border-line`, `md`(768px) 이상에서만 보임 |
-| 헤더 | `h-[72px]`, `sticky top-0 z-20`, `bg-surface/90 backdrop-blur`, `border-b border-line`, 좌우 `px-4 md:px-8` |
+| 사이드바 | `w-64`(256px), `glass-pane`, `border-r border-line`, `md`(768px) 이상에서만 보임 |
+| 헤더 | `h-[72px]`, `sticky top-0 z-20`, `glass-pane`(사이드바와 같은 유리), `border-b border-line`, 좌우 `px-4 md:px-8` |
 | 본문 | `main`의 `p-4 md:p-8` |
 | 대화·콘텐츠 열 | `mx-auto max-w-3xl`, 블록 간격 `gap-5` |
+| 홈(새 대화) | 헤드라인·입력창·추천 질문만, 왼쪽 정렬 `max-w-[760px]`. 왼쪽 끝은 격자 둘째 가는 선(main 안 80px, 모바일 40px), 위는 첫째 선(40px): `pt-6 pl-6 md:pt-2 md:pl-12` |
 | 768px 미만 | 사이드바는 헤더 ☰로 여는 서랍(`MobileNav`). 가로 넘침 0 |
 
-브레이크포인트는 `md`(768) 하나를 기준으로 쓴다. `lg`는 헤더 검색창을 보이는 데에만 쓴다(`hidden w-72 lg:flex`).
+브레이크포인트는 `md`(768) 하나를 기준으로 쓴다. `lg`는 헤더 검색을 보이는 데에만 쓴다(`HeaderSearch`: 평소엔 검색 아이콘 버튼, 누르면 `w-72` 검색창이 펼쳐지고 Esc·빈 칸에서 포커스가 빠지면 다시 접힌다. `/search`에서는 펼친 채로 둔다).
 
 ### 4.2 간격 단위
 
@@ -157,7 +160,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 | 사이드바 항목 안 | `gap-3 px-3`(12px) |
 | 카드 안 여백 | `p-6`(24px). 작은 카드는 `p-5`, 오류 카드도 `p-6` |
 | 카드 안 블록 사이 | `space-y-5`, 구획은 `border-t border-line pt-5`/`pt-6` |
-| 섹션 사이 | `mt-10`, `mt-14`(홈) |
+| 섹션 사이 | `mt-10` |
 
 ---
 
@@ -197,19 +200,33 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 
 빛 효과는 CSS 클래스 3개와 훅 1개로만 만든다. 컴포넌트마다 효과를 새로 짜지 않는다.
 
+### 7.0 유리 박스 (`.glass`)
+
+컨테이너 박스는 흰 단색(`surface`)이 아니라 반투명 유리다. 유리는 뒤에 빛이 있어야 유리로 보이므로 `body`에 양옆 haze(`brand-100`)를 깐다. 뒤의 도면 격자가 비쳐야 하므로 블러는 3px로 얇게 둔다(18px이면 1px 격자선이 사라져 흰 판처럼 보인다). 값은 `globals.css` `:root`의 `--glass-*`(반투명이라 `@theme` 색 토큰이 아님)와 `--shadow-elev-glass`.
+
+| 클래스 | 쓰는 곳 | 구현 |
+| --- | --- | --- |
+| `glass` | `Card`, 검색 화면 검색창, 오류 화면·로그인 상자, 운영자 안내 | `--glass-top`(흰 45%)→`--glass-bottom`(흰 30%) 세로 그라디언트, `blur(3px) saturate(160%)`, 1px `--glass-edge`(흰 80%), `shadow-elev-glass`(위쪽 흰 하이라이트 + 옅은 파란 그림자) |
+| `glass-strong` | `Dialog`, 서랍, 계정 메뉴 | 같은 유리를 흰 85%→70%, `blur(16px)`로 진하게. 바쁜 화면 위에 뜨는 것이라 뒤가 덜 비쳐야 함 |
+| `glass-pane` | 사이드바 | 채움·블러만. 구분선은 자기 `border-r border-line` |
+| `glass-inset` | 유리 안의 패널: `SourceBlock`, 거절 안내 상자, 피드백 입력 | 흰 60%→45%, 흰 테두리, 위쪽 하이라이트 |
+
+- **하한선**: haze가 `brand-100`까지만 진하므로 `--glass-bottom` 0.3에서 `mute` 4.59:1, 0.2까지 4.5:1을 지킨다. haze를 `brand-200`으로 올리면 0.3에서 4.03:1로 미달이라 올리지 않는다. `mute` 글자는 haze 위에 바로 두지 않고 유리 위에만 둔다.
+- `backdrop-filter`를 못 쓰는 브라우저에서는 흰 85% 단색으로 채운다.
+- 입력 필드·보조 버튼·칩·배지는 박스가 아니라 컨트롤이라 그대로 둔다.
+
 ### 7.1 `.lit` — 반응하는 유리 표면
 
 | 상태 | 일어나는 일 | 구현 |
 | --- | --- | --- |
-| 쉼 | 반투명 흰 유리 + 블러 + `line` 헤어라인 | `background rgba(255,255,255,.72)`, `backdrop-filter: blur(18px)` |
+| 쉼 | 7.0의 유리(`glass`와 같은 채움·흰 테두리·`shadow-elev-glass`) | `--glass-top`→`--glass-bottom`, `backdrop-filter: var(--glass-blur)` |
 | hover | 포인터 아래에 반경 260px 옅은 파란 빛(`brand-500` 10%)이 고이고 테두리가 `brand-200`이 됨 | `::after` 방사형 그라디언트, `--mx`/`--my` |
-| 포커스(`:focus-within`) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 흰색으로 | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
+| 포커스(`:focus-within`) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 진해짐(`glass-strong`과 같은 채움) | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
 | 타이핑(`[data-typing]`) | 링이 1.4초에 한 바퀴로 빨라짐, 마지막 입력 900ms 뒤 해제 | `useLit().typing(e)` |
 
-변형:
-- `.lit.lit-solid` — 유리 대신 `surface` 단색 카드(답 카드, 기능 카드). 블러 없음.
+변형: 없음. 예전 `.lit.lit-solid`(흰 단색 카드)는 T3-75 유리 전환에서 뺐다. 답 카드도 유리다.
 
-**쓰는 곳(허용 목록)**: 입력창(홈·하단 Composer), 헤더 검색창, 답 카드(`ResultCard`), 홈 기능 카드(`FeatureCard`).
+**쓰는 곳(허용 목록)**: 입력창(홈·하단 Composer), 헤더 검색창, 답 카드(`ResultCard`).
 새 곳에 붙이려면 "사용자가 지금 입력하거나 읽는 주 대상인가"를 확인한다. 목록·표의 행, 버튼, 배지, 사이드바에는 `.lit`을 쓰지 않는다. 버튼·칩은 `hover:shadow-glow-sm`로 충분하다.
 
 **규칙**
@@ -265,7 +282,11 @@ useEffect(() => {
 
 한 페이지에 하나만, 홈 hero 열이나 대화 열에만 쓴다(사이드바·헤더 제외).
 
-### 7.4 빛이 아닌 반응 (모든 조작 요소)
+### 7.4 랜딩 스케치 빛 (`/`만, T3-75)
+
+랜딩 히어로의 도시 도면은 `/landing/city-sketch.webp`의 알파를 CSS `mask`로 쓰고 `brand-500`으로 칠한다(`.landing-sketch-base`). 포인터 아래 반경 185px 원 안에서만 `brand-700` 사본과 십자선이 보인다(`.landing-sketch-hot`, `HeroSketch`가 `--px`/`--py`를 프레임당 한 번 DOM에 씀). 포인터 반응에만 켜지는 빛이라 1장 원칙 2와 같고, `.lit` 표면이 아니라 장식이다. 터치 기기·reduced-motion에서는 정지된 도면만 보인다. 반응 없이 스스로 생기는 빛(시안의 idle 점)은 쓰지 않는다.
+
+### 7.5 빛이 아닌 반응 (모든 조작 요소)
 
 | 요소 | hover | 포커스(키보드) | 누름 | 비활성 |
 | --- | --- | --- | --- | --- |
@@ -334,9 +355,9 @@ useEffect(() => {
 
 **Badge** (`components/ui/badge.tsx`) — `h-6 rounded-md px-2 text-xs font-medium`. 톤: `gray`(surface-2/sub), `blue`(brand-50/accent-fg), `green`, `amber`, `red`(각 `*-wash` 바탕 + 같은 색 글자). 두 낱말 이하.
 
-**Card** (`components/ui/card.tsx`) — `rounded-2xl border border-line bg-card`. 안 여백은 쓰는 쪽에서 `p-5`/`p-6`. 빛이 필요하면 `lit lit-solid`를 더한다(7.1 허용 목록 안에서만).
+**Card** (`components/ui/card.tsx`) — `glass rounded-2xl`. 안 여백은 쓰는 쪽에서 `p-5`/`p-6`. 빛이 필요하면 `lit`을 더한다(7.1 허용 목록 안에서만).
 
-**Dialog** (`components/ui/dialog.tsx`) — Radix. `rounded-2xl bg-surface p-6 shadow-2xl`, 크기 `sm|md|lg`, 오버레이 `bg-gray-900/40 backdrop-blur-[2px]`. 다이얼로그를 직접 만들지 않고 이것을 쓴다.
+**Dialog** (`components/ui/dialog.tsx`) — Radix. `glass-strong rounded-2xl p-6 shadow-elev-2`, 크기 `sm|md|lg`, 오버레이 `bg-gray-900/40 backdrop-blur-[2px]`. 다이얼로그를 직접 만들지 않고 이것을 쓴다.
 
 **Switch** (`components/settings/setting-switch.tsx`) — 트랙 `h-6 w-11 rounded-full bg-line-strong`, 켜짐 `bg-brand-600`, 엄지 `bg-surface`.
 
@@ -345,21 +366,20 @@ useEffect(() => {
 | 컴포넌트 | 파일 | 요점 |
 | --- | --- | --- |
 | 사용자 말풍선 | `components/chat/chat.tsx` | 오른쪽 정렬, `max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 text-white text-[15px]` + 파란 그림자 |
-| 답 카드 | `components/chat/answer/result-card.tsx` | `Card` + `lit lit-solid p-6 shadow-elev-1 space-y-5`. 위: "해석된 질문" + 배지 + 복사, 가운데: 결과 종류별 본문, 아래: `SourceBlock`, 피드백 |
+| 답 카드 | `components/chat/answer/result-card.tsx` | `Card` + `lit p-6 space-y-5`(유리). 위: "해석된 질문" + 배지 + 복사, 가운데: 결과 종류별 본문, 아래: `SourceBlock`, 피드백 |
 | 단계 막대 | `components/chat/answer/steps.tsx` | 4칸 `h-1.5 rounded-full`. 완료 `bg-brand-500` + 파란 빛, 대기 `bg-brand-100` |
 | 핵심 수치 | `components/chat/answer/answered.tsx` | 라벨(`Label`) → 숫자 `text-[40px] font-bold` + 단위 `text-xl text-sub` → `기준 기간` `text-xs text-mute` |
 | 알림 | `components/chat/answer/notice.tsx` | 40px 원 아이콘(톤 `brand|amber|red|gray`) + `text-[17px]` 제목 + `text-sm text-sub` 본문 |
 | 출처 | `components/chat/answer/source-block.tsx` | `rounded-xl bg-canvas px-4 py-3`, 라벨 "출처", `text-[13px]`, `원표 보기` `text-brand-fg` + 외부 링크 아이콘 13px |
 | 라벨 | `components/chat/answer/label.tsx` | `text-xs font-medium text-mute` |
 | 입력창 | `components/chat/composer.tsx`, 홈은 `chat.tsx`의 `Home` | `lit group rounded-3xl shadow-elev-2`, 전송 `size-10 rounded-xl bg-brand-600` + `group-data-typing:shadow-glow-lg`, 중단 버튼 `bg-surface-2`. Enter 전송, Shift+Enter 줄바꿈, IME 조합 중(`isComposing`)에는 보내지 않음 |
-| 기능 카드 | `components/chat/feature-card.tsx` | `lit lit-solid group rounded-2xl p-5`, 아이콘 타일 `rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white` + 옅은 파란 그림자(레퍼런스의 파란 타일), hover 때 `group-hover:shadow-glow-md` |
 
 ### 10.3 탐색·뼈대
 
 | 컴포넌트 | 파일 | 요점 |
 | --- | --- | --- |
 | 화면 뼈대 | `components/app-shell.tsx` | 4.1 참고 |
-| 사이드바 | `components/nav/sidebar-content.tsx` | 항목 `h-10 rounded-lg px-3 text-[14px] gap-3`, 아이콘 18px. 현재 항목 빛 막대(`before:` 2px `brand-fg` + `brand-500` 빛) |
+| 사이드바 | `components/nav/sidebar-content.tsx` | 항목 `h-10 rounded-lg px-3 text-[14px] gap-3`, 아이콘 18px `text-accent-fg`(로고 심볼과 같은 `brand-700` 계열, 글자는 `sub`). 현재 항목 빛 막대(`before:` 2px `brand-fg` + `brand-500` 빛) |
 | 헤더 검색 | `components/nav/search-form.tsx` | `lit h-10 rounded-xl px-3 text-sm`, 포커스 때 아이콘이 `accent-fg` |
 | 서랍 메뉴 | `components/nav/mobile-nav.tsx` | 768px 미만, Radix Dialog |
 
@@ -393,10 +413,13 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 
 ## 11. 아이콘
 
-- `lucide-react`만 쓴다. 다른 아이콘 세트나 이모지를 쓰지 않는다.
-- 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px. stroke는 기본(2), 로고 아이콘만 2.5.
+- KOSIS 아이콘 세트(`@/components/icons`, T3-75)만 쓴다. lucide·다른 세트·이모지를 쓰지 않는다. 이름은 lucide와 같다(`Search`, `History`, `KosisIcon` 타입 …).
+- 모양: 로고 심볼처럼 **꽉 찬 몸체에 세부를 파낸** 형태(계산기의 자판처럼: 말풍선·자물쇠·원 경고·방패 …)와, 로고 테두리처럼 **2px 둥근 선**(화살표·체크·꺾쇠·메뉴). 24px 격자, 둥근 모서리 2–3.5px, 두 덩어리 사이 틈 1.25px. `strokeWidth`는 받되 무시한다.
+- 원본: `frontend/assets/icons/*.svg`(디자인 도구용 에셋), React export는 `components/icons/index.ts`. 둘 다 `scripts/icons/build_icons.py`가 만든다(`uv run --with shapely python scripts/icons/build_icons.py`). 손으로 고치지 않고 스크립트의 도형을 고친다. 새 아이콘도 스크립트에 추가한다.
+- 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px.
 - 색은 글자색을 따른다(`currentColor`). 아이콘에 따로 색을 줄 때도 2장 토큰만 쓴다.
-- 로고: `brand-600` 원 안의 `ChartNoAxesColumn` + "KOSIS 통계 AI"(`text-[17px] font-bold tracking-tight`). 별도 로고 파일은 없다. 로고를 그려 만들지 않는다.
+- 탐색 아이콘(사이드바 항목, 헤더의 사이드바 접기·검색·☰ 버튼)은 로고 심볼과 같은 `text-accent-fg`, hover는 `bg-brand-50` + `brand-700`. 본문·버튼 안 아이콘은 글자색을 따른다.
+- 로고: `public/logo/`의 SVG 4종(가로 `kosis-horizontal-color`, 세로 `kosis-stacked-color`, 심볼 `kosis-icon-color`, 정사각 `kosis-color`). 심볼+글자 자리에는 `components/brand-logo.tsx`(`BrandLogo`, 가로형, 기본 높이 32px)를 쓴다. 남색 글자라 어두운 바탕(운영자 사이드바)에서는 `bg-surface` 타일 위에 둔다. 로고를 그려 만들거나 색을 바꾸지 않는다. 로그인 화면의 원형 아이콘(`AuthShell`)은 로고가 아니다.
 - 카카오 마크: `bg-deep` 원 + `text-kakao` "K"(`kakao-mark.tsx`). 카카오 공식 로고를 다시 그리지 않는다.
 
 ---
@@ -433,11 +456,11 @@ PR을 열기 전에 하나씩 확인한다.
 - [ ] 상태 표시는 `Badge`/`Notice` 톤과 낱말을 함께 쓴다
 - [ ] 글자 크기·굵기는 3장 단계 안에 있다. 모서리는 5장, 간격은 4장 값이다
 - [ ] 버튼·칩·배지·카드·다이얼로그는 `components/ui/`를 재사용했다
-- [ ] hover·포커스·누름·비활성 상태가 7.4 표대로 있다. 키보드 포커스가 보인다
+- [ ] hover·포커스·누름·비활성 상태가 7.5 표대로 있다. 키보드 포커스가 보인다
 - [ ] `.lit`은 7.1 허용 목록 안에서만 썼고, 그 요소에 `overflow-hidden`·`before:`/`after:`가 없다
 - [ ] 새 애니메이션은 reduced-motion에서 꺼진다
 - [ ] 숫자는 서버 문자열 그대로이고, 답에는 `SourceBlock`이 있다
-- [ ] 아이콘은 lucide, 크기는 11장 값이다
+- [ ] 아이콘은 KOSIS 세트(`@/components/icons`), 크기는 11장 값이다
 - [ ] 아래 명령이 모두 통과한다
 
 ```bash
@@ -477,5 +500,5 @@ bash scripts/verify.sh
 - `.lit`에 `overflow-hidden`·`before:`/`after:`, `.lit:focus-within`을 `@layer` 안으로 옮기기
 - hover로 위치·크기 바꾸기
 - 화면에서 숫자 다시 계산·반올림, 출처 없는 답 카드
-- 이모지, lucide 밖 아이콘, 로고 직접 그리기
+- 이모지, KOSIS 세트 밖 아이콘(lucide 포함), 로고 직접 그리기
 - 보라색 그라디언트, 왼쪽 색 테두리 카드, 새 서체
