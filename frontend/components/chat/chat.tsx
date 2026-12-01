@@ -33,7 +33,7 @@ import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
 import { COPY } from "@/lib/copy";
 
-// One conversation. `/` starts a new one (empty state = the prototype home); the first question moves the URL to
+// One conversation. `/main` starts a new one (empty state = the prototype home); the first question moves the URL to
 // /chat/<id> without a remount. The backend thread_id from `meta` goes back with the next question so follow-ups
 // carry the context (multi-turn). A guest's turns are saved to this browser (lib/conversations) when a reply ends;
 // a member's are saved by the backend (the thread id is the conversation id, so the URL moves to it).

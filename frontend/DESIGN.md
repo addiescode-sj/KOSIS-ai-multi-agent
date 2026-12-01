@@ -108,12 +108,14 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 ## 3. 글자(타이포그래피)
 
 - 서체: **Pretendard**(`font-sans`, `app/layout.tsx`가 jsDelivr `pretendard@v1.3.9`를 불러온다). 다른 서체를 추가하지 않는다.
-- `font-mono`(JetBrains Mono 스택)는 토큰만 있고 아직 불러오지 않는다. 쓰려면 먼저 `layout.tsx`에 폰트 로드를 추가한다.
+- `font-mono`(JetBrains Mono 스택)는 토큰만 있고 아직 불러오지 않는다. 쓰려면 먼저 `layout.tsx`에 폰트 로드를 추가한다. 랜딩(`/`)의 도면 라벨은 불러오지 않은 채 시스템 모노로 보인다(T3-75).
 - 크기는 아래 단계만 쓴다. 새 크기를 만들지 않는다.
 
 | 역할 | 클래스 | 굵기·자간 | 예 |
 | --- | --- | --- | --- |
 | 답의 핵심 수치 | `text-[40px] leading-none` | `font-bold tracking-tight` | `0.55` + 단위 `text-xl font-semibold text-sub` |
+| 랜딩 헤드라인 | `.landing-headline` (42–79px, 폭에 따라) | `font-bold`, 자간 −0.06em | "대한민국의 지금," (`/`만, T3-75) |
+| 랜딩 스토리 질문 | `.landing-question` (34–70px) | `font-bold`, 자간 −0.06em | "2023년 합계출산율은 얼마였을까?" (`/`만) |
 | 홈 헤드라인 | `text-[28px] md:text-[34px] leading-tight` | `font-bold tracking-tight` | "표 이름을 몰라도 됩니다." |
 | 대시보드 숫자 | `text-[28px]`, `text-2xl` | `font-semibold tracking-tight` | 운영자 지표 |
 | 헤더 제목 | `text-lg md:text-xl` | `font-semibold tracking-tight` | AppShell `title` |
@@ -134,7 +136,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 
 ### 4.1 화면 뼈대 (`components/app-shell.tsx`)
 
-모든 고객 화면은 `AppShell`로 감싼다. 새 화면이 자기 레이아웃을 따로 만들지 않는다.
+모든 고객 화면은 `AppShell`로 감싼다. 새 화면이 자기 레이아웃을 따로 만들지 않는다. 예외는 랜딩 `/`(`components/landing/`, T3-75) 하나다: 서비스 소개 화면이라 사이드바 없이 자기 헤더를 쓰고, 새 대화 화면은 `/main`이다.
 
 | 부분 | 값 |
 | --- | --- |
@@ -265,7 +267,11 @@ useEffect(() => {
 
 한 페이지에 하나만, 홈 hero 열이나 대화 열에만 쓴다(사이드바·헤더 제외).
 
-### 7.4 빛이 아닌 반응 (모든 조작 요소)
+### 7.4 랜딩 스케치 빛 (`/`만, T3-75)
+
+랜딩 히어로의 도시 도면은 `/landing/city-sketch.webp`의 알파를 CSS `mask`로 쓰고 `brand-500`으로 칠한다(`.landing-sketch-base`). 포인터 아래 반경 185px 원 안에서만 `brand-700` 사본과 십자선이 보인다(`.landing-sketch-hot`, `HeroSketch`가 `--px`/`--py`를 프레임당 한 번 DOM에 씀). 포인터 반응에만 켜지는 빛이라 1장 원칙 2와 같고, `.lit` 표면이 아니라 장식이다. 터치 기기·reduced-motion에서는 정지된 도면만 보인다. 반응 없이 스스로 생기는 빛(시안의 idle 점)은 쓰지 않는다.
+
+### 7.5 빛이 아닌 반응 (모든 조작 요소)
 
 | 요소 | hover | 포커스(키보드) | 누름 | 비활성 |
 | --- | --- | --- | --- | --- |
@@ -396,7 +402,7 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 - `lucide-react`만 쓴다. 다른 아이콘 세트나 이모지를 쓰지 않는다.
 - 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px. stroke는 기본(2), 로고 아이콘만 2.5.
 - 색은 글자색을 따른다(`currentColor`). 아이콘에 따로 색을 줄 때도 2장 토큰만 쓴다.
-- 로고: `brand-600` 원 안의 `ChartNoAxesColumn` + "KOSIS 통계 AI"(`text-[17px] font-bold tracking-tight`). 별도 로고 파일은 없다. 로고를 그려 만들지 않는다.
+- 로고: `public/logo/`의 SVG 4종(가로 `kosis-horizontal-color`, 세로 `kosis-stacked-color`, 심볼 `kosis-icon-color`, 정사각 `kosis-color`). 심볼+글자 자리에는 `components/brand-logo.tsx`(`BrandLogo`, 가로형, 기본 높이 32px)를 쓴다. 남색 글자라 어두운 바탕(운영자 사이드바)에서는 `bg-surface` 타일 위에 둔다. 로고를 그려 만들거나 색을 바꾸지 않는다. 로그인 화면의 원형 아이콘(`AuthShell`)은 로고가 아니다.
 - 카카오 마크: `bg-deep` 원 + `text-kakao` "K"(`kakao-mark.tsx`). 카카오 공식 로고를 다시 그리지 않는다.
 
 ---
@@ -433,7 +439,7 @@ PR을 열기 전에 하나씩 확인한다.
 - [ ] 상태 표시는 `Badge`/`Notice` 톤과 낱말을 함께 쓴다
 - [ ] 글자 크기·굵기는 3장 단계 안에 있다. 모서리는 5장, 간격은 4장 값이다
 - [ ] 버튼·칩·배지·카드·다이얼로그는 `components/ui/`를 재사용했다
-- [ ] hover·포커스·누름·비활성 상태가 7.4 표대로 있다. 키보드 포커스가 보인다
+- [ ] hover·포커스·누름·비활성 상태가 7.5 표대로 있다. 키보드 포커스가 보인다
 - [ ] `.lit`은 7.1 허용 목록 안에서만 썼고, 그 요소에 `overflow-hidden`·`before:`/`after:`가 없다
 - [ ] 새 애니메이션은 reduced-motion에서 꺼진다
 - [ ] 숫자는 서버 문자열 그대로이고, 답에는 `SourceBlock`이 있다
