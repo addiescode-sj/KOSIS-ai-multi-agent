@@ -8,7 +8,7 @@ import { useLit } from "@/lib/ui/use-lit";
 import { COPY } from "@/lib/copy";
 
 // Sticky question box under the conversation (prototype Composer). Enter sends, Shift+Enter breaks the line.
-// disabled (T3-72): offline, the question cannot go out; typing stays possible.
+// disabled (T3-73): offline, the question cannot go out; typing stays possible.
 export function Composer({ busy, disabled = false, onSend, onStop, placeholder = COPY.composer.placeholder as string }: {
   busy: boolean;
   disabled?: boolean;

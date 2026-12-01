@@ -7,9 +7,10 @@ the turn's spans and its ChatResult.
 T3-48: the tables have the migration `0002_log_tables` and sit on the store's Base (LogBase is the same object), so the
 T3-18 migration check covers them. The service writes them through kosis_store.log_collector.
 
-Free text lives in three places only: `request_logs.question` (the question as typed), `request_rewrites.text` (the
-question the agent rewrote, T3-50) and `ui_events.reason` (the feedback reason). Each is masked before it is stored,
-never stored for harness requests (is_internal), and set to NULL after the retention period; every other column is kept.
+Free text lives in four places only: `request_logs.question` (the question as typed), `request_rewrites.text` (the
+question the agent rewrote, T3-50), `request_spans.text` (a step's reasoning, T3-72) and `ui_events.reason` (the feedback
+reason). Each is masked before it is stored, never stored for harness requests (is_internal), and set to NULL after the
+retention period; every other column is kept.
 
 Log version 3: the row has no per-step column. Node, tool and LLM step timings are OpenTelemetry metrics sent to
 Prometheus (docs/log-schema.md 10). The steps of a turn are still read once at write time, with the keys of SPAN_KEYS
@@ -21,8 +22,9 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger, String,
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, SmallInteger, String,
                         Text, func)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from kosis_store.models import Base, JSONType
@@ -138,6 +140,51 @@ class RequestRewrite(Base):
     seq: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     kind: Mapped[str] = mapped_column(String(16))
     text: Mapped[str | None] = mapped_column(Text)  # masked; NULL after retention
+    text_len: Mapped[int | None] = mapped_column(Integer)  # kept after the text is gone
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+SPAN_KINDS = ("turn", "node", "tool", "llm")  # T3-72: the root invoke_agent span is "turn"; the rest as in SPAN_KEYS
+SPAN_NAME_MAX = 128
+SPAN_ERROR_MAX = 64
+# None is SQL NULL (not JSON null), so "detail IS NULL" finds the spans without one
+SPAN_DETAIL_TYPE = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+SPAN_TEXT_MAX = 2000  # the masked reasoning text of one span; longer text is cut (text_len keeps the full length)
+
+
+class RequestSpan(Base):
+    """One span of a turn (T3-72, plans/T3-72.md option B): the turn's step tree, so a failed question can be traced to
+    the step where it went wrong with SQL alone.
+
+    Every span has the skeleton (name, kind, stage, parent, timing, status, error type, model, tokens). Tool spans also
+    get `detail`: the allowed keys of the tool's arguments and result (kosis_store.log_rows.TOOL_DETAIL: decisions, table
+    keys, flags; no statistic values, no question or answer text). The only free text is `text`: the step's reasoning
+    (`thought`) and the rewritten question, masked, never built for harness traffic and set to NULL after retention.
+    """
+
+    __tablename__ = "request_spans"
+    __table_args__ = (
+        CheckConstraint(_in("kind", SPAN_KINDS), name="ck_request_spans_kind"),
+        CheckConstraint(_in("status", SPAN_STATUSES), name="ck_request_spans_status"),
+        CheckConstraint("seq >= 0", name="ck_request_spans_seq"),
+    )
+
+    request_id: Mapped[str] = mapped_column(String(32), ForeignKey("request_logs.request_id", ondelete="CASCADE"),
+                                            primary_key=True)
+    seq: Mapped[int] = mapped_column(SmallInteger, primary_key=True)  # start order, 0 = the turn root
+    parent_seq: Mapped[int | None] = mapped_column(SmallInteger)
+    name: Mapped[str] = mapped_column(String(SPAN_NAME_MAX))
+    kind: Mapped[str] = mapped_column(String(8))
+    stage: Mapped[str] = mapped_column(String(16))  # search | stat | chart | agent (log_rows.STAGES)
+    start_ms: Mapped[int | None] = mapped_column(Integer)  # from the turn start
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(8))
+    error_type: Mapped[str | None] = mapped_column(String(SPAN_ERROR_MAX))
+    model: Mapped[str | None] = mapped_column(String(64))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[dict | None] = mapped_column(SPAN_DETAIL_TYPE)  # tool spans only: allowed keys (no free text)
+    text: Mapped[str | None] = mapped_column(Text)  # masked reasoning; NULL for harness traffic and after retention
     text_len: Mapped[int | None] = mapped_column(Integer)  # kept after the text is gone
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
