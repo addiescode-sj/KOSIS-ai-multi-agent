@@ -8,8 +8,10 @@ import { useLit } from "@/lib/ui/use-lit";
 import { COPY } from "@/lib/copy";
 
 // Sticky question box under the conversation (prototype Composer). Enter sends, Shift+Enter breaks the line.
-export function Composer({ busy, onSend, onStop, placeholder = COPY.composer.placeholder as string }: {
+// disabled (T3-73): offline, the question cannot go out; typing stays possible.
+export function Composer({ busy, disabled = false, onSend, onStop, placeholder = COPY.composer.placeholder as string }: {
   busy: boolean;
+  disabled?: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
   placeholder?: string;
@@ -17,7 +19,7 @@ export function Composer({ busy, onSend, onStop, placeholder = COPY.composer.pla
   const [text, setText] = useState("");
   const lit = useLit();
   function submit() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || disabled) return;
     onSend(text.trim());
     setText("");
   }
@@ -56,7 +58,7 @@ export function Composer({ busy, onSend, onStop, placeholder = COPY.composer.pla
             <Square size={16} />
           </button>
         ) : (
-          <button type="submit" disabled={!text.trim()} aria-label={COPY.composer.send}
+          <button type="submit" disabled={!text.trim() || disabled} aria-label={COPY.composer.send}
             className="flex size-10 cursor-pointer items-center justify-center rounded-xl bg-brand-600 text-white transition-shadow duration-500 hover:shadow-glow-sm active:bg-brand-700 group-data-typing:shadow-glow-lg disabled:cursor-default disabled:opacity-40 disabled:shadow-none">
             <ArrowUp size={18} />
           </button>
