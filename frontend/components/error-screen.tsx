@@ -1,4 +1,4 @@
-import { CircleAlert, SearchX } from "lucide-react";
+import { CircleAlert, SearchX } from "@/components/icons";
 import type { ReactNode } from "react";
 
 import type { ErrorView } from "@/lib/chat/errors";

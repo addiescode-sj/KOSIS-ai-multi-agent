@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Loader2, RotateCw } from "lucide-react";
+import { AlertTriangle, Check, Loader2, RotateCw } from "@/components/icons";
 
 import { Card } from "@/components/ui/card";
 import { GeneratingStatus, NODE_LABELS, progress, turnState, type GeneratingUserMessage } from "@/lib/chat/answer";

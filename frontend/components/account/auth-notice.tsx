@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert } from "@/components/icons";
 import { COPY } from "@/lib/copy";
 
 // /auth/me failed on the server side: say so; asking still works (as a guest-like turn without the account)

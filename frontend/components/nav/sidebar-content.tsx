@@ -1,6 +1,6 @@
 "use client";
 
-import { History, MessageSquarePlus, Settings } from "lucide-react";
+import { History, MessageSquarePlus, Settings } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -44,14 +44,14 @@ export function SidebarContent({ search }: { search?: ReactNode }) {
           const Item = n.href === "/main" ? "a" : Link;
           return (
             <Item key={n.href} href={n.href} className={cn(ITEM, n.active(pathname) ? ON : OFF)}>
-              <n.icon size={18} />
+              <n.icon size={18} className="text-accent-fg" />
               {n.label}
             </Item>
           );
         })}
         <p className="px-3 pt-6 pb-2 text-[11px] font-semibold tracking-wider text-mute uppercase">{COPY.nav.more}</p>
         <Link href={member ? "/settings" : "/login?next=%2Fsettings"} className={cn(ITEM, pathname === "/settings" ? ON : OFF)}>
-          <Settings size={18} />{COPY.nav.settings}
+          <Settings size={18} className="text-accent-fg" />{COPY.nav.settings}
         </Link>
       </nav>
       <div className="border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">

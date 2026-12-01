@@ -379,7 +379,7 @@ useEffect(() => {
 | 컴포넌트 | 파일 | 요점 |
 | --- | --- | --- |
 | 화면 뼈대 | `components/app-shell.tsx` | 4.1 참고 |
-| 사이드바 | `components/nav/sidebar-content.tsx` | 항목 `h-10 rounded-lg px-3 text-[14px] gap-3`, 아이콘 18px. 현재 항목 빛 막대(`before:` 2px `brand-fg` + `brand-500` 빛) |
+| 사이드바 | `components/nav/sidebar-content.tsx` | 항목 `h-10 rounded-lg px-3 text-[14px] gap-3`, 아이콘 18px `text-accent-fg`(로고 심볼과 같은 `brand-700` 계열, 글자는 `sub`). 현재 항목 빛 막대(`before:` 2px `brand-fg` + `brand-500` 빛) |
 | 헤더 검색 | `components/nav/search-form.tsx` | `lit h-10 rounded-xl px-3 text-sm`, 포커스 때 아이콘이 `accent-fg` |
 | 서랍 메뉴 | `components/nav/mobile-nav.tsx` | 768px 미만, Radix Dialog |
 
@@ -413,8 +413,10 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 
 ## 11. 아이콘
 
-- `lucide-react`만 쓴다. 다른 아이콘 세트나 이모지를 쓰지 않는다.
-- 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px. stroke는 기본(2), 로고 아이콘만 2.5.
+- KOSIS 아이콘 세트(`@/components/icons`, T3-75)만 쓴다. lucide·다른 세트·이모지를 쓰지 않는다. 이름은 lucide와 같다(`Search`, `History`, `KosisIcon` 타입 …).
+- 모양: 로고 심볼처럼 **꽉 찬 몸체에 세부를 파낸** 형태(계산기의 자판처럼: 말풍선·자물쇠·원 경고·방패 …)와, 로고 테두리처럼 **2px 둥근 선**(화살표·체크·꺾쇠·메뉴). 24px 격자, 둥근 모서리 2–3.5px, 두 덩어리 사이 틈 1.25px. `strokeWidth`는 받되 무시한다.
+- 원본: `frontend/assets/icons/*.svg`(디자인 도구용 에셋), React export는 `components/icons/index.ts`. 둘 다 `scripts/icons/build_icons.py`가 만든다(`uv run --with shapely python scripts/icons/build_icons.py`). 손으로 고치지 않고 스크립트의 도형을 고친다. 새 아이콘도 스크립트에 추가한다.
+- 크기: 버튼 안 16px(자동), 배지 안 12px, 링크 옆 13px, 사이드바·기능 타일 18px, 알림 원 안 19px.
 - 색은 글자색을 따른다(`currentColor`). 아이콘에 따로 색을 줄 때도 2장 토큰만 쓴다.
 - 로고: `public/logo/`의 SVG 4종(가로 `kosis-horizontal-color`, 세로 `kosis-stacked-color`, 심볼 `kosis-icon-color`, 정사각 `kosis-color`). 심볼+글자 자리에는 `components/brand-logo.tsx`(`BrandLogo`, 가로형, 기본 높이 32px)를 쓴다. 남색 글자라 어두운 바탕(운영자 사이드바)에서는 `bg-surface` 타일 위에 둔다. 로고를 그려 만들거나 색을 바꾸지 않는다. 로그인 화면의 원형 아이콘(`AuthShell`)은 로고가 아니다.
 - 카카오 마크: `bg-deep` 원 + `text-kakao` "K"(`kakao-mark.tsx`). 카카오 공식 로고를 다시 그리지 않는다.
@@ -457,7 +459,7 @@ PR을 열기 전에 하나씩 확인한다.
 - [ ] `.lit`은 7.1 허용 목록 안에서만 썼고, 그 요소에 `overflow-hidden`·`before:`/`after:`가 없다
 - [ ] 새 애니메이션은 reduced-motion에서 꺼진다
 - [ ] 숫자는 서버 문자열 그대로이고, 답에는 `SourceBlock`이 있다
-- [ ] 아이콘은 lucide, 크기는 11장 값이다
+- [ ] 아이콘은 KOSIS 세트(`@/components/icons`), 크기는 11장 값이다
 - [ ] 아래 명령이 모두 통과한다
 
 ```bash
@@ -497,5 +499,5 @@ bash scripts/verify.sh
 - `.lit`에 `overflow-hidden`·`before:`/`after:`, `.lit:focus-within`을 `@layer` 안으로 옮기기
 - hover로 위치·크기 바꾸기
 - 화면에서 숫자 다시 계산·반올림, 출처 없는 답 카드
-- 이모지, lucide 밖 아이콘, 로고 직접 그리기
+- 이모지, KOSIS 세트 밖 아이콘(lucide 포함), 로고 직접 그리기
 - 보라색 그라디언트, 왼쪽 색 테두리 카드, 새 서체

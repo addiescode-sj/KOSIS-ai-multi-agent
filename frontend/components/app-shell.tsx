@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "@/components/icons";
 import type { ReactNode } from "react";
 import { z } from "zod";
 

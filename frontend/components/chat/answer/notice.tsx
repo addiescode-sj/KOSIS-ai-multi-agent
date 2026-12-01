@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { KosisIcon } from "@/components/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
@@ -11,7 +11,7 @@ const TONES: Record<Tone | "brand", string> = {
   gray: "bg-surface-2 text-sub",
 };
 
-export function Notice({ icon: Icon, tone, title, children }: { icon: LucideIcon; tone: Tone | "brand"; title: string; children: ReactNode }) {
+export function Notice({ icon: Icon, tone, title, children }: { icon: KosisIcon; tone: Tone | "brand"; title: string; children: ReactNode }) {
   return (
     <div className="flex gap-4">
       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", TONES[tone])}><Icon size={19} /></span>

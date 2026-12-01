@@ -1,6 +1,6 @@
 "use client";
 
-import { WifiOff } from "lucide-react";
+import { WifiOff } from "@/components/icons";
 
 import { useOnline } from "@/lib/browser/use-online";
 import { ANSWER_ERRORS } from "@/lib/chat/errors";

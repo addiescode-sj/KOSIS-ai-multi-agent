@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons";
 
 import { citations } from "@/lib/chat/answer";
 import { COPY } from "@/lib/copy";

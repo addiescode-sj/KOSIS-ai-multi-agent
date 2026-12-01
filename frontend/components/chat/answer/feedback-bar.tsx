@@ -1,6 +1,6 @@
 "use client";
 
-import { ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ThumbsDown, ThumbsUp, X } from "@/components/icons";
 import { useState } from "react";
 import { cn } from "cn";
 

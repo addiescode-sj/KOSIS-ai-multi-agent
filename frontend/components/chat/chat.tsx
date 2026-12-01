@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, Calculator, FileCheck2, MessageSquareText, Sparkles } from "lucide-react";
+import { ArrowUp, Calculator, FileCheck2, MessageSquareText, Sparkles } from "@/components/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 

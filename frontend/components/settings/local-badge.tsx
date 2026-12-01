@@ -1,4 +1,4 @@
-import { MonitorSmartphone } from "lucide-react";
+import { MonitorSmartphone } from "@/components/icons";
 import { COPY } from "@/lib/copy";
 
 // Marks a setting the server does not keep yet (no API in the contract): it lives in this browser only

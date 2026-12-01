@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, History, LogOut, UserCog } from "lucide-react";
+import { ChevronDown, History, LogOut, UserCog } from "@/components/icons";
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import { useState } from "react";

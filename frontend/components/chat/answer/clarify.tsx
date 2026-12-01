@@ -1,4 +1,4 @@
-import { HelpCircle } from "lucide-react";
+import { HelpCircle } from "@/components/icons";
 
 import { Chip } from "@/components/ui/chip";
 import type { ChatResult } from "@/lib/chat/schemas";

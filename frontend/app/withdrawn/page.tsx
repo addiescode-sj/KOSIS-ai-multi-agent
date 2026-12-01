@@ -1,4 +1,4 @@
-import { UserX } from "lucide-react";
+import { UserX } from "@/components/icons";
 import Link from "next/link";
 
 import { AuthShell } from "@/components/account/auth-shell";

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square } from "@/components/icons";
 import { useState } from "react";
 
 import { QUESTION_MAX } from "@/lib/chat/schemas";

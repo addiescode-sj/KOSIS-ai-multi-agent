@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, RotateCw } from "lucide-react";
+import { CircleAlert, RotateCw } from "@/components/icons";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
