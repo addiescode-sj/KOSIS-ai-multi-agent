@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Activity, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";

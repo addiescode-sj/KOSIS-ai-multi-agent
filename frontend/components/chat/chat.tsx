@@ -2,13 +2,11 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowUp, Calculator, FileCheck2, MessageSquareText, Sparkles } from "lucide-react";
+import { ArrowUp } from "@/components/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { LazyScrollReveal } from "@/components/motion/lazy";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/use-me";
 import { useOnline } from "@/lib/browser/use-online";
 import { requestIdOf, threadIdOf } from "@/lib/chat/answer";
@@ -28,7 +26,6 @@ import type { Conversation } from "@/types/conversation";
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
 import { ErrorCard } from "./error-card";
-import { FeatureCard } from "./feature-card";
 import { ConversationHistory } from "./history/conversation-history";
 import { useAnswerScroll } from "./use-answer-scroll";
 import { COPY } from "@/lib/copy";
@@ -153,7 +150,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
     ? failed.status === 422 ? { title: "질문을 다시 확인해 주세요", text: error?.message ?? "" } : errorView(failed.code, error?.message)
     : online ? ANSWER_ERRORS.network_error : ANSWER_ERRORS.offline;
 
-  if (messages.length === 0) return <Home prefill={prefill} onSend={send} note={!member ? COPY.home.note.guest : keeps ? COPY.home.note.saved : COPY.home.note.off} />;
+  if (messages.length === 0) return <Home prefill={prefill} onSend={send} />;
 
   return (
     <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
@@ -185,66 +182,52 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   );
 }
 
-const FEATURES = [Calculator, FileCheck2, MessageSquareText].map((icon, i) => ({ icon, ...COPY.home.features[i] }));
-
-function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: string) => void; note: string }) {
+// Home: the headline, the question box and the example questions only (GPT-like). Left edge on the 2nd fine grid
+// line (80px into main) and top on the 1st (40px): main's padding p-4/md:p-8 + pl/pt below = 40/80px and 40px.
+function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) => void }) {
   const [text, setText] = useState(prefill ?? "");
   const lit = useLit();
   return (
     <AppShell>
-      <div className="lit-surface mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10" data-active>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-accent-fg">
-          <Sparkles size={13} />{COPY.home.badge}
-        </span>
-        <h2 className="mt-5 text-[28px] whitespace-normal leading-tight font-bold tracking-tight md:text-[34px]">
+      <div className="group/home flex max-w-[760px] flex-col pt-6 pl-6 md:pt-2 md:pl-12">
+        <h2 className="text-xl leading-tight font-bold tracking-tight whitespace-normal break-keep">
           {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
+          {/* the caret hands over to the box's own caret once it has focus */}
+          <span aria-hidden className="landing-caret group-has-[textarea:focus]/home:hidden" />
         </h2>
-        <p className="mt-4 text-[15px] text-sub">{COPY.home.lead}</p>
 
         {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
         <form onPointerMove={lit.onPointerMove} onSubmit={(e) => { e.preventDefault(); onSend(text); }}
-          className="lit group mt-10 w-full rounded-3xl p-3 text-left shadow-elev-2">
-            <textarea
-              rows={3}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                lit.typing(e);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  onSend(text);
-                }
-              }}
-              placeholder={COPY.home.placeholder}
-              aria-label={COPY.composer.label}
-              maxLength={QUESTION_MAX}
-              className="w-full resize-none bg-transparent px-3 pt-2 text-[15px] outline-none placeholder:text-mute"
-            />
-            <div className="flex items-center justify-between border-t border-line px-2 pt-3">
-              <span className="text-xs text-mute">{note}</span>
-              <Button type="submit" disabled={!text.trim()} className="duration-500 group-data-typing:shadow-glow-lg"><ArrowUp />{COPY.home.submit}</Button>
-            </div>
+          className="lit group mt-10 flex items-end gap-2 rounded-3xl p-2 pl-5 shadow-elev-2">
+          <textarea
+            rows={1}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              lit.typing(e);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                onSend(text);
+              }
+            }}
+            placeholder={COPY.home.placeholder}
+            aria-label={COPY.composer.label}
+            maxLength={QUESTION_MAX}
+            className="min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] outline-none placeholder:text-mute"
+          />
+          <button type="submit" disabled={!text.trim()} aria-label={COPY.composer.send}
+            className="flex size-10 cursor-pointer items-center justify-center rounded-xl bg-brand-600 text-white transition-shadow duration-500 hover:shadow-glow-sm active:bg-brand-700 group-data-typing:shadow-glow-lg disabled:cursor-default disabled:opacity-40 disabled:shadow-none">
+            <ArrowUp size={18} />
+          </button>
         </form>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => onSend(e)}
               className="cursor-pointer rounded-full border border-line bg-surface/60 px-3.5 py-1.5 text-[13px] text-sub backdrop-blur transition-[color,border-color,box-shadow] hover:border-brand-fg hover:text-ink hover:shadow-glow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg">
               {e}
             </button>
-          ))}
-        </div>
-
-        <div className="mt-14 grid w-full gap-4 text-left md:grid-cols-3">
-          {FEATURES.map((f) => (
-            <LazyScrollReveal key={f.t}>
-              <FeatureCard>
-                <span className="flex size-10 items-center justify-center rounded-xl bg-linear-to-b from-brand-500 to-brand-600 text-white shadow-[0_4px_12px_rgba(34,87,232,0.28)] transition-shadow duration-500 group-hover:shadow-glow-md"><f.icon size={18} /></span>
-                <h3 className="mt-4 text-[15px] font-semibold">{f.t}</h3>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-sub">{f.d}</p>
-              </FeatureCard>
-            </LazyScrollReveal>
           ))}
         </div>
       </div>

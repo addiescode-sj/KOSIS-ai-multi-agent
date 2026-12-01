@@ -1,6 +1,6 @@
 "use client";
 
-import { ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ThumbsDown, ThumbsUp, X } from "@/components/icons";
 import { useState } from "react";
 import { cn } from "cn";
 
@@ -73,7 +73,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
         )}
       </div>
       {open && shown && (
-        <div className="space-y-3 rounded-xl bg-canvas p-4" role="group" aria-label={COPY.feedback.groupLabel}>
+        <div className="glass-inset space-y-3 rounded-xl p-4" role="group" aria-label={COPY.feedback.groupLabel}>
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-medium">{shown === "up" ? COPY.feedback.whatGood : COPY.feedback.whatBad} <span className="font-normal text-mute">{COPY.feedback.optional}</span></p>
             <button type="button" aria-label={COPY.feedback.close} onClick={() => { mutation.reset(); setOpen(false); }}

@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 import type { ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";

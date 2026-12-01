@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons";
 
 import { citations } from "@/lib/chat/answer";
 import { COPY } from "@/lib/copy";
@@ -13,7 +13,7 @@ export function SourceBlock({ result, onOpen }: { result: ChatResult; onOpen?: (
   const list = citations(result);
   if (!list.length) return null;
   return (
-    <div className="rounded-xl bg-canvas px-4 py-3">
+    <div className="glass-inset rounded-xl px-4 py-3">
       <Label>{list.length > 1 ? COPY.result.sources(list.length) : COPY.result.source}</Label>
       <ul className="mt-1 divide-y divide-line">
         {list.map((c) => (

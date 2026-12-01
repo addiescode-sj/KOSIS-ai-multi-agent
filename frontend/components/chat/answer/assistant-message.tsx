@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons";
 import { useEffect } from "react";
 
 import { EnterCard } from "@/components/motion/enter-card";

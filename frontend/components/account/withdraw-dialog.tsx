@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "radix-ui";
 import { useState } from "react";

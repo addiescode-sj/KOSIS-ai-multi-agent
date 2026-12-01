@@ -1,7 +1,7 @@
 "use client";
 
 import { cva, type VariantProps } from "class-variance-authority";
-import { TriangleAlert, XIcon } from "lucide-react";
+import { TriangleAlert, XIcon } from "@/components/icons";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "cn";
@@ -13,7 +13,7 @@ import { COPY } from "@/lib/copy";
 // reaches the parts below it (a destructive dialog shows the warning mark above its title).
 
 const contentVariants = cva(
-  "fixed top-1/2 left-1/2 z-50 w-[calc(100%-3rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-surface p-6 shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+  "fixed top-1/2 left-1/2 z-50 w-[calc(100%-3rem)] -translate-x-1/2 -translate-y-1/2 glass-strong rounded-2xl p-6 shadow-elev-2 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
   {
     variants: { size: { sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg" } },
     defaultVariants: { size: "md" },

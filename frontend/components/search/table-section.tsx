@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink, Loader2, Table2 } from "lucide-react";
+import { ArrowRight, ExternalLink, Loader2, Table2 } from "@/components/icons";
 
 import { Card } from "@/components/ui/card";
 import { mergeTables, type TablesResult } from "@/lib/search/tables";

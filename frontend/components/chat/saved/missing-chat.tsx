@@ -1,4 +1,4 @@
-import { MessageSquareOff } from "lucide-react";
+import { MessageSquareOff } from "@/components/icons";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";

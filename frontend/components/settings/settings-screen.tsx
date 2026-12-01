@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, LogOut, UserX } from "lucide-react";
+import { ExternalLink, LogOut, UserX } from "@/components/icons";
 import { useState } from "react";
 
 import { AuthNotice } from "@/components/account/auth-notice";

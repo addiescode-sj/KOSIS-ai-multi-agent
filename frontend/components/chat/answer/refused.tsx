@@ -1,6 +1,6 @@
 import {
-  Ban, CalendarX2, CircleSlash, ListX, Scale, SearchX, Sigma, type LucideIcon,
-} from "lucide-react";
+  Ban, CalendarX2, CircleSlash, ListX, Scale, SearchX, Sigma, type KosisIcon,
+} from "@/components/icons";
 
 import { Chip } from "@/components/ui/chip";
 import { refusalReason, refusalTitle } from "@/lib/chat/answer";
@@ -11,7 +11,7 @@ import type { Ask } from "@/types/chat";
 import { Notice } from "./notice";
 import { COPY } from "@/lib/copy";
 
-const REASON_ICONS: Record<string, LucideIcon> = {
+const REASON_ICONS: Record<string, KosisIcon> = {
   no_period: CalendarX2, no_item: SearchX, class_mismatch: ListX, unit_mismatch: Scale,
   not_aggregatable: Sigma, causal: Ban, missing_value: CircleSlash, out_of_scope: SearchX,
 };
@@ -29,7 +29,7 @@ export function Refused({ result, onAsk }: { result: ChatResult; onAsk?: Ask }) 
         <p>{COPY.refused.retry}</p>
       </Notice>
       {suggest && onAsk && (
-        <div className="rounded-xl bg-canvas p-4">
+        <div className="glass-inset rounded-xl p-4">
           <p className="text-[13px] font-medium">{COPY.refused.suggest}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {EXAMPLES.slice(0, 2).map((e) => <Chip key={e} onClick={() => onAsk(e)}>{e}</Chip>)}

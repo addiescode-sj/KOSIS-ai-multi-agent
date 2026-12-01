@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleCheck, RotateCcw } from "lucide-react";
+import { Check, CircleCheck, RotateCcw } from "@/components/icons";
 import { useCallback, useState } from "react";
 import { cn } from "cn";
 
