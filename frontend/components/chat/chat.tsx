@@ -151,8 +151,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
 
   return (
     <AppShell title={titleOf(messages)} sub={!member ? COPY.chat.sub.guest : keeps || initial ? COPY.chat.sub.saved : COPY.chat.sub.off}>
-      {/* same left/top edge and width as Home, so the conversation starts where the headline was */}
-      <div className="lit-surface flex max-w-[760px] flex-col gap-5 pt-6 pl-6 md:pt-2 md:pl-12" data-active={lit || undefined}>
+      <div className="lit-surface flex flex-col gap-5" data-active={lit || undefined}>
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div key={m.id} className="flex justify-end">
@@ -177,14 +176,13 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   );
 }
 
-// Home: the headline, the question box and the example questions only (GPT-like). Left edge on the 2nd fine grid
-// line (80px into main) and top on the 1st (40px): main's padding p-4/md:p-8 + pl/pt below = 40/80px and 40px.
+// Home: the headline, the question box and the example questions only (GPT-like). Placed on the grid by AppShell.
 function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) => void }) {
   const [text, setText] = useState(prefill ?? "");
   const lit = useLit();
   return (
     <AppShell>
-      <div className="group/home flex max-w-[760px] flex-col pt-6 pl-6 md:pt-2 md:pl-12">
+      <div className="group/home flex flex-col">
         <h2 className="text-xl leading-tight font-bold tracking-tight whitespace-normal break-keep">
           {COPY.home.headline[0]}<span className="text-brand-fg">{COPY.home.headline[1]}</span>{COPY.home.headline[2]}
           {/* the caret hands over to the box's own caret once it has focus */}

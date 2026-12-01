@@ -52,7 +52,7 @@ export function SettingsScreen() {
   const { me } = member;
   return (
     <AppShell title={COPY.settings.title} sub={COPY.settings.sub}>
-      <div className="mx-auto max-w-3xl space-y-5">
+      <div className="space-y-5">
         <ProfileSection me={me} />
 
         <Section id="kakao" title={COPY.settings.kakao.title} desc={COPY.settings.kakao.desc}>

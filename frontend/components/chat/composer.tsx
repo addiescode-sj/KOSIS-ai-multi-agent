@@ -29,7 +29,7 @@ export function Composer({ busy, disabled = false, onSend, onStop, placeholder =
       {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
       <form
         onPointerMove={lit.onPointerMove}
-        className="lit group mx-auto flex w-full items-end gap-2 rounded-3xl p-2 pl-4 shadow-elev-2 md:w-[85%]"
+        className="lit group flex w-full items-end gap-2 rounded-3xl p-2 pl-4 shadow-elev-2"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
