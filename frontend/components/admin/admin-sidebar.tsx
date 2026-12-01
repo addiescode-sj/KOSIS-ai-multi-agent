@@ -32,10 +32,8 @@ export function AdminSidebarContent({ leaving, loggingOut, onLogout }: { leaving
   return (
     <>
       <div className="flex h-[72px] shrink-0 items-center gap-2.5 border-b border-white/10 px-6">
-        {/* the navy wordmark needs a light ground on the dark sidebar */}
-        <span className="rounded-lg bg-surface px-2 py-1">
-          <BrandLogo height={24} />
-        </span>
+        {/* the navy logo drawn white straight on the dark sidebar, no light box (T3-77) */}
+        <BrandLogo height={24} className="brightness-0 invert" />
         <p className="text-[11px] font-medium text-brand-300">Admin Console</p>
       </div>
       <nav aria-label="운영자 메뉴" className="flex-1 space-y-1 overflow-y-auto p-4">
