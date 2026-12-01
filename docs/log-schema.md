@@ -139,9 +139,9 @@ CREATE INDEX ix_request_logs_session_id ON request_logs (session_id);  -- T3-52:
 
 ## 3. 개인정보·보관 규칙
 
-- **원문이 들어가는 곳은 네 열뿐이다:** `request_logs.question`, 에이전트가 다시 쓴 질문 `request_rewrites.text`(T3-50, 15장), 화면 피드백 이벤트의 `ui_events.reason`(T3-48), `feedback.reason`(KOS-158). 모두 저장 전에 가린다(`kosis_store.masking.mask`).
-- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 옮기지 않는다. 예외 메시지, 검색 상위 표 목록, 실전 1의 `unresolved` 같은 값은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다.
-- **보관:** 90일이 지나면 원문 열만 NULL로 바꾼다. 행과 나머지 열은 남는다(`purge_questions`·`purge_rewrites`·`purge_feedback_reasons`, 한 번에 `purge_texts`, 다시 돌려도 결과가 같다). 실행 주기는 정제 배치(KOS-167)가 정한다.
+- **원문이 들어가는 곳은 다섯 열뿐이다:** `request_logs.question`, 에이전트가 다시 쓴 질문 `request_rewrites.text`(T3-50, 15장), 단계의 판단 이유 `request_spans.text`(T3-72, 17장), 화면 피드백 이벤트의 `ui_events.reason`(T3-48), `feedback.reason`(KOS-158). 모두 저장 전에 가린다(`kosis_store.masking.mask`).
+- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 통째로 옮기지 않는다. T3-72부터 툴마다 정한 허용 키만 `request_spans.detail`로 옮긴다(판단 결과·표 키·플래그, 17장). 검색 후보 표 키와 검색 점수는 공개 KOSIS 표 ID와 검색 모듈의 점수라 허용한다. 예외 메시지, 실전 1의 `unresolved`, 통계 값, 질문·답 문장은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다.
+- **보관:** 90일이 지나면 원문 열만 NULL로 바꾼다. 행과 나머지 열은 남는다(`purge_questions`·`purge_rewrites`·`purge_span_texts`·`purge_feedback_reasons`, 한 번에 `purge_texts`; 정제 배치는 `cleanup.purge_raw_text`; 다시 돌려도 결과가 같다). 실행 주기는 정제 배치(KOS-167)가 정한다.
 - **하네스·팀 트래픽:** `is_internal=true`, 원문은 저장하지 않는다(제약). 골든 문항·정답·문항 ID는 어느 열에도 넣지 않는다.
 - IP, 기기 식별자, 이름·연락처는 저장하지 않는다. `session_id`는 브라우저가 만든 임의 값이다.
 - Jaeger로 나가는 span 속성은 이 규칙 밖이다. 사용자 요청을 추적으로 내보낼 때도 같은 허용 목록을 쓰도록 KOS-170에서 맞춘다.
@@ -606,3 +606,51 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 - 플래너가 상황마다 더 싼 인덱스를 고른다. 흔한 결과를 한 쪽만 꺼낼 때는 `created_at` 인덱스를 최신순으로 읽는 편이 이미 싸서 새 인덱스를 쓰지 않는다.
 - 지금 실제 로그는 거의 없어 차이가 없다. 로그가 쌓이면 실제 데이터로 다시 재고, 피드백 조회가 느려지면 질문 행에 마지막 피드백 값을 붙이는 안(`plans/T3-52.md` 옵션 C)을 검토한다.
 
+## 17. 턴의 span 적재 (T3-72)
+
+`plans/T3-72.md` 옵션 B. 11/29 멘토링("파이프라인의 모든 구간을 저장해야 어느 구간에서 문제가 됐는지 판단할 수 있다")을 따른다. 질문 행과 다시 쓴 질문만으로는 실패한 질문이 어느 단계에서 갈렸는지 가릴 수 없었다. 그래서 턴의 span을 DB 행으로 쌓는다.
+
+### 17.1 `request_spans` — span 1개 = 1행 (마이그레이션 `0010_request_spans`)
+| 열 | 내용 |
+|---|---|
+| `request_id`, `seq` | 키. `seq` 0은 턴 루트 `invoke_agent`, 나머지는 시작 순서. 질문 행이 지워지면 함께 지워진다(CASCADE) |
+| `parent_seq` | 부모 span의 `seq` |
+| `name`, `kind`, `stage` | span 이름(128자까지), `turn`·`node`·`tool`·`llm`, 단계(`search`·`stat`·`chart`·`agent`, 2.1의 규칙) |
+| `start_ms`, `duration_ms` | 턴 시작부터의 시각, 걸린 시간 |
+| `status`, `error_type` | `ok`·`error`, `error.type`(64자까지). 예외 메시지는 넣지 않는다 |
+| `model`, `input_tokens`, `output_tokens` | LLM span의 모델·토큰 |
+| `detail` | 툴 span만. 허용 키(17.2). 원문 없음 |
+| `text`, `text_len` | 툴 span의 판단 이유와 다시 쓴 문장, 가린 값(2000자까지). 하네스 트래픽은 만들지 않음, 90일 뒤 NULL |
+
+### 17.2 툴별 허용 키 (`kosis_store.log_rows.TOOL_DETAIL`)
+| 툴 | `detail` | `text` |
+|---|---|---|
+| `classify_question` | 직전 표 키, 직전·되묻기 질문이 있었는지, intent, 해석 주체, 직전 표 재사용·이월·차트 여부, template, 거절 사유, 빠진 슬롯(지표·지역·기간만), 하위 질문 수·합치는 방법, 판단 단계 목록(step·action·by) | 단계별 `thought`, 이월로 다시 쓴 질문 |
+| `rewrite_question` | 이전 피드백 유무, 주체, 충분성 판단·주체, 빠진 슬롯 | 다시 쓴 질문, `thought`, 충분성 `thought` |
+| `retrieve_candidates` | 미리 검색 여부, 미룸 여부, 후보 수, 후보 표 키 10개 | — |
+| `search_tables` | route, 거절 사유, 고른 표 키, 후보 [표 키, 점수] 10개, 2차 리랭커 실패 여부 | — |
+| `summarize_stat` | 인자의 표 키·기간·시도·분류, outcome, 숫자 출처·검증 여부, 거절 사유 코드, 기본값을 쓴 항목 이름, 출처 표 ID | — |
+| `make_chart` | 표 키, 요청 종류, 그린 종류, 그렸는지 | — |
+| `combine_values` | 연산, 답 수 | — |
+| `review_answer` | 숫자 검증·차트 인자, 통과 여부, 검사 항목별 결과 | — |
+
+- 질문·답 문장은 읽지 않는다. 이미 `request_logs.question`에 있고, 사본은 90일 삭제를 늘릴 뿐이다.
+- 결과 모양이 바뀌어 읽지 못하면 그 span은 뼈대만 남는다. 툴 이름이 바뀌면 `tests/test_log_spans.py`가 잡는다.
+
+### 17.3 쓰기
+- 수집기(`TurnLogCollector.finish`)가 질문 행 → 다시 쓴 질문 행 → span 행 순서로 같은 쓰기 스레드에 넣는다(FK).
+- span 행 만들기가 실패해도 질문 행은 쓴다(`skipped_bad_spans`로 셈). 쓰기 실패는 `failed_request_spans`로 센다.
+- 턴이 끝난 뒤에 끝나는 span(답이 끝날 때까지 돌던 미리 검색)은 버리고 `late_span`으로 센다. 끝난 턴 256개를 기억한다.
+- **로그 버전은 3 그대로다.** 질문 행 모양은 바뀌지 않았다. 화면 이벤트가 같은 번호를 검사하므로, 번호를 올리면 배포된 프론트의 이벤트가 모두 거절된다.
+
+### 17.4 조회 예
+```sql
+-- 2차 리랭커가 실패한 채 답한 턴과 그 턴이 고른 표
+SELECT l.request_id, l.question, s.detail->'picked' AS picked
+FROM request_spans s JOIN request_logs l USING (request_id)
+WHERE s.name = 'execute_tool search_tables' AND (s.detail->>'stage2_failed')::boolean;
+
+-- 질문 이해 판단이 LLM 없이 넘어간 턴
+SELECT request_id FROM request_spans
+WHERE name = 'execute_tool classify_question' AND detail->'steps'->0->>'by' = 'none';
+```
