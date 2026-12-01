@@ -252,6 +252,143 @@
   background-color: var(--color-surface);
 }
 
+/* ── Blueprint marks on the app shell (T3-75, the landing key visual carried into the customer screens) ──────────────
+   .ruler-x / .ruler-y   ruler ticks along the header's bottom edge / the sidebar's right edge (minor 8px, major 40px)
+   .blueprint-ground     the landing grid behind the content, fading out downward so it never competes with answers */
+@layer components {
+  .ruler-x,
+  .ruler-y {
+    position: relative;
+    --tick: color-mix(in srgb, var(--color-brand-300) 55%, transparent);
+  }
+  .ruler-x::after,
+  .ruler-y::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+  .ruler-x::after {
+    inset: auto 0 0 0;
+    height: 9px;
+    background:
+      linear-gradient(90deg, var(--tick) 1px, transparent 1px) left bottom / 40px 9px repeat-x,
+      linear-gradient(90deg, var(--tick) 1px, transparent 1px) left bottom / 8px 4px repeat-x;
+  }
+  /* starts on the grid's top edge (--bp-oy = main's viewport top, kept by BlueprintCursor while scrolling) */
+  .ruler-y::after {
+    inset: 0 0 0 auto;
+    width: 9px;
+    background:
+      linear-gradient(var(--tick) 1px, transparent 1px) right 0 top var(--bp-oy, 72px) / 9px 40px repeat-y,
+      linear-gradient(var(--tick) 1px, transparent 1px) right 0 top var(--bp-oy, 72px) / 4px 8px repeat-y;
+    mask-image: linear-gradient(transparent var(--bp-oy, 72px), #000 var(--bp-oy, 72px));
+  }
+
+  /* pointer measuring: the snapped grid lines darken, the matching ruler ticks grow and light up */
+  .ruler-x::before,
+  .ruler-y::before,
+  .blueprint-cursor::before,
+  .blueprint-cursor::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    background: var(--color-brand-500);
+    opacity: 0;
+    transition:
+      opacity 240ms var(--lit-ease),
+      left 120ms var(--lit-ease),
+      top 120ms var(--lit-ease);
+  }
+  .ruler-x::before {
+    bottom: 0;
+    left: var(--bp-cx, 0);
+    width: 1px;
+    height: 16px;
+    box-shadow: 0 0 8px var(--color-brand-500);
+  }
+  .ruler-y::before {
+    right: 0;
+    top: calc(var(--bp-oy, 72px) + var(--bp-cy, 0px));
+    width: 16px;
+    height: 1px;
+    box-shadow: 0 0 8px var(--color-brand-500);
+  }
+  .blueprint-cursor {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .blueprint-cursor::before {
+    inset: 0 auto;
+    left: var(--bp-cx, 0);
+    width: 1px;
+  }
+  .blueprint-cursor::after {
+    inset: auto 0;
+    top: var(--bp-cy, 0);
+    height: 1px;
+  }
+  [data-bp-active] .ruler-x::before,
+  [data-bp-active] .ruler-y::before {
+    opacity: 1;
+  }
+  [data-bp-active] .blueprint-cursor::before,
+  [data-bp-active] .blueprint-cursor::after {
+    opacity: 0.45;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ruler-x::before,
+    .ruler-y::before,
+    .blueprint-cursor::before,
+    .blueprint-cursor::after {
+      transition: none;
+    }
+  }
+
+  .blueprint-ground {
+    position: relative;
+    isolation: isolate;
+  }
+  .blueprint-ground::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--color-brand-300) 20%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--color-brand-300) 20%, transparent) 1px, transparent 1px),
+      linear-gradient(color-mix(in srgb, var(--color-brand-300) 14%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--color-brand-300) 14%, transparent) 1px, transparent 1px);
+    /* coarse 200px over fine 40px; the fine lines meet the header ruler's major ticks */
+    background-size: 200px 200px, 200px 200px, 40px 40px, 40px 40px;
+    mask-image: linear-gradient(to bottom, #000, transparent 70vh);
+  }
+  /* the light under the pointer: a brand wash and a darker copy of the grid, only inside a circle at --bp-px/--bp-py */
+  .blueprint-ground::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--color-brand-300) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--color-brand-300) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(color-mix(in srgb, var(--color-brand-300) 35%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--color-brand-300) 35%, transparent) 1px, transparent 1px),
+      linear-gradient(color-mix(in srgb, var(--color-brand-100) 70%, transparent));
+    background-size: 200px 200px, 200px 200px, 40px 40px, 40px 40px, auto;
+    mask-image: radial-gradient(280px circle at var(--bp-px, -999px) var(--bp-py, -999px), #000, transparent 70%);
+    opacity: 0;
+    transition: opacity 480ms var(--lit-ease);
+  }
+  [data-bp-active] .blueprint-ground::after {
+    opacity: 1;
+  }
+}
+
 /* ── Landing page (`/`, T3-75, the Blueprint concept on Light Glow tokens) ────────────────────────────────────────
    The city drawing is the alpha of /landing/city-sketch.webp used as a mask and painted with brand tokens; the
    darker copy shows only inside a circle under the pointer (--px/--py from HeroSketch), the light answering the

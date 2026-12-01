@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { AccountMenu } from "@/components/account/account-menu";
+import { BlueprintCursor } from "@/components/blueprint-cursor";
 import { KakaoLoginButton } from "@/components/account/kakao-login-button";
 import { LazyScrollProgress } from "@/components/motion/lazy";
 import { MobileNav } from "@/components/nav/mobile-nav";
@@ -32,13 +33,13 @@ export function AppShell({ title, sub, actions, query, children }: {
   // from 768px up the header button folds the sidebar away; kept in this browser across visits
   const [collapsed, setCollapsed] = usePersisted("kosis.sidebar-collapsed.v1", z.boolean(), { area: "local", fallback: false });
   return (
-    <div className="flex min-h-dvh">
+    <div data-blueprint className="flex min-h-dvh">
       <LazyScrollProgress />
       <aside
         id="sidebar"
         inert={collapsed}
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none md:block",
+          "ruler-y sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none md:block",
           collapsed ? "w-0" : "w-64 border-r",
         )}
       >
@@ -46,7 +47,7 @@ export function AppShell({ title, sub, actions, query, children }: {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <OfflineNotice />
-        <header className="sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur md:gap-4 md:px-8">
+        <header className="ruler-x sticky top-0 z-20 flex h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur md:gap-4 md:px-8">
           <MobileNav query={query} />
           <button
             type="button"
@@ -67,7 +68,10 @@ export function AppShell({ title, sub, actions, query, children }: {
           <SearchForm query={query} className="hidden w-72 lg:flex" />
           {member ? <AccountMenu /> : auth.status === "guest" && <KakaoLoginButton size="sm">{COPY.nav.login}</KakaoLoginButton>}
         </header>
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <main className="blueprint-ground flex-1 p-4 md:p-8">
+          <BlueprintCursor />
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -192,7 +192,7 @@ function Home({ prefill, onSend, note }: { prefill?: string; onSend: (text: stri
   const lit = useLit();
   return (
     <AppShell>
-      <div className="lit-surface mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10" data-active>
+      <div className="mx-auto flex max-w-3xl flex-col items-center pt-6 text-center md:pt-10">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-accent-fg">
           <Sparkles size={13} />{COPY.home.badge}
         </span>
