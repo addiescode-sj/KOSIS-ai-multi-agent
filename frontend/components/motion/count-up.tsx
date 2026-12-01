@@ -54,7 +54,7 @@ export function CountUp({ target, live, duration = COUNT_UP_SECONDS }: { target:
 
   const counting = run && !done && frame !== null;
   return (
-    <span ref={box} className="relative inline-block tabular-nums">
+    <span ref={box} className="relative inline-block font-mono tabular-nums">
       <span className={counting ? "invisible" : undefined}>{value}</span>
       {counting && (
         <>

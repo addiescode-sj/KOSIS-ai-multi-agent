@@ -9,13 +9,13 @@ export function AuthShell({ icon: Icon = ChartNoAxesColumn, tone = "bg-brand-600
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6">
       <div className="w-full max-w-[420px] glass rounded-2xl p-10 text-center">
         <span className={cn("mx-auto flex size-12 items-center justify-center rounded-full", tone)}>
           <Icon size={22} strokeWidth={2.25} />
         </span>
         {children}
       </div>
-    </div>
+    </main>
   );
 }

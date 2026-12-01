@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 const STEP = 40; // fine grid line spacing of .blueprint-ground (globals.css)
 const IDLE_MS = 120; // no pointer move for this long counts as "stopped"
+const CONTROLS = "a, button, input, textarea, select, label, [role=button], [role=tab], form.lit";
 
 // Pointer "measuring" on the blueprint ground (T3-75): while the pointer moves ([data-bp-live]) the grid around it
 // darkens and the grid lines and ruler ticks at the nearest grid point light up, following it every frame. When it
@@ -39,6 +40,14 @@ export function BlueprintCursor() {
     };
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
+      // over a control the control shows its own hover; the measuring marks would compete with it
+      if (e.target instanceof Element && e.target.closest(CONTROLS)) {
+        clearTimeout(idle);
+        stop();
+        root.setAttribute("data-bp-off", ""); // cut at once, no fade: the control's dotted outline takes over
+        return;
+      }
+      root.removeAttribute("data-bp-off");
       pointer = { x: e.clientX, y: e.clientY };
       schedule();
       root.setAttribute("data-bp-live", "");

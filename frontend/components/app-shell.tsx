@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { PanelLeftClose, PanelLeftOpen } from "@/components/icons";
+import { MessageSquarePlus, PanelLeftClose, PanelLeftOpen } from "@/components/icons";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -10,6 +10,7 @@ import { BlueprintCursor } from "@/components/blueprint-cursor";
 import { KakaoLoginButton } from "@/components/account/kakao-login-button";
 import { MobileNav } from "@/components/nav/mobile-nav";
 import { OfflineNotice } from "@/components/offline-notice";
+import { SkipLink } from "@/components/skip-link";
 import { HeaderSearch } from "@/components/nav/header-search";
 import { SidebarContent } from "@/components/nav/sidebar-content";
 import { useAuth } from "@/lib/auth/use-me";
@@ -35,6 +36,7 @@ export function AppShell({ title, sub, actions, query, width = PageWidth.TEXT, c
   const [collapsed, setCollapsed] = usePersisted("kosis.sidebar-collapsed.v1", z.boolean(), { area: "local", fallback: false });
   return (
     <div data-blueprint className="flex min-h-dvh">
+      <SkipLink />
       <aside
         id="sidebar"
         inert={collapsed}
@@ -68,10 +70,18 @@ export function AppShell({ title, sub, actions, query, width = PageWidth.TEXT, c
             {sub && <p className="truncate text-xs text-mute">{sub}</p>}
           </div>
           {actions}
+          {/* A plain link, like the sidebar's: /main swaps its URL to /chat/<id> in place, so a client-side
+              navigation to /main could land on the same, already-filled page */}
+          <a href="/main" aria-label={COPY.nav.newChat} title={COPY.nav.newChat}
+            className="-mr-1.5 flex size-10 shrink-0 items-center justify-center rounded-lg text-accent-fg hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-4 focus-visible:ring-brand-fg/70 focus-visible:outline-none">
+            <MessageSquarePlus size={20} />
+          </a>
           <HeaderSearch query={query} />
           {member ? <AccountMenu /> : auth.status === "guest" && <KakaoLoginButton size="sm">{COPY.nav.login}</KakaoLoginButton>}
         </header>
-        <main className="blueprint-ground flex-1 p-4 md:p-8">
+        {/* overflow-x-clip: the conversation's glow (.lit-surface) reaches past the padding below 768px (WCAG 1.4.10 reflow,
+            T3-78); clip, unlike hidden, keeps the sticky question box working */}
+        <main id="main" tabIndex={-1} className="blueprint-ground flex-1 overflow-x-clip p-4 outline-none md:overflow-x-visible md:p-8">
           <BlueprintCursor />
           <div className={cn(PAGE_COLUMN, width)}>{children}</div>
         </main>

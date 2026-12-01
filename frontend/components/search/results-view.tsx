@@ -41,7 +41,7 @@ export function ResultsView({ q, convs, tables }: { q: string; convs: Conversati
           </Tabs.Trigger>
         ))}
       </Tabs.List>
-      <Tabs.Content value="all" className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
+      <Tabs.Content value="all" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <ConversationSection convs={convs} q={q} />
         <TableSection tables={tables} q={q} />
       </Tabs.Content>
