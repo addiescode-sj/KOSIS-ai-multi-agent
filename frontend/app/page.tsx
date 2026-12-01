@@ -17,7 +17,7 @@ export default function Page() {
       <link rel="preload" as="image" href="/landing/city-sketch.webp" type="image/webp" />
       <LandingHeader />
       <LandingHero />
-      <LazyStory t={{ storyEyebrow: t.storyEyebrow, storyCaption: t.storyCaption, storyScroll: t.storyScroll }} label={t.storyLabel} />
+      <LazyStory t={{ storyEyebrow: t.storyEyebrow, storyCaption: t.storyCaption, storyScroll: t.storyScroll, storyHint: t.storyHint }} label={t.storyLabel} />
       <LandingFooter />
     </div>
   );

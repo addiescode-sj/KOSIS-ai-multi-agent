@@ -1,4 +1,5 @@
 import { Card } from "@/components/ui/card";
+import { DotLoader } from "@/components/ui/dot-loader";
 import { EMPTY_MESSAGE, ListBody as Body, emptyReasonOf, listBodyOf } from "@/lib/chat/list-view";
 import type { ChatList } from "@/lib/chat/use-chat-list";
 import type { ConversationItem } from "@/types/account";
@@ -18,7 +19,7 @@ export function ListBody({ list, shown, onDelete }: {
     case Body.ERROR:
       return <Card className={`${MESSAGE_CARD} text-danger`}>{list.error}</Card>;
     case Body.LOADING:
-      return <Card className={`${MESSAGE_CARD} text-sub`}>{COPY.list.loading}</Card>;
+      return <DotLoader label={COPY.list.loading} />;
     case Body.ITEMS:
       return (
         <Card className="divide-y divide-line">

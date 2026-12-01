@@ -8,6 +8,7 @@ export const COPY = {
     name: "KOSIS 통계 AI",
     description:
       "궁금한 통계를 평소 말로 물어보세요. KOSIS 통계표에서 정확한 수치를 찾아 출처와 함께 알려 드려요.",
+    loading: "화면을 불러오고 있어요…",
   },
 
   // ── Landing (`/`, T3-75) ───────────────────────────────────────────────────────────────────────────────────────
@@ -15,18 +16,29 @@ export const COPY = {
     eyebrow: "A BLUEPRINT FOR BETTER ANSWERS",
     sheet: "KOSIS / NATIONAL STATISTICS / SHEET 01",
     headline: ["대한민국의 지금,", "정확한 숫자로", "그려내다"] as const,
-    lead: ["궁금한 통계 질문을 물어보시면,", "국가통계 원표에서 수치를 확인하고", "출처까지 한 장의 도면처럼 펼쳐 보여 드려요."] as const,
+    lead: [
+      "궁금한 통계 질문을 물어보시면,",
+      "국가통계 원표에서 수치를 확인하고",
+      "출처까지 한 장의 도면처럼 펼쳐 보여 드려요.",
+    ] as const,
     ask: "질문하러 가기",
-    trace: ["> QUESTION → TABLE → CALCULATION → SOURCE", "> Every number has a place it came from_"] as const,
+    trace: [
+      "> QUESTION → TABLE → CALCULATION → SOURCE",
+      "> Every number has a place it came from_",
+    ] as const,
     samples: "통계 예시 선택",
     verified: "VERIFIED DATA POINT",
     source: "출처",
     openSource: "원표 보기",
     storyLabel: "국가통계 질문 예시",
-    storyEyebrow: "KOSIS / QUESTIONS IN MOTION",
+    storyEyebrow: "KOSIS / QUESTIONS",
     storyCaption: "우리가 통계에 묻는 것들",
     storyScroll: "SCROLL TO DRAW THE NEXT QUESTION ↓",
-    footIntro: ["HOW THE ANSWER IS DRAWN", "질문에서 출처까지, 한눈에."] as const,
+    storyHint: "스크롤해 보세요",
+    footIntro: [
+      "HOW THE ANSWER IS DRAWN",
+      "질문에서 출처까지, 한눈에.",
+    ] as const,
     steps: [
       { tag: "01 / ASK", text: "궁금한 통계를 평소 말로 질문" },
       { tag: "02 / VERIFY", text: "국가통계 원표에서 수치 확인" },
@@ -248,6 +260,7 @@ export const COPY = {
     },
     newChat: "새 대화",
     loading: "대화 목록을 불러오고 있어요…",
+    searching: "대화를 찾고 있어요…",
     empty: {
       none: "아직 저장된 대화가 없어요. 새 대화에서 궁금한 통계를 물어보세요.",
       noMatchSoFar: "지금까지 불러온 대화에는 맞는 대화가 없어요.",

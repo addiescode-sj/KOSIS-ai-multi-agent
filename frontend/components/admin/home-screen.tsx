@@ -1,5 +1,6 @@
 "use client";
 
+import { DotLoader } from "@/components/ui/dot-loader";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { cn } from "cn";
@@ -22,7 +23,7 @@ export function HomeScreen() {
   const { data, isPending } = useQuery(homeQuery());
   return (
     <AdminShell title="운영 홈" sub="오늘 0시(KST)부터 지금까지 · 1분마다 다시 읽음">
-      {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Body h={data.data} /> : <ReadFailure {...data} />)}
+      {isPending ? <DotLoader label="불러오는 중…" /> : data && (data.ok ? <Body h={data.data} /> : <ReadFailure {...data} />)}
     </AdminShell>
   );
 }
