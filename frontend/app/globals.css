@@ -109,15 +109,17 @@
   --lit-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Glass (T3-75): every container box is translucent white over the page haze. Not color tokens on purpose — they are
-     translucent, so they live here and only the .glass* classes below use them. glass-bottom 0.58 is the floor: mute
-     keeps 4.5:1 even over the brand-200 edge of the haze. */
-  --glass-top: rgba(255, 255, 255, 0.7);
-  --glass-bottom: rgba(255, 255, 255, 0.58);
-  --glass-strong-top: rgba(255, 255, 255, 0.92);
-  --glass-strong-bottom: rgba(255, 255, 255, 0.72);
-  --glass-inset: rgba(255, 255, 255, 0.78);
+     translucent, so they live here and only the .glass* classes below use them. Clear glass: thin fill and a 3px blur so
+     the blueprint grid behind still reads through. The haze peaks at brand-100, so mute keeps 4.59:1 at glass-bottom 0.3
+     (and 4.5:1 down to 0.2); a brand-200 haze would drop it to 4.03. */
+  --glass-top: rgba(255, 255, 255, 0.45);
+  --glass-bottom: rgba(255, 255, 255, 0.3);
+  --glass-strong-top: rgba(255, 255, 255, 0.85);
+  --glass-strong-bottom: rgba(255, 255, 255, 0.7);
+  --glass-inset: rgba(255, 255, 255, 0.6);
   --glass-edge: rgba(255, 255, 255, 0.8);
-  --glass-blur: blur(18px) saturate(160%);
+  --glass-blur: blur(3px) saturate(160%);
+  --glass-strong-blur: blur(16px) saturate(160%);
 }
 
 @layer base {
@@ -126,10 +128,10 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    /* the light glass refracts: brand-200 → brand-100 haze at both side edges of the canvas */
+    /* the light glass refracts: a brand-100 haze at both side edges of the canvas (not brand-200: see --glass-bottom) */
     background-image:
-      radial-gradient(42% 75% at 0% 45%, var(--color-brand-200), var(--color-brand-100) 40%, transparent 75%),
-      radial-gradient(42% 75% at 100% 45%, var(--color-brand-200), var(--color-brand-100) 40%, transparent 75%);
+      radial-gradient(42% 75% at 0% 45%, var(--color-brand-100), transparent 75%),
+      radial-gradient(42% 75% at 100% 45%, var(--color-brand-100), transparent 75%);
     background-attachment: fixed;
     /* Korean breaks between words; a single long token (URL, table id) still wraps instead of overflowing */
     word-break: keep-all;
@@ -174,6 +176,8 @@
   }
   .glass-strong {
     background-image: linear-gradient(180deg, var(--glass-strong-top), var(--glass-strong-bottom));
+    -webkit-backdrop-filter: var(--glass-strong-blur);
+    backdrop-filter: var(--glass-strong-blur);
   }
   .glass-inset {
     background-image: linear-gradient(180deg, var(--glass-inset), var(--glass-top));
