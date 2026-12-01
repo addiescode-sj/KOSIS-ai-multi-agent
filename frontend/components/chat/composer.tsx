@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square } from "@/components/icons";
 import { useState } from "react";
 
 import { QUESTION_MAX } from "@/lib/chat/schemas";
@@ -24,7 +24,8 @@ export function Composer({ busy, disabled = false, onSend, onStop, placeholder =
     setText("");
   }
   return (
-    <div className="sticky bottom-0 bg-gradient-to-t from-canvas via-canvas to-transparent pt-6 pb-2">
+    // no fill of its own: a solid canvas fade would show as a box over the blueprint grid; the glass form is enough
+    <div className="sticky bottom-0 pt-6 pb-2">
       {/* .lit: the edge lights on focus and runs faster while typing (T3-71) */}
       <form
         onPointerMove={lit.onPointerMove}

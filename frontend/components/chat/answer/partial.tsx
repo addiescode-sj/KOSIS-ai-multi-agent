@@ -1,4 +1,4 @@
-import { CircleCheck, CircleSlash } from "lucide-react";
+import { CircleCheck, CircleSlash } from "@/components/icons";
 
 import { displayText } from "@/lib/chat/answer";
 import type { ChatResult } from "@/lib/chat/schemas";

@@ -191,9 +191,11 @@ def test_every_turn_becomes_one_row(store):
     http.post("/chat", json={"question": "2031년은?", "thread_id": "t1", "input_method": "clarify_option",
                              "session_id": sid})  # T3-51: only the session that started t1 continues it
     turns += 2
+    collector.force_flush()  # each _service has its own writer thread: flush before it is replaced (CI flake 3 == 4)
     http, provider, collector = _service(store, _graph("refuse"))
     http.post("/chat/stream", json={"question": "오늘 날씨", "thread_id": "t2"})
     turns += 1
+    collector.force_flush()
     http, provider, collector = _service(store, _graph(summarize_fn=failing))
     http.post("/chat/stream", json={"question": "전년 대비", "thread_id": "t3"})
     turns += 1

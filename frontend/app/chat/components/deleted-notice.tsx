@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { CircleCheck } from "@/components/icons";
 import { COPY } from "@/lib/copy";
 
 // Shown on the /chat list after a conversation was deleted

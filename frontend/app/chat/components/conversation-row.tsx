@@ -1,4 +1,4 @@
-import { MessageSquare, Trash2 } from "lucide-react";
+import { MessageSquare, Trash2 } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 

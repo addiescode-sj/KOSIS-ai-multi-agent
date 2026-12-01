@@ -1,4 +1,4 @@
-import { MessageSquare } from "lucide-react";
+import { MessageSquare } from "@/components/icons";
 import Link from "next/link";
 
 import { Card } from "@/components/ui/card";

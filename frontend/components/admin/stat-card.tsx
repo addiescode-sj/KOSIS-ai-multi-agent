@@ -1,4 +1,4 @@
-import { MessageSquare, ShieldX, Target, ThumbsUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { MessageSquare, ShieldX, Target, ThumbsUp, TrendingDown, TrendingUp, type KosisIcon } from "@/components/icons";
 import { cn } from "cn";
 
 import { numberPart, signed } from "@/lib/admin/format";
@@ -6,7 +6,7 @@ import type { StatKey, StatView } from "@/lib/admin/view";
 
 import { CountNumber } from "./count-number";
 
-const ICON: Record<StatKey, LucideIcon> = {
+const ICON: Record<StatKey, KosisIcon> = {
   questions: MessageSquare,
   refusal_rate: ShieldX,
   accuracy: Target,

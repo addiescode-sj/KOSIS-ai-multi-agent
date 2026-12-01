@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Lock } from "@/components/icons";
 import { cn } from "cn";
 
 export function ReadOnlyField({ label, value, missing }: { label: string; value: string; missing?: boolean }) {

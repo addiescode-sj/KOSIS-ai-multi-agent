@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Cloud, Trash2 } from "lucide-react";
+import { ArrowRight, Cloud, Trash2 } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "cn";

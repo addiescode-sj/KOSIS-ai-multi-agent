@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@/components/icons";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -27,8 +27,8 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
 }) {
   const kind = answerKind(result);
   return (
-    // lit-solid: the answer being read (focus inside: copy, source link, feedback) lights its edge (T3-71)
-    <Card className="lit lit-solid space-y-5 p-6 shadow-elev-1">
+    // glass .lit: the answer being read (focus inside: copy, source link, feedback) lights its edge (T3-71)
+    <Card className="lit space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           {result.reused_table && <Badge variant="blue">{COPY.result.badge.reusedTable}</Badge>}

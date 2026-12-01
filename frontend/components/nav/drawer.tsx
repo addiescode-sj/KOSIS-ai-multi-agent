@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Menu, X } from "@/components/icons";
 import { Dialog } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "cn";
@@ -47,7 +47,7 @@ export function Drawer({ title, contentClassName, closeClassName, triggerClassNa
           onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}
           className={cn(
             "fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col shadow-2xl duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none md:hidden",
-            contentClassName ?? "bg-surface",
+            contentClassName ?? "glass-strong",
           )}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
