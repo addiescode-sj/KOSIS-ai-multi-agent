@@ -47,3 +47,11 @@ export const sec = (ms: number | null | undefined) => (ms == null ? "–" : `${s
 /** Cut a long text for a list cell: "…" when cut, `empty` when there is none */
 export const cut = (text: string | null | undefined, n: number, empty = "(보관 기간 지남)") =>
   !text ? empty : text.length <= n ? text : `${text.slice(0, n)}…`;
+
+/** Which of n axis labels to draw so at most `max` show (T3-77: 30 dates ran into each other): evenly spaced,
+ *  always the first and the last. */
+export function tickIndexes(n: number, max = 7): number[] {
+  if (n <= max) return Array.from({ length: n }, (_, i) => i);
+  const step = (n - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => Math.round(i * step));
+}

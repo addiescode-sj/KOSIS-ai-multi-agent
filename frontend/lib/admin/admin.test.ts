@@ -1,10 +1,29 @@
 import { expect, test } from "@jest/globals";
 
-import { apiQuery, DEFAULT_FILTER, filterFrom, filterQuery, kstToday, rangeOf } from "./filter.ts";
+import { apiQuery, DEFAULT_FILTER, filterFrom, filterQuery, kstToday, metricsQuery, rangeOf, TABS, tabFrom } from "./filter.ts";
 import { countFrame } from "../motion/count-up.ts";
-import { count, dotDate, numberPart, sec, secPart, share, shortDate, signed, withUnit } from "./format.ts";
+import { count, dotDate, numberPart, sec, secPart, share, shortDate, signed, tickIndexes, withUnit } from "./format.ts";
 import { AdminMetrics } from "./schemas.ts";
 import { toView } from "./view.ts";
+
+test("tab: read from the address, unknown or missing is summary, summary stays out of the address (T3-77)", () => {
+  expect(tabFrom({})).toBe("summary");
+  expect(tabFrom({ tab: "usage" })).toBe("usage");
+  expect(tabFrom({ tab: ["cost", "quality"] })).toBe("cost");
+  expect(tabFrom({ tab: "요약" })).toBe("summary");
+  expect(metricsQuery(DEFAULT_FILTER, "summary")).toBe(filterQuery(DEFAULT_FILTER));
+  for (const t of TABS) {
+    const back = new URLSearchParams(metricsQuery(DEFAULT_FILTER, t));
+    expect([tabFrom(back), filterFrom(back)]).toEqual([t, DEFAULT_FILTER]);
+  }
+});
+
+test("axis labels: at most 7, evenly spaced, first and last kept (T3-77)", () => {
+  expect(tickIndexes(5)).toEqual([0, 1, 2, 3, 4]);
+  expect(tickIndexes(30)).toEqual([0, 5, 10, 15, 19, 24, 29]);
+  expect(tickIndexes(7)).toHaveLength(7);
+  expect(tickIndexes(0)).toEqual([]);
+});
 
 test("filter: read from the address, unknown or missing values fall back to the default", () => {
   expect(filterFrom({})).toEqual(DEFAULT_FILTER);

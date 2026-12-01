@@ -4,11 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import { filterQuery } from "@/lib/admin/filter";
+import { filterQuery, metricsQuery, type Tab } from "@/lib/admin/filter";
 import { dashboardQuery } from "@/lib/admin/queries";
 import type { AdminFilter } from "@/lib/admin/schemas";
 
@@ -20,11 +20,18 @@ import { ReadStatus } from "./read-status";
 
 // `/admin/metrics`: the metrics dashboard over the operator app's real numbers (T3-66). Read in the browser only
 // (the operator app sees the login cookie on the same origin; no server prefetch). A new filter changes the address.
-export function DashboardScreen({ filter }: { filter: AdminFilter }) {
+// The tab (T3-77) changes at once in the screen and only rewrites the address (history.replaceState, which Next's
+// router picks up): no server round trip, the numbers stay as read. A new filter keeps the tab.
+export function DashboardScreen({ filter, tab: initialTab }: { filter: AdminFilter; tab: Tab }) {
   const { data, isPending } = useQuery(dashboardQuery(filter));
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const apply = (f: AdminFilter) => startTransition(() => router.replace(`${ADMIN_METRICS}?${filterQuery(f)}`, { scroll: false }));
+  const [tab, setTab] = useState(initialTab);
+  const apply = (f: AdminFilter) => startTransition(() => router.replace(`${ADMIN_METRICS}?${metricsQuery(f, tab)}`, { scroll: false }));
+  const pick = (t: Tab) => {
+    setTab(t);
+    window.history.replaceState(null, "", `${ADMIN_METRICS}?${metricsQuery(filter, t)}`);
+  };
   const range = data?.ok ? `${data.data.range.start} ~ ${data.data.range.end}` : null;
   return (
     <AdminShell
@@ -38,9 +45,9 @@ export function DashboardScreen({ filter }: { filter: AdminFilter }) {
       }
     >
       <div className={cn("space-y-6 transition-opacity", (pending || isPending) && "opacity-60")} aria-busy={pending || isPending}>
-        <FilterBar filter={filter} onChange={apply} />
+        <FilterBar filter={filter} onChange={apply} tab={tab} onTab={pick} />
         {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
-        {isPending ? <p className="text-sm text-mute">지표를 불러오는 중…</p> : data && (data.ok ? <DashboardBody d={data.data} /> : <ReadFailure {...data} />)}
+        {isPending ? <p className="text-sm text-mute">지표를 불러오는 중…</p> : data && (data.ok ? <DashboardBody d={data.data} tab={tab} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>
   );
