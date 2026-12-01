@@ -39,7 +39,7 @@ export function DashboardScreen({ filter }: { filter: AdminFilter }) {
     >
       <div className={cn("space-y-6 transition-opacity", (pending || isPending) && "opacity-60")} aria-busy={pending || isPending}>
         <FilterBar filter={filter} onChange={apply} />
-        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{data.data.notice}</p>}
+        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
         {isPending ? <p className="text-sm text-mute">지표를 불러오는 중…</p> : data && (data.ok ? <DashboardBody d={data.data} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>

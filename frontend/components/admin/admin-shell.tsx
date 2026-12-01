@@ -15,7 +15,7 @@ export { ADMIN_HOME, ADMIN_METRICS } from "./admin-sidebar";
 
 // Dark sidebar + sticky header of every operator screen (design mockup AdminLayout, T3-65). Drawn only inside an
 // operator page (AdminGate): the name and the links come from the operator app's /admin/api/me.
-// One breakpoint, 768px (T3-71, as the customer screens in T3-64): from there up the sidebar is shown; below it the
+// One breakpoint, 768px (T3-74, as the customer screens in T3-64): from there up the sidebar is shown; below it the
 // header's ☰ opens the same sidebar as a drawer. On a phone `status` (when the numbers were read) moves under the
 // title so the title keeps its room.
 export function AdminShell({ title, sub, actions, status, children }: {
@@ -36,10 +36,10 @@ export function AdminShell({ title, sub, actions, status, children }: {
   return (
     <div className="flex min-h-dvh">
       <LazyScrollProgress />
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ink text-white md:flex">{sidebar}</aside>
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-deep text-white md:flex">{sidebar}</aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[72px] items-center gap-2 border-b border-line bg-white/90 px-4 py-2 backdrop-blur md:gap-4 md:px-8">
-          <LazyDrawer title="운영자 메뉴" contentClassName="bg-ink text-white" closeClassName="text-white/60 hover:bg-white/10 hover:text-white">
+        <header className="sticky top-0 z-20 flex min-h-[72px] items-center gap-2 border-b border-line bg-surface/90 px-4 py-2 backdrop-blur md:gap-4 md:px-8">
+          <LazyDrawer title="운영자 메뉴" contentClassName="bg-deep text-white" closeClassName="text-white/60 hover:bg-white/10 hover:text-white">
             {() => sidebar}
           </LazyDrawer>
           <div className="min-w-0 flex-1">

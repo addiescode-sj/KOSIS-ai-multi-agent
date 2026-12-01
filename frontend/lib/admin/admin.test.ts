@@ -106,7 +106,7 @@ test("an answer missing a metric the screen draws fails the check", () => {
   expect(AdminMetrics.safeParse(broken).success).toBe(false);
 });
 
-test("a count-up on an admin number ends on the text the card showed before (T3-71)", () => {
+test("a count-up on an admin number ends on the text the card showed before (T3-74)", () => {
   for (const [n, unit] of [[2841, "건"], [0, "건"], [1234567, "건"], [6.4, "%"], [87.8, "%"], [0, "%"], [3.3333, "%"]] as const) {
     const part = numberPart(n, unit);
     expect(`${part.value}${unit}`).toBe(withUnit(n, unit)); // number part + unit = the shown text

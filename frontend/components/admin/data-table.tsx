@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-// A plain admin table (mockup Table; scrolls sideways inside its box on a narrow screen, T3-71): the first column in ink, the rest in sub; `right` columns are numbers
+// A plain admin table (mockup Table; scrolls sideways inside its box on a narrow screen, T3-74): the first column in ink, the rest in sub; `right` columns are numbers
 export function DataTable({ cols, rows, right = [] }: { cols: string[]; rows: ReactNode[][]; right?: number[] }) {
   return (
     <div className="overflow-x-auto">

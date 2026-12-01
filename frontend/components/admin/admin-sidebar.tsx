@@ -21,7 +21,7 @@ const NAV = [
 const current = (pathname: string, href: string) => (href === ADMIN_HOME ? pathname === href : pathname.startsWith(href));
 
 // What the dark operator sidebar holds (design mockup AdminLayout, T3-65): logo, menu, shortcuts and the operator
-// card with logout. One component for both places it shows (T3-71): the <aside> from 768px up and the drawer below.
+// card with logout. One component for both places it shows (T3-74): the <aside> from 768px up and the drawer below.
 // The logout state lives in AdminShell so both show the same "로그아웃 중…".
 export function AdminSidebarContent({ leaving, loggingOut, onLogout }: { leaving: string | null; loggingOut: boolean; onLogout: () => void }) {
   const pathname = usePathname();

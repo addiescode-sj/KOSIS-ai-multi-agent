@@ -20,7 +20,7 @@ import { ReviewForm } from "./review-form";
 export function QuestionScreen({ id }: { id: string }) {
   const { data, isPending } = useQuery(questionQuery(id));
   return (
-    <AdminShell title="질문 상세" sub={`request_id ${id}`} actions={<Link href="/admin/questions" aria-label="질문 목록" className="flex shrink-0 items-center gap-1 text-sm text-brand-600 hover:underline"><ArrowLeft size={15} /><span className="hidden md:inline">질문 목록</span></Link>}>
+    <AdminShell title="질문 상세" sub={`request_id ${id}`} actions={<Link href="/admin/questions" aria-label="질문 목록" className="flex shrink-0 items-center gap-1 text-sm text-brand-fg hover:underline"><ArrowLeft size={15} /><span className="hidden md:inline">질문 목록</span></Link>}>
       {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Body d={data.data} /> : <ReadFailure {...data} />)}
     </AdminShell>
   );
@@ -85,7 +85,7 @@ function Body({ d }: { d: QuestionDetail }) {
               <span className="w-6 shrink-0 text-right text-mute">{c.turn_index + 1}</span>
               {c.request_id === r.request_id
                 ? <b className="text-ink">{c.question ?? "–"}</b>
-                : <Link href={`/admin/questions/${c.request_id}`} className="text-ink hover:text-brand-600 hover:underline">{c.question ?? "–"}</Link>}
+                : <Link href={`/admin/questions/${c.request_id}`} className="text-ink hover:text-brand-fg hover:underline">{c.question ?? "–"}</Link>}
               <span className="text-mute">· {label("outcome", c.outcome)}</span>
             </li>
           ))}
@@ -93,7 +93,7 @@ function Body({ d }: { d: QuestionDetail }) {
       </Panel>
       <Panel title="연결" action={<span />}>
         <Facts rows={[["request_id", <code key="id" className="break-all text-xs">{r.request_id}</code>]]} />
-        {grafana && <p className="mt-3 text-sm"><a href={`${grafana}/explore`} target="_blank" rel="noreferrer" className="text-brand-600 hover:underline">Grafana에서 로그 찾기 ↗</a></p>}
+        {grafana && <p className="mt-3 text-sm"><a href={`${grafana}/explore`} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline">Grafana에서 로그 찾기 ↗</a></p>}
       </Panel>
       {d.feedback?.value === "down" && (
         <Panel title="👎 처리" className="lg:col-span-3" sub={d.review ? `마지막 변경 ${d.review.updated_by ?? "–"} · ${kstTime(d.review.updated_at)}` : "아직 처리 기록 없음"} action={<span />}>

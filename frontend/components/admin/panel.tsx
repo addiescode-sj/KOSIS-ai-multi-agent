@@ -6,7 +6,7 @@ import { LazyScrollReveal } from "@/components/motion/lazy";
 import { Card } from "@/components/ui/card";
 
 // A titled admin card (mockup Card + CardHeader): title, optional sub line and action (a "more" button by default).
-// `reveal`: fades and slides in with the scroll (T3-71, LazyScrollReveal of T3-64) — only for cards shorter than the
+// `reveal`: fades and slides in with the scroll (T3-74, LazyScrollReveal of T3-64) — only for cards shorter than the
 // screen, as a taller one stays half-faded until its bottom reaches the screen's.
 export function Panel({ title, sub, action, className, reveal, children }: {
   title: string;
@@ -24,7 +24,7 @@ export function Panel({ title, sub, action, className, reveal, children }: {
           {sub && <p className="mt-0.5 text-[13px] text-sub">{sub}</p>}
         </div>
         {action ?? (
-          <button type="button" className="rounded-md p-1 text-mute hover:bg-gray-100" aria-label={`${title} 더보기`}>
+          <button type="button" className="rounded-md p-1 text-mute hover:bg-surface-2" aria-label={`${title} 더보기`}>
             <MoreHorizontal size={18} />
           </button>
         )}

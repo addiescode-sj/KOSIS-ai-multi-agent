@@ -4,7 +4,7 @@ const int = new Intl.NumberFormat("ko-KR");
 
 export const count = (n: number) => int.format(n);
 
-/** The number part of a shown value, for a count-up that must end on the shown text (T3-71): 2841 "건" →
+/** The number part of a shown value, for a count-up that must end on the shown text (T3-74): 2841 "건" →
  * "2,841" (round 0), 6.4 "%" → "6.4" (round 1). `withUnit` is this text + the unit, so the two never differ. */
 export const numberPart = (n: number, unit: string) =>
   unit === "%" ? { value: n.toFixed(1), raw: n, round: 1 } : { value: count(n), raw: n, round: Number.isInteger(n) ? 0 : null };

@@ -17,7 +17,7 @@ import { Pager } from "./pager";
 import { ReadFailure } from "./read-failure";
 import { ReviewForm } from "./review-form";
 
-const FIELD = "h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100";
+const FIELD = "h-10 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70";
 
 // `/admin/feedback`: thumbs-down answers of the questions asked in the period (30 days by default), newest feedback
 // first, with their review state. Each row opens its review form in place.
@@ -28,7 +28,7 @@ export function FeedbackScreen({ query }: { query: string }) {
     <AdminShell title="👎 처리함" sub="👎 받은 답을 확인하고 상태를 남깁니다 · 수정 요청은 Linear 번호와 함께">
       <div className={cn("space-y-4", isPending && "opacity-60")} aria-busy={isPending}>
         {data?.ok && <Filter inbox={data.data} />}
-        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{data.data.notice}</p>}
+        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
         {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Rows inbox={data.data} params={params} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>
@@ -84,7 +84,7 @@ function Rows({ inbox, params }: { inbox: Inbox; params: URLSearchParams }) {
           <tbody key={r.request_id} className="border-b border-line">
             <tr>
               <td className="whitespace-nowrap pt-3 text-sub">{kstTime(r.received_at)}</td>
-              <td className="pt-3"><Link href={`/admin/questions/${r.request_id}`} className="text-ink hover:text-brand-600 hover:underline">{cut(r.question, 40)}</Link></td>
+              <td className="pt-3"><Link href={`/admin/questions/${r.request_id}`} className="text-ink hover:text-brand-fg hover:underline">{cut(r.question, 40)}</Link></td>
               <td className="pt-3 text-sub">{label("down", r.choice, "선택 안 함")}{r.feedback_reason ? ` · ${cut(r.feedback_reason, 30, "")}` : ""}</td>
               <td className="pt-3 text-sub">{label("outcome", r.outcome)} · {r.survey_name ?? "–"}</td>
               <td className="pt-3 text-sub">{label("status", r.status)}{r.issue_key ? ` · ${r.issue_key}` : ""}</td>
@@ -93,7 +93,7 @@ function Rows({ inbox, params }: { inbox: Inbox; params: URLSearchParams }) {
             <tr>
               <td colSpan={6} className="pb-3 pt-1">
                 <details>
-                  <summary className="cursor-pointer text-[13px] text-brand-600">처리</summary>
+                  <summary className="cursor-pointer text-[13px] text-brand-fg">처리</summary>
                   <div className="mt-3">
                     <ReviewForm
                       requestId={r.request_id}

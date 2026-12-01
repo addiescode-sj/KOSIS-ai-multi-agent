@@ -16,7 +16,7 @@ import { useLabel, useOperator } from "./operator-context";
 import { Pager } from "./pager";
 import { ReadFailure } from "./read-failure";
 
-const FIELD = "h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100";
+const FIELD = "h-10 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70";
 
 // `/admin/questions`: every question of the period, newest first (today included; 90 days back at most). The filter
 // lives in the address and the operator app reads it as it is, so a reload or a shared link shows the same list.
@@ -27,7 +27,7 @@ export function QuestionsScreen({ query }: { query: string }) {
     <AdminShell title="질문 검수" sub="질문마다 결과·실패 단계·고른 표·피드백 · 답 문장은 저장하지 않습니다">
       <div className={cn("space-y-4", isPending && "opacity-60")} aria-busy={isPending}>
         {data?.ok && <Filter list={data.data} />}
-        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{data.data.notice}</p>}
+        {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}
         {isPending ? <p className="text-sm text-mute">불러오는 중…</p> : data && (data.ok ? <Rows list={data.data} params={params} /> : <ReadFailure {...data} />)}
       </div>
     </AdminShell>
@@ -77,7 +77,7 @@ function Rows({ list, params }: { list: QuestionList; params: URLSearchParams })
           {list.rows.map((t) => (
             <tr key={t.request_id}>
               <td className="whitespace-nowrap py-2.5 text-sub">{kstTime(t.created_at)}</td>
-              <td className="py-2.5"><Link href={`/admin/questions/${t.request_id}`} className="text-ink hover:text-brand-600 hover:underline">{cut(t.question, 40)}</Link></td>
+              <td className="py-2.5"><Link href={`/admin/questions/${t.request_id}`} className="text-ink hover:text-brand-fg hover:underline">{cut(t.question, 40)}</Link></td>
               <td className="py-2.5 text-sub">{label("outcome", t.outcome)}{t.reason_code ? ` · ${label("reason", t.reason_code)}` : ""}</td>
               <td className="py-2.5 text-sub">{label("stage", t.failed_stage, "")}</td>
               <td className="py-2.5 text-sub" title={t.picked_key ?? undefined}>{t.survey_name ?? "–"}</td>

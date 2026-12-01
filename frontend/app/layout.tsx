@@ -5,10 +5,11 @@ import "./globals.css";
 import { AuthHydration } from "@/components/account/auth-hydration";
 
 import { Providers } from "./providers";
+import { COPY } from "@/lib/copy";
 
 export const metadata: Metadata = {
-  title: "KOSIS 통계 AI",
-  description: "말로 물으면 KOSIS 통계표에서 코드가 계산한 수치와 출처를 함께 답합니다.",
+  title: COPY.app.name,
+  description: COPY.app.description,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

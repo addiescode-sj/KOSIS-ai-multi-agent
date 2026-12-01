@@ -8,6 +8,7 @@ import { useMemberChat } from "@/lib/chat/use-chat-list";
 
 import { Chat } from "../chat";
 import { MissingChat } from "./missing-chat";
+import { COPY } from "@/lib/copy";
 
 // A member's saved conversation, from the server (GET /chat/{id})
 export function MemberSavedChat({ id }: { id: string }) {
@@ -15,16 +16,16 @@ export function MemberSavedChat({ id }: { id: string }) {
   const conversation = useMemo(() => (read.status === "ready" ? conversationFrom(read.chat) : null), [read]);
   if (read.status === "missing") {
     return (
-      <AppShell title="대화를 찾을 수 없습니다">
-        <MissingChat title="계정에 없는 대화입니다" text="삭제했거나 90일 보관 기간이 지난 대화일 수 있어요." />
+      <AppShell title={COPY.saved.notFound}>
+        <MissingChat title={COPY.saved.memberMissing.title} text={COPY.saved.memberMissing.text} />
       </AppShell>
     );
   }
   if (read.status === "error" || !conversation) {
-    const message = read.status === "error" ? read.message : "대화를 읽지 못했습니다";
+    const message = read.status === "error" ? read.message : COPY.saved.readFailed;
     return (
-      <AppShell title="대화를 불러오지 못했습니다">
-        <MissingChat title="대화를 불러오지 못했습니다" text={`${message}. 잠시 뒤 다시 시도해 주세요.`} />
+      <AppShell title={COPY.saved.readFailed}>
+        <MissingChat title={COPY.saved.readFailed} text={COPY.saved.retryLater(message)} />
       </AppShell>
     );
   }

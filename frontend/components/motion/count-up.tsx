@@ -9,7 +9,7 @@ import { COUNT_UP_SECONDS, countFrame, type CountTarget } from "@/lib/motion/cou
 // (live): a restored turn, the server render and reduced motion show the value at once. The final string holds
 // the width (invisible) and is the text a screen reader or a drag-copy gets; the counting digits sit on top of it.
 // It starts counting once the number is mostly on screen (the chat scrolls a new answer's number into view first),
-// and counts once: if the value changes afterwards (an operator screen refreshing, T3-71) the new value shows at once.
+// and counts once: if the value changes afterwards (an operator screen refreshing, T3-74) the new value shows at once.
 export function CountUp({ target, live, duration = COUNT_UP_SECONDS }: { target: CountTarget; live: boolean; duration?: number }) {
   const reduce = useReducedMotion();
   const run = live && !reduce;
