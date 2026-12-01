@@ -28,14 +28,15 @@ SLOT_NAMES = ("지표", "지역", "기간")  # the only values a missing-slot li
 CONVERSATION_ID_MAX = 64  # request_logs.conversation_id is VARCHAR(64); a sha256 hex digest is exactly 64
 
 # The stage a span belongs to: its own name, else the nearest ancestor's. Main graph nodes and the tools (step tools
-# classify_question · rewrite_question · review_answer fall to "agent");
-# phase 1 and 2 nodes inside a tool take the tool's stage.
+# classify_question · rewrite_question · review_answer fall to "agent"); phase 1 and 2 nodes inside a tool take the
+# tool's stage. T3-73: the ReAct graph's nodes understand / rewrite / rewrite_after_search / review are agent steps.
 STAGES = {
     "search": "search", "search_tables": "search",
     "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
     "context": "agent", "multi": "agent", "finalize": "agent",
+    "understand": "agent", "rewrite": "agent", "rewrite_after_search": "agent", "review": "agent",
 }
 
 
@@ -128,7 +129,8 @@ def row_from_turn(spans: Iterable, result: dict | None, *, aborted: bool = False
 
     reason = a.get("kosis.no_answer_reason") or r.get("no_answer_reason")
     if outcome == "error":
-        reason = a.get("error.type") or reason
+        # T3-73: the error code (backend/app/errors.py) the service left on the root; older spans carry only the class
+        reason = a.get("kosis.error.code") or a.get("error.type") or reason
     if outcome == "refused" and not reason:
         reason = UNKNOWN_REASON
 
