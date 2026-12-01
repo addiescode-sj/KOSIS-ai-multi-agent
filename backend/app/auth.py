@@ -138,21 +138,22 @@ def get_kakao() -> Kakao:
 # ---------------------------------------------------------------- cookies and redirects
 
 _BAD_PATH = re.compile(r"[\\\x00-\x20\x7f]")
+HOME = "/main"  # the new-chat screen; "/" is the landing page (T3-75)
 
 
 def safe_return(path: str | None) -> str:
-    """A path of our own pages to go back to; "/" for anything that could leave the site."""
+    """A path of our own pages to go back to; HOME for anything that could leave the site."""
     if not path or len(path) > 500 or not path.startswith("/") or path.startswith("//") or _BAD_PATH.search(path):
-        return "/"
+        return HOME
     u = urlsplit(path)
     if u.scheme or u.netloc or u.path.startswith("//") or re.match(r"^/(auth|api)(/|$)", u.path):
-        return "/"
+        return HOME
     return u.path + (f"?{u.query}" if u.query else "")
 
 
 def failed_return(path: str) -> str:
     """The login screen with its failure notice; `next` keeps the page for another try."""
-    return "/login?" + urlencode({"error": "kakao", **({"next": path} if path != "/" else {})})
+    return "/login?" + urlencode({"error": "kakao", **({"next": path} if path != HOME else {})})
 
 
 def redirect(location: str) -> RedirectResponse:
@@ -171,12 +172,12 @@ def clear_state(res: Response) -> None:
 
 
 def read_state(request: Request) -> tuple[str, str]:
-    """(state, page to return to) of the login this browser started; ("", "/") when there is none."""
+    """(state, page to return to) of the login this browser started; ("", HOME) when there is none."""
     try:
         state, back = json.loads(base64.urlsafe_b64decode(request.cookies.get(STATE_COOKIE, "").encode()))
-        return (state, safe_return(back)) if isinstance(state, str) and isinstance(back, str) else ("", "/")
+        return (state, safe_return(back)) if isinstance(state, str) and isinstance(back, str) else ("", HOME)
     except (ValueError, TypeError):
-        return "", "/"
+        return "", HOME
 
 
 def same_state(expected: str, got: str | None) -> bool:
