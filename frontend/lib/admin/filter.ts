@@ -32,6 +32,22 @@ export function filterQuery(f: AdminFilter): string {
   return new URLSearchParams({ period: f.period, user: f.user, internal: f.internal ? "1" : "0" }).toString();
 }
 
+// The dashboard tab (T3-77) sits in the address next to the filter (?tab=), so a reload or a shared link opens the
+// same tab. It only picks which cards are drawn; the numbers are read for the filter alone. Unknown or missing: summary.
+export const TABS = ["summary", "quality", "usage", "cost"] as const; // the groups of log_metrics.TABS
+export type Tab = (typeof TABS)[number];
+export const TAB_LABEL: Record<Tab, string> = { summary: "요약", quality: "답 품질", usage: "사용 패턴", cost: "성능·비용" };
+
+export function tabFrom(params: Params): Tab {
+  const v = one(params, "tab");
+  return TABS.find((t) => t === v) ?? "summary";
+}
+
+/** Address query of the dashboard: the filter, plus the tab unless it is the default (summary) */
+export function metricsQuery(f: AdminFilter, tab: Tab): string {
+  return tab === "summary" ? filterQuery(f) : `${filterQuery(f)}&tab=${tab}`;
+}
+
 /** Today in Korea as YYYY-MM-DD (the metrics count days in KST). */
 export function kstToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
