@@ -1,7 +1,7 @@
 "use client";
 
 import { ThumbsDown, ThumbsUp, X } from "@/components/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
   const [category, setCategory] = useState<FeedbackCategory | null>(null);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const thumbs = useRef<HTMLDivElement>(null); // closing the panel puts the focus back on the pressed thumb (T3-78)
 
   const shown = mutation.isPending && mutation.variables ? mutation.variables.value : saved?.value ?? null;
   const failed = mutation.data && !mutation.data.ok ? mutation.data.message : null;
@@ -39,9 +40,15 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
         const feedback = { value: input.value, category: input.category };
         setSaved(feedback);
         onSaved?.(feedback);
-        if (close) setOpen(false);
+        if (close) closePanel();
       },
     });
+  }
+
+  function closePanel() {
+    setOpen(false);
+    // the pressed thumb, else the first (a failed send leaves none pressed)
+    (thumbs.current?.querySelector<HTMLButtonElement>("[aria-pressed=true]") ?? thumbs.current?.querySelector("button"))?.focus();
   }
 
   function pick(value: FeedbackValue) {
@@ -64,7 +71,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
   const choices = shown ? FEEDBACK_CATEGORIES[shown] : [];
   return (
     <div className="space-y-3 border-t border-line pt-4" data-testid="feedback">
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={thumbs} className="flex flex-wrap items-center gap-2">
         <span className="text-[13px] text-sub">{COPY.feedback.ask}</span>
         <Thumb value="up" active={shown === "up"} onClick={() => pick("up")} />
         <Thumb value="down" active={shown === "down"} onClick={() => pick("down")} />
@@ -76,7 +83,7 @@ export function FeedbackBar({ requestId, initial, onSaved }: {
         <div className="glass-inset space-y-3 rounded-xl p-4" role="group" aria-label={COPY.feedback.groupLabel}>
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-medium">{shown === "up" ? COPY.feedback.whatGood : COPY.feedback.whatBad} <span className="font-normal text-mute">{COPY.feedback.optional}</span></p>
-            <button type="button" aria-label={COPY.feedback.close} onClick={() => { mutation.reset(); setOpen(false); }}
+            <button type="button" aria-label={COPY.feedback.close} onClick={() => { mutation.reset(); closePanel(); }}
               className="cursor-pointer rounded-md p-1 text-mute hover:bg-surface-2 hover:text-ink">
               <X size={15} />
             </button>

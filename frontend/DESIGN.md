@@ -108,7 +108,7 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 ## 3. 글자(타이포그래피)
 
 - 서체: **Pretendard**(`font-sans`, `app/layout.tsx`가 jsDelivr `pretendard@v1.3.9`를 불러온다). 다른 서체를 추가하지 않는다.
-- `font-mono`(JetBrains Mono 스택)는 토큰만 있고 아직 불러오지 않는다. 쓰려면 먼저 `layout.tsx`에 폰트 로드를 추가한다. 랜딩(`/`)의 도면 라벨은 불러오지 않은 채 시스템 모노로 보인다(T3-75).
+- `font-mono`는 JetBrains Mono다. `layout.tsx`가 `next/font/google`로 빌드 때 받아 자체 호스팅하고(`--font-jetbrains`), `globals.css`의 `--font-mono`가 그 변수를 먼저 쓴다. 핵심 수치 숫자·최근 대화 번호·랜딩 도면 라벨이 이 서체다.
 - 크기는 아래 단계만 쓴다. 새 크기를 만들지 않는다.
 
 | 역할 | 클래스 | 굵기·자간 | 예 |

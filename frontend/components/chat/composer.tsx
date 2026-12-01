@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, Square } from "@/components/icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { QUESTION_MAX } from "@/lib/chat/schemas";
 import { useLit } from "@/lib/ui/use-lit";
@@ -9,15 +9,21 @@ import { COPY } from "@/lib/copy";
 
 // Sticky question box under the conversation (prototype Composer). Enter sends, Shift+Enter breaks the line.
 // disabled (T3-73): offline, the question cannot go out; typing stays possible.
-export function Composer({ busy, disabled = false, onSend, onStop, placeholder = COPY.composer.placeholder as string }: {
+// focusOnMount (T3-78): the home's box is gone after the first question, so the focus moves here instead of the page.
+export function Composer({ busy, disabled = false, onSend, onStop, placeholder = COPY.composer.placeholder as string, focusOnMount = false }: {
   busy: boolean;
   disabled?: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
   placeholder?: string;
+  focusOnMount?: boolean;
 }) {
   const [text, setText] = useState("");
   const lit = useLit();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusOnMount) box.current?.focus({ preventScroll: true }); // the answer scroll stays in charge
+  }, [focusOnMount]);
   function submit() {
     if (!text.trim() || busy || disabled) return;
     onSend(text.trim());
@@ -36,6 +42,7 @@ export function Composer({ busy, disabled = false, onSend, onStop, placeholder =
         }}
       >
         <textarea
+          ref={box}
           rows={1}
           value={text}
           onChange={(e) => {

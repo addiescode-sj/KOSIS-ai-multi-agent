@@ -206,6 +206,21 @@ export function refusalTitle(reason: string | null): { title: string; tone: Tone
   return (reason && REFUSALS[reason]) || UNKNOWN_REFUSAL;
 }
 
+// What a screen reader hears once when a turn's card arrives (T3-78): what the card says, as the card says it.
+// The sentence is the backend's own text (no number is made here); a refusal or failure leads with its card title.
+export function announcement(result: ChatResult): string {
+  const kind = answerKind(result);
+  const text = displayText(result.answer).trim();
+  const lead = {
+    answered: COPY.a11y.arrived,
+    partial: COPY.a11y.partArrived,
+    clarify: COPY.a11y.clarify,
+    refused: refusalTitle(refusalReason(result)).title,
+    failed: COPY.failed.title,
+  }[kind];
+  return [lead, text].filter(Boolean).join(" ");
+}
+
 // Progress of one assistant message from the stream events it has so far (the generating screen).
 // The backend sends phase 2 search nodes, then `stat` per table, then tokens, then `result`.
 export const STEPS = COPY.steps;

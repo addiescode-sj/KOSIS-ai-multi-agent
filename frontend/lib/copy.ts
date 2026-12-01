@@ -50,11 +50,12 @@ export const COPY = {
   home: {
     // title: "새 대화",
     headline: [
-      "궁금한 통계를 질문하시면 ",
+      "궁금한 통계를 질문하시면",
       "정확한 통계 데이터",
       "를 찾아 드릴게요.",
     ] as const,
     placeholder: "궁금한 통계를 편하게 물어보세요",
+    recent: "최근 대화",
     examples: [
       "2023년 합계출산율은?",
       "2024년 출생아 수와 사망자 수 알려 줘",
@@ -251,6 +252,8 @@ export const COPY = {
     value: "값",
     valueWithUnit: (unit: string) => `값 (${unit})`,
     columns: { target: "대상", name: "이름", value: "값" },
+    data: "차트 값", // caption of the screen-reader table under each chart (T3-78)
+    period: "기간",
   },
 
   // ── Conversations ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -332,6 +335,18 @@ export const COPY = {
     sidebarOpen: "사이드 메뉴 펼치기",
     sidebarClose: "사이드 메뉴 접기",
     login: "로그인",
+    skip: "본문 바로가기",
+  },
+
+  // Screen-reader only text (T3-78): turn headings and the one-line notice when an answer arrives
+  a11y: {
+    question: (n: number) => `질문 ${n}`,
+    answer: (n: number) => `답변 ${n}`,
+    arrived: "답변이 도착했어요.",
+    partArrived: "일부만 답한 답변이 도착했어요.",
+    clarify: "조건을 하나 더 여쭤봐요.",
+    progress: "답변 진행",
+    pageSearch: "검색 결과 화면 검색",
   },
 
   search: {

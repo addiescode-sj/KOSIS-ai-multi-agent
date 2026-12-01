@@ -43,14 +43,14 @@ export function SidebarContent({ search }: { search?: ReactNode }) {
           // navigation to `/main` could land on the same, already-filled page.
           const Item = n.href === "/main" ? "a" : Link;
           return (
-            <Item key={n.href} href={n.href} className={cn(ITEM, n.active(pathname) ? ON : OFF)}>
+            <Item key={n.href} href={n.href} aria-current={n.active(pathname) ? "page" : undefined} className={cn(ITEM, n.active(pathname) ? ON : OFF)}>
               <n.icon size={18} className="text-accent-fg" />
               {n.label}
             </Item>
           );
         })}
         <p className="px-3 pt-6 pb-2 text-[11px] font-semibold tracking-wider text-mute uppercase">{COPY.nav.more}</p>
-        <Link href={member ? "/settings" : "/login?next=%2Fsettings"} className={cn(ITEM, pathname === "/settings" ? ON : OFF)}>
+        <Link href={member ? "/settings" : "/login?next=%2Fsettings"} aria-current={pathname === "/settings" ? "page" : undefined} className={cn(ITEM, pathname === "/settings" ? ON : OFF)}>
           <Settings size={18} className="text-accent-fg" />{COPY.nav.settings}
         </Link>
       </nav>

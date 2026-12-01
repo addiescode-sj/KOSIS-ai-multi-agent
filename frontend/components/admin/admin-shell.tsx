@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { LazyScrollProgress } from "@/components/motion/lazy";
 import { LazyDrawer } from "@/components/nav/lazy-drawer";
+import { SkipLink } from "@/components/skip-link";
 import { useLogout } from "@/lib/auth/use-account-actions";
 import { queryKeys } from "@/lib/query/keys";
 
@@ -35,6 +36,7 @@ export function AdminShell({ title, sub, actions, status, children }: {
   const sidebar = <AdminSidebarContent leaving={leaving} loggingOut={out.isPending} onLogout={() => out.mutate()} />;
   return (
     <div className="flex min-h-dvh">
+      <SkipLink />
       <LazyScrollProgress />
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-deep text-white md:flex">{sidebar}</aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -50,7 +52,7 @@ export function AdminShell({ title, sub, actions, status, children }: {
           {actions}
           {status && <div className="hidden md:block">{status}</div>}
         </header>
-        <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 outline-none md:p-8">{children}</main>
       </div>
     </div>
   );

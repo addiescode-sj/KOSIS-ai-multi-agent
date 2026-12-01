@@ -17,6 +17,7 @@ export function SearchForm({ query, className, onSearch, onClose }: {
   return (
     <form
       role="search"
+      aria-label={COPY.search.box}
       onPointerMove={lit.onPointerMove}
       className={cn("lit h-10 items-center gap-2 rounded-xl px-3 text-sm text-mute focus-within:text-accent-fg", className)}
       onKeyDown={(e) => { if (e.key === "Escape") onClose?.(true); }}
