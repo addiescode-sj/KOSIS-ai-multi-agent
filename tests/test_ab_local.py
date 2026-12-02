@@ -89,5 +89,23 @@ def test_manifest_stage2_record_is_none_when_stage2_is_off():
 
     env = {"STAGE2_MODEL": "RedHatAI/Qwen3.8-27B-INT4", "STAGE2_BASE_URL": "http://127.0.0.1:18000/v1"}
     assert stage2_record({**env, "STAGE2": "none"}) is None and stage2_record(env) is None   # unset = phase 2 default none
-    assert stage2_record({**env, "STAGE2": "gpt"}) == {"stage2": "gpt", "model": "RedHatAI/Qwen3.8-27B-INT4",
-                                                       "base_url": "http://127.0.0.1:18000/v1", "max_tokens": None}
+    record = {"stage2": "gpt", "model": "RedHatAI/Qwen3.8-27B-INT4", "base_url": "http://127.0.0.1:18000/v1",
+              "max_tokens": None}
+    assert stage2_record({**env, "STAGE2": "gpt", "STAGE2_PROMPT": "V4M"}) == {**record, "prompt": "v4m"}
+
+
+def test_manifest_stage2_record_names_the_prompt_in_use_and_what_it_sets_by_itself():
+    from backend.app.config import DEFAULT_STAGE2_PROMPT
+    from evals.run_eval import stage2_record
+
+    env = {"STAGE2": "gpt", "STAGE2_MODEL": "m", "STAGE2_BASE_URL": "http://127.0.0.1:18000/v1"}
+    assert stage2_record(env)["prompt"] == DEFAULT_STAGE2_PROMPT == stage2_record({**env, "STAGE2_PROMPT": ""})["prompt"]
+    v6m = {**env, "STAGE2_PROMPT": "v6m"}
+    assert stage2_record(v6m)["effective"] == {"reasoning": "off", "max_tokens": 1024}
+    assert stage2_record(v6m)["max_tokens"] is None and "reasoning" not in stage2_record(v6m)  # what the user set
+    assert stage2_record({**v6m, "STAGE2_MAX_TOKENS": "700"})["effective"] == {"reasoning": "off"}
+    given = stage2_record({**v6m, "STAGE2_REASONING": "low", "STAGE2_MAX_TOKENS": "8192"})
+    assert given["reasoning"] == "low" and given["max_tokens"] == "8192" and "effective" not in given
+    assert "effective" not in stage2_record({**v6m, "STAGE2_REASONING": "low"})  # thinking: the cap is not v6m's
+    assert stage2_record({"STAGE2": "hcx", "STAGE2_PROMPT": "v6m"})["effective"] == {"max_tokens": 1024}
+    assert "effective" not in stage2_record({"STAGE2": "clova", "STAGE2_PROMPT": "v6m"})

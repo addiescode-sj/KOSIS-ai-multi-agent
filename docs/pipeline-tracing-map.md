@@ -113,7 +113,7 @@ flowchart TD
 | 경로 | 시점 | span |
 |---|---|---|
 | A. 실시간 콜백 | 실행 중 | `invoke_agent`(턴 루트), 그래프 노드, `execute_tool <name>`, 실전 1·2 그래프 노드, LangChain chat model(`chat qwen3-8b` 등) |
-| B. 실전 1 단계 기록 복원 | `summarize_stat`이 끝난 뒤 `StatOutput.spans`에서 | `analyze.rules`, `analyze.llm_fill(_retry)`, `analyze.llm_plan(_retry)`, `event_lookup`, `compose`, `fallback_chatbot` |
+| B. 실전 1 단계 기록 복원 | `summarize_stat`이 끝난 뒤 `StatOutput.spans`에서 | `analyze.rules`, `analyze.llm_pick`(T3-86), `analyze.llm_fill(_retry)`, `analyze.llm_plan(_retry)`, `event_lookup`, `compose`, `fallback_chatbot` |
 | C. rerank2 복원 | `search_tables`가 끝난 뒤 `SearchOutput.spans`에서 | `chat <STAGE2_MODEL>` |
 
 B·C가 필요한 이유는 실전 1 HCX와 실전 2 rerank2가 urllib로 직접 불려서 콜백이 오지 않기 때문이다. LLM 호출 수·토큰·비용은 `gen_ai.operation.name == "chat"`인 span(A·B·C 모두)을 센다.
@@ -121,6 +121,8 @@ B·C가 필요한 이유는 실전 1 HCX와 실전 2 rerank2가 urllib로 직접
 **T3-70에서 바뀐 B 경로:**
 - 복원 기록은 **같은 일을 한 실시간 노드 span의 자식**으로, 그 노드의 시작 시각 기준으로 놓는다(`STEP_NODES`). 대응은 `analyze.llm_fill → plan_fill_llm`, `analyze.llm_plan → plan_write_llm`, `compose → compose_llm` 등이다. 그전에는 툴 span 아래 형제로 붙었고, 실전 1 내부 시계 때문에 실제보다 약 100 ms 앞당겨 그려졌다.
 - `analyze.rules`의 `error`는 "규칙이 못 세워서 LLM에 넘김"이다. ERROR로 찍지 않고 `kosis.step.handoff=true`를 붙인다(`HANDOFF_STEPS`). 그래서 compare report의 "error span이 있는 턴"이 실패율처럼 부풀지 않는다.
+- T3-86(`STAT_COND_FILL`=values·full, 기본 off면 없음): 규칙이 못 읽은 말을 표의 이름과 짝짓는 호출 `analyze.llm_pick`(최대 1회)이 `plan_rules` 노드 아래 `analyze.rules` 다음에 붙는다. `analyze.rules`에 `cond_fill`·`pick.status·basis·error·axes·refused·left_open`이 남고, 질문에서 온 `pick.words·pairs·none·sentence·skipped`는 `STAT_FILL_LOG=on`일 때만 남는다. 실전 1 route 값 `rules+pick`(짝을 계획에 반영), `rules+cond`(순위 축·항목이 열려 계획 작성으로 갔으나 실패해 규칙 계획으로 답함)가 더해진다.
+- T3-87(`STAT_ASK_KIND`=label·full, 기본 off면 없음): label은 span을 바꾸지 않는다(분류 이름에 든 "1순위" 같은 말을 순위로 읽지 않고, 두 칸이 이미 %인 비교의 "비율"을 배수로 읽지 않음). full은 `STAT_CONFIDENCE`가 model·model_wide일 때만 비율 점검을 하고(off·note면 label과 같음), 걸린 계획은 `plan_write_llm`으로 간다: 규칙 계획은 `analyze.rules`의 `opened`에 세고, fill 계획은 `analyze.llm_fill` 다음에 `analyze.llm_plan`이 붙는다. 모델 계획이 실패하거나 되묻거나 %를 내지 못하면 처음 계획으로 답하고 실전 1 route 값이 `rules+rate`·`llm_fill+rate`가 된다.
 
 ### 2-2. 한 턴의 span 트리 (답한 턴, 미리 검색 켬)
 
@@ -257,7 +259,7 @@ invoke_agent                                   kosis.outcome = answered
 
 ### 6-3. 검색 2차 리랭커 (실전 2, `STAGE2_MODEL`)
 
-- 파일: `vendor/phase2/src/kosis_rag/rerank/prompts/stage2-hcx-v4.md`(기본, `STAGE2_PROMPT=v4`), `stage2-hcx-v4m.md`(v4 + 함께 읽을 표 판단 `together`, T3-61).
+- 파일: `vendor/phase2/src/kosis_rag/rerank/prompts/stage2-hcx-v4.md`(실전 2 라이브러리 기본, 종합은 `STAGE2_PROMPT=v4`로 켬), `stage2-hcx-v4m.md`(v4 + 함께 읽을 표 판단 `together`, T3-61), `stage2-hcx-v6m.md`(종합 기본, 값이 없으면 이것. 모델은 지표가 맞는 후보와 조건별 후보 번호만 쓰고 코드가 세어 정렬, T3-81).
 - 내용: "2차 선택기". 질문과 후보 표 설명을 읽고 답에 쓸 표를 잘 맞는 순서로 나열한다. 질문에 직접 답하지 않는다. 지표가 실제로 있는 표만 고른다. 추계 표는 미래 시점 질문에만 고른다.
 
 ### 6-4. 실전 1 (HCX-DASH-002, `vendor/phase1/kosis_chat/`)

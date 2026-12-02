@@ -31,6 +31,7 @@ from kosis_ai.schemas import Refusal, StatAnswer
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
 from kosis_chat.schemas.resources import LLMConfig as StatLLMConfig
+from kosis_chat.schemas.resources import PlanPolicy
 
 # 표 키가 tables.csv에 없을 때 사용자에게 보여 줄 문장 (코드 고정 문장, LLM 아님)
 NOT_IN_CATALOG_TEXT = "찾은 통계표의 원자료를 열 수 없어 답할 수 없어요. 다른 표현으로 다시 물어봐 주세요."
@@ -51,12 +52,15 @@ def not_in_catalog(error: LookupError) -> StatOutput:
 
 def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float = 0.0,
                              summarize: Callable[..., StatOutput] = summarize_stat_run,
-                             summarize_many: Callable[..., StatOutput] = summarize_stats_run) -> BaseTool:
+                             summarize_many: Callable[..., StatOutput] = summarize_stats_run,
+                             policy: PlanPolicy | None = None) -> BaseTool:
     """실전 1을 감싼 summarize_stat 툴을 만든다.
 
     In: stat_llm = 실전 1의 LLMConfig (실전 2와 다른 클래스); retry_interval = HCX 429 때 두 번째 호출 전 대기 초;
         summarize = 실전 1 summarize_stat_run (테스트에서는 가짜);
-        summarize_many = 실전 1 summarize_stats_run (T3-61: 표 2~3개를 함께 읽는 질문, 테스트에서는 가짜).
+        summarize_many = 실전 1 summarize_stats_run (T3-61: 표 2~3개를 함께 읽는 질문, 테스트에서는 가짜);
+        policy = 실전 1 PlanPolicy (T1-34: 계획 신뢰 등급·fallback·계획 프롬프트 순서·계획용 모델). None이면 실전 1에 넘기지
+        않아 이전과 같게 동작한다(backend/app/config.stat_policy가 STAT_* 값으로 만듦).
     Out: summarize_stat 툴. 실행이 끝나면 ("stat", {"seconds", "key", "spans"}) 이벤트를 stream writer로 내보낸다
         (리팩토링 전 stat_agent 노드가 내던 것과 같은 이름·내용).
     Errors: LookupError(표 키가 tables.csv에 없음)만 거절 답으로 바꾼다. LLMKeyMissing·RuntimeError(키 없음·모델
@@ -79,13 +83,14 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
         many = len(keys) >= 2
         if many and keys[0] != table_key:
             raise ValueError(f"table_keys must start with table_key: {table_key} vs {keys}")
+        extra = {"policy": policy} if policy is not None else {}
         started = time.perf_counter()
         try:
             with without_checkpointer():  # 실전 1 StatState를 대화 체크포인트에 쌓지 않는다 (runtime.py 참고)
                 if many:  # T3-61: 실전 1 T1-30 다중 표 경로 (표마다 select, 표 사이 계산은 실전 1 코드)
-                    stat = summarize_many(question, keys, llm=stat_llm, retry_interval=retry_interval)
+                    stat = summarize_many(question, keys, llm=stat_llm, retry_interval=retry_interval, **extra)
                 else:
-                    stat = summarize(question, table_key, llm=stat_llm, retry_interval=retry_interval)
+                    stat = summarize(question, table_key, llm=stat_llm, retry_interval=retry_interval, **extra)
         except LookupError as error:
             stat = not_in_catalog(error)
         writer = stream_writer()

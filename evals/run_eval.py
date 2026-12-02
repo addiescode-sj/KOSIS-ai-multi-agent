@@ -62,7 +62,8 @@ SEARCH_ARGS = {
     "answer_k": ("ANSWER_K", "candidates handed to gate"),
     "hq_build": ("HQ_BUILD", "question index build id (T2-39)"),
     "bm25_weight": ("BM25_WEIGHT", "RRF weight of the BM25 list (default 1 = phase 2 / service; 0 = dense order only)"),
-    "stage2_prompt": ("STAGE2_PROMPT", "stage 2 prompt: v4 (default) | v4m (multi-table together verdict, T3-61)"),
+    "stage2_prompt": ("STAGE2_PROMPT", "stage 2 prompt: v4 | v4m (multi-table together verdict, T3-61) | "
+                      "v5m (short cards, T2-48) | v6m (default, code counts the conditions, T3-81)"),
     "hcx_thinking": ("HCX_THINKING", "stage 2 hcx: none | low"),
 }
 
@@ -81,13 +82,58 @@ def apply_settings(args) -> Path | None:
 
 def stage2_record(env) -> dict | None:
     """The stage 2 re-ranker as it ran: None when STAGE2 is off (unset = phase 2 default "none"), else the switch and
-    STAGE2_MODEL / BASE_URL / MAX_TOKENS. Same off words as the search config (kosis_rag OFF)."""
+    STAGE2_MODEL / BASE_URL / MAX_TOKENS. Same off words as the search config (kosis_rag OFF). "prompt" (T3-81): the
+    prompt in use, STAGE2_PROMPT or the service default. "effective": the request values that prompt sets by itself
+    (v6m: reasoning off, 1024 tokens), present only when there are any."""
+    from backend.app.config import DEFAULT_STAGE2_PROMPT
+    from kosis_rag.llm.config import LLMConfig
+    from kosis_rag.rerank import selectors
     from kosis_rag.schemas.resources import OFF
 
     name = (env.get("STAGE2") or "none").strip().lower()
     if name in OFF:
         return None
-    return {"stage2": name, **{k.lower(): env.get(f"STAGE2_{k}") for k in ("MODEL", "BASE_URL", "MAX_TOKENS")}}
+    record = {"stage2": name, **{k.lower(): env.get(f"STAGE2_{k}") for k in ("MODEL", "BASE_URL", "MAX_TOKENS")},
+              "prompt": (env.get("STAGE2_PROMPT") or "").strip().lower() or DEFAULT_STAGE2_PROMPT}
+    if (env.get("STAGE2_REASONING") or "").strip():  # T3-74: recorded only when set, so older manifests keep their keys
+        record["reasoning"] = env["STAGE2_REASONING"].strip().lower()
+    if name in ("hcx", "gpt"):  # clova has no prompt
+        given = LLMConfig(provider=selectors.STAGE2_LLM[name][0], model="", base_url=record["base_url"] or None,
+                          thinking=(env.get("HCX_THINKING") or "none").strip().lower(), reasoning=record.get("reasoning"),
+                          max_tokens=int(record["max_tokens"]) if (record["max_tokens"] or "").strip() else None)
+        sent = selectors.request_config(given, record["prompt"])
+        if changed := {f: getattr(sent, f) for f in ("reasoning", "max_tokens") if getattr(sent, f) != getattr(given, f)}:
+            record["effective"] = changed
+    return record
+
+
+def rewrite_record(env) -> dict | None:
+    """T3-72 query rewriting as it ran: None when AGENT_REWRITE is off (the default), else the mode and the model /
+    server that wrote the sentences (REWRITE_*, defaulting to STAGE2_* as backend.app.config.agent_rewriter; no key)."""
+    mode = (env.get("AGENT_REWRITE") or "off").strip().lower()
+    if mode == "off":
+        return None
+    return {"mode": mode, "model": env.get("REWRITE_MODEL") or env.get("STAGE2_MODEL"),
+            "base_url": env.get("REWRITE_BASE_URL") or env.get("STAGE2_BASE_URL")}
+
+
+def stat_policy_record(env) -> dict | None:
+    """T1-34 phase 1 plan policy as it ran (backend.app.config.stat_policy; no key): None when every STAT_* switch is
+    unset, else the switches and the planning model's name / server."""
+    names = ("STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL", "STAT_PLAN_BASE_URL",
+             "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
+             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS")
+    record = {name.lower(): env.get(name) for name in names if env.get(name)}
+    if today := (env.get("STAT_TODAY") or "").strip().lower():
+        # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
+        record["agent_today"] = dt.date.today().isoformat()
+        if today == "today":
+            record["stat_today"] = record["agent_today"]
+    else:
+        record.pop("stat_today", None)  # blanks only: no date
+    if (env.get("STAT_PLAN_MODEL") or "").strip().lower() == "stage2":
+        record |= {"stat_plan_model": f"stage2:{env.get('STAGE2_MODEL')}", "stat_plan_base_url": env.get("STAGE2_BASE_URL")}
+    return record or None
 
 
 def sha256(path: Path) -> str:
@@ -225,6 +271,10 @@ def main(argv: list[str] | None = None) -> Path:
         # which stage 2 model / server / output cap ran (the key is not written); None when STAGE2 is off, so a run with
         # STAGE2=none does not show the .env model as if it had run (T3-69: the manifest named a re-ranker that never ran)
         "stage2_llm": stage2_record(os.environ),
+        "agent_rewrite": rewrite_record(os.environ) if args.layer in ("agent", "e2e") else None,  # T3-72
+        "agent_multi_search": ((os.environ.get("AGENT_MULTI_SEARCH") or "off").strip().lower()
+                               if args.layer in ("agent", "e2e") else None),  # T3-73
+        "stat_policy": stat_policy_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,  # T1-34, T3-79: l3
         "slot_source": "gold,pred" if args.layer == "l012" else args.slot_source if slotted else None,
         "slots": args.slots if slotted else None,
         "from_run": str(args.from_run) if args.from_run else None,

@@ -27,7 +27,7 @@ from kosis_agent.graph.react import Judge, Steps, UnderstandStep, grounded, safe
 from kosis_ai.schemas import Source
 from kosis_rag.parse.schemas import ParsedQuery
 
-STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer")
+STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries")
 
 
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
@@ -128,10 +128,30 @@ def review(text: str, source: dict | None, numbers_verified: bool | None, chart_
     return {"text": text, "review": checks, "ok": ok, "thought": thought}
 
 
+def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], ParsedQuery],
+                              parts: bool = False) -> BaseTool:
+    """T3-72 rewrite_queries 툴: 검색용 · 계산용 문장을 한 번에 만든다(graph/queries.py). 결과와 artifact는 같은 dict다."""
+    from kosis_agent.graph.queries import rewrite_queries as run  # queries가 react를 쓰므로 여기서 가져온다
+
+    @tool("rewrite_queries", response_format="content_and_artifact")
+    def rewrite_queries(question: str, previous_question: str | None = None) -> tuple[dict, dict]:
+        """질문을 표 검색용 문장(search_query)과 계산용 문장(calc_query)으로 한 번에 다시 쓴다. 숫자 · 연도 · 지역 · 조건을
+        지키지 못한 문장은 코드 검사가 버리고(search_dropped · calc_dropped에 이유), 그 단계는 원문을 쓴다.
+        previous_question은 이어 묻는 턴의 직전 질문이다."""
+        if parts:  # T3-73: 지표별 검색 문장(search_parts)도 같이 만든다
+            out = run(question, judge=judge, parse=parse, previous=previous_question, parts=True)
+        else:
+            out = run(question, judge=judge, parse=parse, previous=previous_question)
+        return out, out
+
+    return rewrite_queries
+
+
 def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode,
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
-                    regions_of: RegionsOf | None) -> tuple[BaseTool, BaseTool, BaseTool]:
-    """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다."""
+                    regions_of: RegionsOf | None, rewrite_llm: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
+    """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다.
+    rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다."""
 
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
@@ -147,7 +167,7 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
     def rewrite_question(source: str, feedback: str | None = None) -> tuple[dict, dict]:
         """검색에 쓸 한 문장 질문으로 다시 쓰고, 그 문장으로 표를 찾을 수 있는지(sufficient | retry) 판단한다.
         다시 쓴 문장에는 source에 있는 숫자·시도·낱말만 쓴다. feedback은 이전 시도가 부족했던 이유다."""
-        out = rewrite(source, feedback, judge=judge, parse=parse, steps=steps)
+        out = rewrite(source, feedback, judge=judge if rewrite_llm else None, parse=parse, steps=steps)
         return out, out
 
     @tool("review_answer", response_format="content_and_artifact")

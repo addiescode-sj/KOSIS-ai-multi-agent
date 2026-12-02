@@ -151,19 +151,22 @@ BUSY = {409: {"description": "회원 대화의 앞 질문에 답하는 중", "mo
 def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
     """The graph and the tools its nodes call, over one phase 2 SearchModule (loaded once). checkpointer None = an
     in-memory one (evaluation); the service passes get_checkpointer()."""
-    from backend.app.config import (agent_config, agent_judge, agent_prefetch, agent_steps, interpreter_llm,
-                                    splitter_llm)
+    from backend.app.config import (agent_config, agent_judge, agent_multi_search, agent_prefetch, agent_rewrite,
+                                    agent_rewriter, agent_steps, interpreter_llm, splitter_llm, stat_policy)
     from backend.app.search_open import open_search
 
     cfg = agent_config()
+    policy = stat_policy()  # T1-34: 실전 1 계획 정책(STAT_CONFIDENCE 등). None이면 이전과 같다
     search = open_search(cfg)  # EMBED_URL·RERANK_URL이 있으면 추론 서버, 없으면 로컬 로드
     graph = build_graph(search, cfg.stat_llm, retry_interval=cfg.stat_retry_interval,
                         checkpointer=checkpointer if checkpointer is not None else new_checkpointer(),
                         alt_table_budget=cfg.alt_table_budget, interpreter=cfg.interpreter, llm=interpreter_llm(cfg),
                         splitter=splitter_llm(cfg), judge=agent_judge(), steps=agent_steps(),
-                        prefetch=agent_prefetch())
+                        prefetch=agent_prefetch(), rewriter=agent_rewriter(), rewrite_mode=agent_rewrite(),
+                        stat_policy=policy, multi_search=agent_multi_search())
     tools = [make_search_tables_tool(search),
-             make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval), make_chart_tool()]
+             make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval, policy=policy),
+             make_chart_tool()]
     return graph, {t.name: t for t in tools}
 
 
