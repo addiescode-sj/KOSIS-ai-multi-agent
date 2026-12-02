@@ -14,9 +14,6 @@ export type AvatarColor = Me["color"];
 // The settings the account keeps (PATCH /auth/me)
 export type AccountUpdate = MeUpdate; // z.infer of the PATCH /auth/me body schema
 
-// Notification switches: nothing sends them yet, so they stay in this browser
-export type NotifySettings = { notifyDone: boolean; notifyNotice: boolean };
-
 // One row of a conversation list: from this browser (guest) or from GET /chat (member)
 export type ConversationItem = {
   id: string;
