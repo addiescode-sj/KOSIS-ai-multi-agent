@@ -112,7 +112,8 @@ tail ~/deploy/state/deploy.log                      # 기록. 마지막 성공 �
 **운영자 페이지(`32-admin.yaml`)**
 - 이미지가 GHCR에 없어 node-1에서 `docker build -f admin/Dockerfile -t kosis/admin:<태그> .`로 만든다. 앱은 node-2에서 돌므로 node-2에도 넣는다(이 PC에서):
   `ssh kosis-node-1 "sudo docker save kosis/admin:<태그>" | ssh kosis-node-2 "sudo k3s ctr images import -"`
-- 태그는 그 파일에 적는다.
+- 태그는 그 파일에 적는다(migrate·앱·정리 CronJob 3곳).
+- 서비스 사이드바의 "운영자 페이지"(T3-89)는 운영자 앱의 `/admin/api/can-enter`가 있어야 보인다. 프론트만 배포하면 링크가 안 보일 뿐이고, 운영자 앱 이미지를 새로 만들어 넣으면 보인다.
 - 처음 설치는 `deploy/k8s/01-secrets.README.md`의 "운영자 페이지"를 따른다.
 
 ## 4. 되돌리기

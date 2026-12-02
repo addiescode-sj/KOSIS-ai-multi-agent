@@ -1,11 +1,12 @@
 "use client";
 
-import { Activity, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "@/components/icons";
+import { Activity, ArrowLeft, ExternalLink, House, Inbox, LayoutDashboard, ListChecks, LogOut, ShieldCheck, SlidersHorizontal } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { SERVICE_HOME, takeBack } from "@/lib/admin/back";
 
 import { useOperator } from "./operator-context";
 
@@ -60,9 +61,17 @@ export function AdminSidebarContent({ leaving, loggingOut, onLogout }: { leaving
             <ExternalLink size={13} className="opacity-50" />
           </a>
         )}
-        <a href="/" target="_blank" rel="noreferrer" className={side}>
-          <ExternalLink size={18} />
-          고객 사이트 열기
+        <a
+          href={SERVICE_HOME}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab: the plain start page
+            e.preventDefault();
+            location.assign(takeBack(location.origin, Date.now())); // full load, as the service's own /main links
+          }}
+          className={side}
+        >
+          <ArrowLeft size={18} />
+          서비스로 돌아가기
         </a>
         <a href="/admin/classic" className={side} title="T3-57 화면. QA가 끝나면 지웁니다">
           <ExternalLink size={18} />

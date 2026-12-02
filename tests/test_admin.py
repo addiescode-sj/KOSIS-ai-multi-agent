@@ -79,6 +79,52 @@ def test_unknown_code_is_shown_as_is():
     assert label("down", None, "선택 안 함") == "선택 안 함"
 
 
+class _OneSession:
+    """A database that knows one login and refuses anything but reading it."""
+
+    def __init__(self, row):
+        self.row, self.calls = row, 0
+
+    def execute(self, statement, params=None):
+        assert statement is auth._SESSION, "can-enter may only read the login session"
+        self.calls += 1
+        return self
+
+    def first(self):
+        return self.row
+
+
+@pytest.mark.parametrize("user, cookie, expected", [(ME, True, True), (OUTSIDER, True, False), (None, True, False),
+                                                    (ME, False, False)])
+def test_can_enter_answers_without_a_trace(monkeypatch, caplog, user, cookie, expected):
+    """T3-89: a "no" is a plain false, not a denied access: no audit write, no log line."""
+    from types import SimpleNamespace
+
+    from admin.app import main
+
+    monkeypatch.setenv("ADMIN_PUBLIC_ORIGIN", ORIGIN)
+    monkeypatch.setenv("ADMIN_USER_IDS", str(ME))
+    db = _OneSession(user and SimpleNamespace(user_id=user, name="이름"))
+    monkeypatch.setitem(main.app.dependency_overrides, main.get_db, lambda: db)
+    r = _client().get("/admin/api/can-enter", headers=_as("tok") if cookie else {})
+    assert (r.status_code, r.json()) == (200, {"operator": expected})
+    assert r.headers["cache-control"] == "no-store" and db.calls == int(cookie)
+    assert not [rec for rec in caplog.records if rec.name.startswith("admin")]
+
+
+def test_can_enter_is_503_when_the_database_is_down(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from admin.app import main
+
+    def down(*_):
+        raise OperationalError("select", {}, Exception("down"))
+
+    monkeypatch.setattr(auth, "can_enter", down)
+    monkeypatch.setitem(main.app.dependency_overrides, main.get_db, lambda: None)
+    assert _client().get("/admin/api/can-enter").status_code == 503
+
+
 # ---------------------------------------------------------------- PostgreSQL
 
 RID = {n: f"{n:032x}" for n in range(1, 10)}
@@ -426,6 +472,20 @@ def test_api_screens_are_for_operators_only(app_db):
     inbox = c.get("/admin/api/feedback", headers=_as(tokens["me"])).json()
     assert inbox["total"] == 2 and {t["request_id"] for t in inbox["rows"]} == {RID[1], RID[3]}
     assert c.get("/admin/api/feedback?assignee=me", headers=_as(tokens["me"])).json()["total"] == 0
+
+
+@pytest.mark.postgres
+def test_can_enter_leaves_no_audit_row(app_db):
+    """T3-89: the link check tells operators from everyone else, through the restricted account, and writes nothing."""
+    owner, tokens, _ = app_db
+    c = _client()
+    for headers, expected in ((_as(tokens["me"]), True), (_as(tokens["outsider"]), False),
+                              (_as(tokens["expired"]), False), (_as("not-a-session"), False), ({}, False)):
+        r = c.get("/admin/api/can-enter", headers=headers)
+        assert (r.status_code, r.json()) == (200, {"operator": expected})
+        assert r.headers["cache-control"] == "no-store"
+    with owner.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM admin.audit")).scalar() == 0
 
 
 @pytest.mark.postgres
