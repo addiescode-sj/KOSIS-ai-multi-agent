@@ -11,13 +11,11 @@ import { useMember } from "@/components/account/use-member";
 import { WithdrawDialog } from "@/components/account/withdraw-dialog";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
-import { notifySettings, RETENTION_DAYS } from "@/lib/account/settings";
-import { useNotifySettings } from "@/lib/account/use-settings";
+import { RETENTION_DAYS } from "@/lib/account/settings";
 import { useUpdateAccount } from "@/lib/account/use-update-account";
 import { useAuth } from "@/lib/auth/use-me";
 import type { Me } from "@/lib/auth/schemas";
 
-import { LocalBadge } from "./local-badge";
 import { ProfileSection } from "./profile-section";
 import { ReadOnlyField } from "./read-only-field";
 import { Row } from "./row";
@@ -25,14 +23,11 @@ import { Section } from "./section";
 import { SettingSwitch } from "./setting-switch";
 import { COPY } from "@/lib/copy";
 
-const setNotify = notifySettings.update;
-
 // `/settings` (prototype Profile): the Kakao account (nickname, email only when sent) and the settings kept on the
-// account; the notification switches stay in this browser and are marked so.
+// account. No notification switches: nothing sends notifications (T3-92).
 export function SettingsScreen() {
   const auth = useAuth();
   const member = useMember();
-  const notify = useNotifySettings();
   const update = useUpdateAccount();
   const [modal, setModal] = useState<"logout" | "withdraw" | null>(null);
 
@@ -70,15 +65,6 @@ export function SettingsScreen() {
             <ReadOnlyField label={COPY.settings.kakao.nickname} value={me.nickname} />
             <ReadOnlyField label={COPY.settings.kakao.email} value={me.email ?? COPY.settings.kakao.noEmail} missing={!me.email} />
           </div>
-        </Section>
-
-        <Section id="notifications" title={COPY.settings.notify.title} desc={<>{COPY.settings.notify.desc}<LocalBadge /></>}>
-          <Row label={COPY.settings.notify.done} hint={COPY.settings.notify.doneHint}>
-            <SettingSwitch label={COPY.settings.notify.done} checked={notify.notifyDone} onChange={(v) => setNotify({ notifyDone: v })} />
-          </Row>
-          <Row label={COPY.settings.notify.news} hint={COPY.settings.notify.newsHint} last>
-            <SettingSwitch label={COPY.settings.notify.news} checked={notify.notifyNotice} onChange={(v) => setNotify({ notifyNotice: v })} />
-          </Row>
         </Section>
 
         <Section id="history" title={COPY.settings.history.title} desc={COPY.settings.history.desc}>
