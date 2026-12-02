@@ -107,8 +107,8 @@ Tailwind 클래스는 토큰 이름 그대로다: `bg-surface`, `text-sub`, `bor
 
 ## 3. 글자(타이포그래피)
 
-- 서체: **Pretendard**(`font-sans`, `app/layout.tsx`가 jsDelivr `pretendard@v1.3.9`를 불러온다). 다른 서체를 추가하지 않는다.
-- `font-mono`는 JetBrains Mono다. `layout.tsx`가 `next/font/google`로 빌드 때 받아 자체 호스팅하고(`--font-jetbrains`), `globals.css`의 `--font-mono`가 그 변수를 먼저 쓴다. 핵심 수치 숫자·최근 대화 번호·랜딩 도면 라벨이 이 서체다.
+- 서체: **D2Coding**(`font-sans`, `app/layout.tsx`가 jsDelivr `joungkyun/font-d2coding@1.3.2`를 불러온다, family `"D2 coding"`, 400·700). 다른 서체를 추가하지 않는다.
+- `font-mono`도 같은 D2Coding이다(`--font-mono: var(--font-sans)`). 핵심 수치 숫자·최근 대화 번호·랜딩 도면 라벨에 쓰는 클래스는 그대로 `font-mono`를 둔다.
 - 크기는 아래 단계만 쓴다. 새 크기를 만들지 않는다.
 
 | 역할 | 클래스 | 굵기·자간 | 예 |
@@ -221,7 +221,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 | --- | --- | --- |
 | 쉼 | 7.0의 유리(`glass`와 같은 채움·흰 테두리·`shadow-elev-glass`) | `--glass-top`→`--glass-bottom`, `backdrop-filter: var(--glass-blur)` |
 | hover | 포인터 아래에 반경 260px 옅은 파란 빛(`brand-500` 10%)이 고이고 테두리가 `brand-200`이 됨 | `::after` 방사형 그라디언트, `--mx`/`--my` |
-| 포커스(`:focus-within`) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 진해짐(`glass-strong`과 같은 채움) | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
+| 포커스(`:has(:focus-visible)`, 키보드 포커스·입력창만. 마우스 클릭한 버튼은 켜지 않음) | 테두리를 따라 `brand-200`→`brand-500`→`brand-700`→`brand-300` 빛이 5초에 한 바퀴 돎 + 바깥 후광 `glow-md` + 유리가 진해짐(`glass-strong`과 같은 채움) | `::before` conic 그라디언트 + 마스크, `@property --lit-angle` |
 | 타이핑(`[data-typing]`) | 링이 1.4초에 한 바퀴로 빨라짐, 마지막 입력 900ms 뒤 해제 | `useLit().typing(e)` |
 
 변형: 없음. 예전 `.lit.lit-solid`(흰 단색 카드)는 T3-75 유리 전환에서 뺐다. 답 카드도 유리다.
@@ -234,7 +234,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 - 모서리는 요소의 `rounded-*`를 따른다(`border-radius: inherit`). 반드시 `rounded-*`를 함께 준다.
 - `.lit`은 `position: relative; isolation: isolate`를 만든다. 안의 절대 위치 요소는 이 상자를 기준으로 잡힌다.
 - `overflow-hidden`을 `.lit`에 주지 않는다. 링이 테두리 밖 1px에 그려지므로 잘린다.
-- 포커스 규칙(`.lit:focus-within`)은 일부러 CSS 레이어 밖에 있다. Tailwind 유틸리티(`shadow-*`, `border-*`, `bg-*`)를 이겨야 하기 때문이다. 이 블록을 `@layer` 안으로 옮기지 않는다.
+- 포커스 규칙(`.lit:has(:focus-visible)`)은 일부러 CSS 레이어 밖에 있다. Tailwind 유틸리티(`shadow-*`, `border-*`, `bg-*`)를 이겨야 하기 때문이다. 이 블록을 `@layer` 안으로 옮기지 않는다.
 - 같은 화면에서 동시에 도는 링은 하나다(포커스는 한 곳에만 있으므로 자연히 지켜진다). 포커스 없이 링을 돌리지 않는다.
 
 ### 7.2 `useLit` 훅 (`lib/ui/use-lit.ts`)
@@ -497,7 +497,7 @@ bash scripts/verify.sh
 - `text-brand-600`/`text-brand-700`(글자), `brand-500` 위 흰 글자
 - 노랑(`kakao`) 위 `text-ink`
 - 쉬는 상태 요소의 상시 glow, 포커스 없이 도는 링, 한 화면 두 곳 이상의 `glow-lg`
-- `.lit`에 `overflow-hidden`·`before:`/`after:`, `.lit:focus-within`을 `@layer` 안으로 옮기기
+- `.lit`에 `overflow-hidden`·`before:`/`after:`, `.lit:has(:focus-visible)`을 `@layer` 안으로 옮기기
 - hover로 위치·크기 바꾸기
 - 화면에서 숫자 다시 계산·반올림, 출처 없는 답 카드
 - 이모지, KOSIS 세트 밖 아이콘(lucide 포함), 로고 직접 그리기
