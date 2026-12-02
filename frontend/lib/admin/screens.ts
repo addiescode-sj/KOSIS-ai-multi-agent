@@ -119,6 +119,43 @@ export const QuestionDetail = z.looseObject({
 });
 export type QuestionDetail = z.infer<typeof QuestionDetail>;
 
+// GET /admin/api/questions/{id}/steps (T3-95): how one question was cut, rewritten and answered, step by step. Texts are
+// the stored masked ones (null after the retention period or for team / eval traffic).
+export const Step = z.looseObject({
+  seq: Num,
+  parent_seq: Num.nullable(),
+  name: z.string(),
+  kind: z.string(),
+  stage: Code,
+  start_ms: Num.nullable(),
+  duration_ms: Num.nullable(),
+  status: z.string(),
+  error_type: Code,
+  model: Code,
+  input_tokens: Num.nullable(),
+  output_tokens: Num.nullable(),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  text: z.string().nullable(),
+});
+export type Step = z.infer<typeof Step>;
+
+export const TurnSteps = z.looseObject({
+  summary: z.looseObject({
+    rewrite_kind: Code,
+    split_by: Code,
+    n_sub_questions: Num.nullable(),
+    sub_questions: z.array(z.string()),
+    searches: z.array(z.looseObject({ input_question: z.string().nullable(), picked: Code, route: Code })),
+    search_query: z.string().nullable(),
+    calc_query: z.string().nullable(),
+    query_dropped: z.record(z.string(), z.string()),
+    query_rewrite_used: z.boolean(),
+    failed_steps: z.array(z.string()),
+  }),
+  steps: z.array(Step),
+});
+export type TurnSteps = z.infer<typeof TurnSteps>;
+
 export const Inbox = z.looseObject({
   filter: z.looseObject({ start: z.string(), end: z.string(), status: z.string(), category: z.string().nullable(), assignee: z.string().nullable() }),
   ...Page,

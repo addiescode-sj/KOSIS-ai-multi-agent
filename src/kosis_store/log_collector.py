@@ -123,7 +123,7 @@ class TurnLogCollector(SpanProcessor):
             self.counts["skipped_bad_turn"] += 1
             return
         try:
-            steps = span_rows(spans, values["request_id"], is_internal=internal)
+            steps = span_rows(spans, values["request_id"], is_internal=internal, question=values.get("question"))
         except Exception:  # noqa: BLE001 - the step rows are extra: the turn row is still written
             steps = []
             self.counts["skipped_bad_spans"] += 1

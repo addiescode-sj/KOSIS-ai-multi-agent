@@ -323,6 +323,133 @@ PURGE_REWRITES = "UPDATE request_rewrites SET text = NULL WHERE text IS NOT NULL
 PURGE_SPAN_TEXTS = "UPDATE request_spans SET text = NULL WHERE text IS NOT NULL AND created_at < :before"
 
 
+# ---------------------------------------------------------------- analysis of how questions were read (T3-95)
+# How the agent cut and rewrote questions, and how each step went, over the common filter. Reads request_spans.detail
+# (allowed keys only, T3-72 + T3-95) joined to `turns`: no question text, no statistic. Harness turns follow the filter.
+_CLASSIFY = "s.name = 'execute_tool classify_question'"
+_QUERIES = "s.name = 'execute_tool rewrite_queries'"
+_INPUT_STEPS = ("'execute_tool retrieve_candidates'", "'execute_tool search_tables'", "'execute_tool summarize_stat'")
+ANALYSIS = {
+    # 1. how the question was read (request_logs.rewrite_kind) and how those turns ended
+    "read_kinds": """
+        SELECT coalesce(t.rewrite_kind, 'unknown') AS rewrite_kind, count(*) AS n,
+               count(*) FILTER (WHERE t.outcome = 'answered') AS answered,
+               count(*) FILTER (WHERE t.outcome = 'refused') AS refused,
+               count(*) FILTER (WHERE t.outcome = 'clarify') AS clarify,
+               count(*) FILTER (WHERE t.outcome IN ('failed', 'error')) AS failed
+        FROM turns t GROUP BY 1 ORDER BY n DESC, 1""",
+    # 2. how many sub-questions the split made (from the classify step, so same-table splits count too)
+    "sub_question_counts": f"""
+        SELECT (s.detail->>'n_sub_questions')::int AS n_sub_questions, count(*) AS n,
+               count(*) FILTER (WHERE t.rewrite_kind = 'multi') AS run_per_sub_question,
+               count(*) FILTER (WHERE t.rewrite_kind IS DISTINCT FROM 'multi') AS merged_same_table,
+               count(*) FILTER (WHERE t.outcome = 'answered') AS answered
+        FROM turns t JOIN request_spans s USING (request_id)
+        WHERE {_CLASSIFY} AND (s.detail->>'n_sub_questions')::int > 1
+        GROUP BY 1 ORDER BY 1""",
+    # 3. who split it (rule | llm) and the outcome
+    "split_by": f"""
+        SELECT s.detail->>'split_by' AS split_by, count(*) AS n,
+               count(*) FILTER (WHERE t.outcome = 'answered') AS answered,
+               count(*) FILTER (WHERE t.outcome <> 'answered') AS not_answered
+        FROM turns t JOIN request_spans s USING (request_id)
+        WHERE {_CLASSIFY} AND s.detail->>'split_by' IS NOT NULL
+        GROUP BY 1 ORDER BY n DESC, 1""",
+    # 4. the search / calc sentences of #93: written, and dropped by the code check (closed reason codes)
+    "query_rewrites": f"""
+        SELECT count(*) AS turns,
+               count(*) FILTER (WHERE (s.detail->>'search_written')::boolean) AS search_written,
+               count(*) FILTER (WHERE (s.detail->>'calc_written')::boolean) AS calc_written,
+               count(*) FILTER (WHERE s.detail->>'search_dropped' IS NOT NULL) AS search_dropped,
+               count(*) FILTER (WHERE s.detail->>'calc_dropped' IS NOT NULL) AS calc_dropped,
+               count(*) FILTER (WHERE s.detail->>'by' = 'none') AS no_llm
+        FROM turns t JOIN request_spans s USING (request_id) WHERE {_QUERIES}""",
+    "query_drop_reasons": f"""
+        SELECT x.stage, x.reason, count(*) AS n
+        FROM turns t JOIN request_spans s USING (request_id),
+             LATERAL (VALUES ('search', s.detail->>'search_dropped'), ('calc', s.detail->>'calc_dropped'),
+                             ('parts', s.detail->>'parts_dropped')) AS x(stage, reason)
+        WHERE {_QUERIES} AND x.reason IS NOT NULL
+        GROUP BY 1, 2 ORDER BY n DESC, 1, 2""",
+    # 5. turns whose steps ran on another sentence than the question (sub-question or rewrite) and how they ended
+    "rewritten_input_outcomes": f"""
+        , used AS (
+            SELECT t.request_id, t.outcome,
+                   bool_or((s.detail->>'input_differs')::boolean) AS input_differs
+            FROM turns t JOIN request_spans s USING (request_id)
+            WHERE s.name IN ({", ".join(_INPUT_STEPS)})
+            GROUP BY 1, 2)
+        SELECT coalesce(input_differs, false) AS input_differs, count(*) AS n,
+               count(*) FILTER (WHERE outcome = 'answered') AS answered,
+               round(count(*) FILTER (WHERE outcome = 'answered')::numeric / count(*), 4) AS answered_share
+        FROM used GROUP BY 1 ORDER BY 1""",
+    # 6. each step: how often, how often it failed, how long
+    "step_health": """
+        SELECT s.kind, s.name, count(*) AS n,
+               count(*) FILTER (WHERE s.status = 'error') AS errors,
+               round(count(*) FILTER (WHERE s.status = 'error')::numeric / count(*), 4) AS error_rate,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY s.duration_ms) AS p50_ms,
+               percentile_cont(0.95) WITHIN GROUP (ORDER BY s.duration_ms) AS p95_ms
+        FROM turns t JOIN request_spans s USING (request_id)
+        WHERE s.kind IN ('tool', 'llm', 'node')
+        GROUP BY 1, 2 ORDER BY n DESC, 2""",
+}
+
+
+def analysis(session: Session, flt: MetricFilter) -> dict[str, list[dict]]:
+    """Every ANALYSIS query under the filter, by name. Side effects: reads the database."""
+    return {name: [dict(r) for r in session.execute(text(f"WITH {_TURNS} {body}"), flt.params()).mappings()]
+            for name, body in ANALYSIS.items()}
+
+
+_STEP_ROWS = """
+    SELECT seq, parent_seq, name, kind, stage, start_ms, duration_ms, status, error_type, model,
+           input_tokens, output_tokens, detail, text
+    FROM request_spans WHERE request_id = :rid ORDER BY seq"""
+_TURN_ROW = """
+    SELECT request_id, created_at, question, outcome, reason_code, failed_stage, rewrite_kind, interpreted_by,
+           picked_key, latency_ms, llm_calls, is_internal
+    FROM request_logs WHERE request_id = :rid"""
+_REWRITES = "SELECT seq, kind, text FROM request_rewrites WHERE request_id = :rid ORDER BY seq"
+
+
+def _lines(text_value: str | None, prefix: str) -> list[str]:
+    return [line[len(prefix):].strip() for line in (text_value or "").splitlines() if line.startswith(prefix)]
+
+
+def turn_steps(session: Session, request_id: str) -> dict | None:
+    """One turn as an analysis record (T3-95): the question row, its rewrites, every step (span) in order, and a summary
+    of how it was cut and rewritten. None when there is no such turn. Texts are the stored masked ones (NULL after the
+    retention period). `query_rewrite_used` is inferred: a step ran on another sentence than the question while the
+    rewrite step wrote one (AGENT_REWRITE itself is not logged). Side effects: reads the database."""
+    turn = session.execute(text(_TURN_ROW), {"rid": request_id}).mappings().first()
+    if turn is None:
+        return None
+    steps = [dict(r) for r in session.execute(text(_STEP_ROWS), {"rid": request_id}).mappings()]
+    rewrites = [dict(r) for r in session.execute(text(_REWRITES), {"rid": request_id}).mappings()]
+    tool = lambda name: [s for s in steps if s["name"] == f"execute_tool {name}"]  # noqa: E731
+    classify = (tool("classify_question") or [{}])[0]
+    queries = (tool("rewrite_queries") or [{}])[0]
+    cdetail, qdetail = classify.get("detail") or {}, queries.get("detail") or {}
+    searches = [{"input_question": (_lines(s.get("text"), "input_question:") or [None])[0],
+                 "picked": ((s.get("detail") or {}).get("picked") or [None])[0],
+                 "route": (s.get("detail") or {}).get("route")} for s in tool("search_tables")]
+    differs = any((s.get("detail") or {}).get("input_differs") for s in steps)
+    summary = {
+        "rewrite_kind": turn["rewrite_kind"], "split_by": cdetail.get("split_by"),
+        "n_sub_questions": cdetail.get("n_sub_questions"),
+        "sub_questions": [line.split(":", 1)[1].strip() for line in (classify.get("text") or "").splitlines()
+                          if line.startswith("sub_question ") and ":" in line],
+        "searches": searches,
+        "search_query": (_lines(queries.get("text"), "search_query:") or [None])[0],
+        "calc_query": (_lines(queries.get("text"), "calc_query:") or [None])[0],
+        "query_dropped": {k: qdetail.get(f"{k}_dropped") for k in ("search", "calc", "parts") if qdetail.get(f"{k}_dropped")},
+        "query_rewrite_used": bool(differs and (qdetail.get("search_written") or qdetail.get("calc_written"))),
+        "failed_steps": [s["name"] for s in steps if s["status"] == "error"],
+    }
+    return {"turn": dict(turn), "rewrites": rewrites, "summary": summary, "steps": steps}
+
+
 def purge_questions(session: Session, before: datetime) -> int:
     """Set the question text of rows older than `before` to NULL; returns how many. Side effects: updates rows."""
     return session.execute(text(PURGE_QUESTIONS), {"before": before}).rowcount
