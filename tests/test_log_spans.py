@@ -170,4 +170,5 @@ def test_detail_readers_follow_the_agent_tool_names():
 
     agent = {*STEP_TOOL_NAMES, "search_tables", "summarize_stat", make_chart_tool().name,
              make_combine_values_tool().name}
-    assert set(TOOL_DETAIL) == agent
+    # rewrite_queries (T3-72, off by default) has no detail reader yet: its spans keep the skeleton only
+    assert set(TOOL_DETAIL) == agent - {"rewrite_queries"}
