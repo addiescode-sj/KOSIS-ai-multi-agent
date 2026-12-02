@@ -386,7 +386,7 @@ useEffect(() => {
 ### 10.4 운영자 화면 (`components/admin/`)
 
 - 사이드바는 `bg-deep text-white`이고, 그 위 요소는 `text-white/40–60`, `bg-white/5·10`, `border-white/10`을 쓴다(허용 목록).
-- 카드 묶음은 `Panel`(`Card p-6` + `text-[15px]` 제목 + 더보기 버튼), 작은 수치는 `MetricTile`(`rounded-xl bg-canvas p-3`)을 쓴다.
+- 카드 묶음은 `Panel`(`Card p-6` + `text-[15px]` 제목, 오른쪽 위 `action`은 실제로 하는 일이 있을 때만 — 장식용 더보기 버튼 없음, T3-90), 작은 수치는 `MetricTile`(`rounded-xl bg-canvas p-3`)을 쓴다.
 - 운영자 화면에는 `.lit` 빛을 쓰지 않는다(T3-71 범위: 색만 맞춤).
 
 ### 10.5 차트
