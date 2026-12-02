@@ -398,7 +398,8 @@ def test_a_rejected_or_failed_llm_reading_falls_back_to_a_new_search():
     assert not r.use_previous_table and r.resolved_question == "남자는?"
     broken = FakeLLM(error=TimeoutError("HCX"))
     r = read_turn("남자는?", active_table="T", active_question=PREV, parse=parse_query, mode="hybrid", llm=broken)
-    assert not r.use_previous_table and r.by == "none"
+    # T3-95: LLM 장애면 지표 없는 짧은 이어 묻기는 원문 대신 직전 질문을 붙인 문장으로 새로 찾는다
+    assert not r.use_previous_table and (r.resolved_question, r.by) == (f"{PREV} 남자는?", "rule")
 
 
 def test_a_new_question_from_the_llm_searches_with_the_user_wording():

@@ -180,7 +180,9 @@ class Judge:
                 "kind는 template일 때만 쓰고 아니면 null.\n"
                 "예: \"2010년 경상남도 동남아 출신 결혼이민자 수\" → "
                 "{\"thought\": \"지표(결혼이민자 수)·지역·기간이 있음\", \"action\": \"search\", \"kind\": null, \"missing\": []}\n"
-                "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}")
+                "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}\n"
+                "예: \"안녕하세요\" → {\"thought\": \"인사\", \"action\": \"template\", \"kind\": \"greeting\", \"missing\": []}\n"
+                "예: \"오늘 점심 뭐 먹지?\" → {\"thought\": \"통계와 무관\", \"action\": \"template\", \"kind\": \"not_statistics\", \"missing\": []}")
         human = (f"직전 질문: {previous}\n" if previous else "") + f"이번 질문: {question}"
         return self._ask(UnderstandStep, task, human)
 

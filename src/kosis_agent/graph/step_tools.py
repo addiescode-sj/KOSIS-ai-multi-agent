@@ -20,7 +20,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
-from kosis_agent.graph.context import LLMReader, Mode, chart_request, read_turn
+from kosis_agent.graph.context import NEW_QUESTION_CHARS, LLMReader, Mode, chart_request, leftover, read_turn
 from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
 from kosis_agent.graph.multiquery import SplitReader, split_question
 from kosis_agent.graph.react import Judge, Steps, UnderstandStep, grounded, safe
@@ -42,10 +42,15 @@ def classify(question: str, previous_question: str | None, previous_table: str |
     got = safe(lambda: judge.understand(question, previous_question)) if judge else None
     decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
     trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
-    if decided.action == "clarify" and not decided.missing:
-        # 빠진 슬롯(지표·지역·기간)을 말하지 못한 되묻기는 검색으로 보낸다(T3-69). 표가 없으면 검색 gate가 거절한다
+    if decided.action == "clarify" and (not decided.missing or parse(question).measures
+                                        or len(leftover(question)) >= NEW_QUESTION_CHARS):
+        # 되묻기는 무엇을 세는지 전혀 알 수 없는 짧은 말("통계 좀 보여줘", "그거 어때?")에만 남긴다. 빠진 슬롯을 말하지
+        # 못했거나(T3-69), 지표 낱말이 있거나("인구", T3-95), 풀어 쓴 질문("해외로 나가서 안 돌아오는 사람이 얼마나 돼?",
+        # 조건 표현을 지우고도 6자 이상)이면 검색으로 보낸다. 표가 없으면 검색 gate가 거절하고, 모호하면 실전 1이 되묻는다
+        why = ("빠진 슬롯을 말하지 못한 clarify → 검색" if not decided.missing
+               else "지표 낱말이 있는 clarify → 검색" if parse(question).measures else "풀어 쓴 질문의 clarify → 검색")
         decided = decided.model_copy(update={"action": "search"})
-        trace.append({"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"})
+        trace.append({"step": "understand", "action": "search", "by": "rule", "thought": why})
     if decided.action == "template":
         # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
         return {"intent": "template", "template": decided.kind or "not_statistics", "refusal_reason": "out_of_scope",
@@ -54,7 +59,8 @@ def classify(question: str, previous_question: str | None, previous_table: str |
         return {"intent": "clarify", "missing": list(decided.missing), "trace": trace}
     # search·rewrite: 직전 표를 다시 쓰는 턴(지시어·이월·차트만, T3-27)인지 본다.
     # 후속 질문 규칙(T3-60)이 먼저 보고, 해당하지 않으면 기존 해석(read_turn)이 정한다
-    reading = follow_up(question, previous_question, parse) if previous_table else None
+    # T3-95: llm 모드(기본)는 후속 질문 규칙 없이 27B 해석기(read_turn)가 먼저 본다
+    reading = follow_up(question, previous_question, parse) if previous_table and interpreter != "llm" else None
     if reading is None:
         reading = read_turn(question, active_table=previous_table, active_question=previous_question, parse=parse,
                             mode=interpreter, llm=llm)

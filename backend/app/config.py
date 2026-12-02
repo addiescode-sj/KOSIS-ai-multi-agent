@@ -41,8 +41,8 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
-    INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default hybrid, T3-27) and its
-                                                    model (default gpt-4o-mini with OPENAI_API_KEY; HCX-* on ChatClovaX, *gemma* at Gemma_BASE_URL;
+    INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
+                                                    model (default stage2 = the 27B Qwen; gpt-* with OPENAI_API_KEY; HCX-* on ChatClovaX, *gemma* at Gemma_BASE_URL;
                                                     stage2 = the stage 2 server's model (STAGE2_BASE_URL / STAGE2_MODEL / STAGE2_API_KEY,
                                                     e.g. the self-hosted Qwen); no key = no LLM step: hybrid reads by rules)
 
@@ -81,8 +81,8 @@ class AgentConfig(NamedTuple):
     stat_llm: StatLLMConfig
     stat_retry_interval: float
     alt_table_budget: int  # T3-23: tables tried after the first one refuses for a table mismatch
-    interpreter: str  # T3-27: rules | hybrid | llm (src/kosis_agent/graph/context.py)
-    interpreter_model: str  # T3-27: the LLM step's model (default gpt-4o-mini, interpreter_llm below)
+    interpreter: str  # T3-27: rules | hybrid | llm (default llm since T3-95, src/kosis_agent/graph/context.py)
+    interpreter_model: str  # T3-27: the LLM step's model (default stage2 since T3-95, interpreter_llm below)
     embed_url: str | None = None  # EMBED_URL: query embedder server (backend/app/search_open.py), None = local
     rerank_url: str | None = None  # RERANK_URL: stage 1 cross-encoder server, None = local (RERANK_CKPT)
 
@@ -225,7 +225,7 @@ def stat_policy() -> PlanPolicy | None:
 
 def interpreter_chat_model(cfg):
     """The chat model behind the LLM steps (T3-27 follow-up reader, T3-28 multi-query splitter): INTERPRETER_MODEL
-    (default gpt-4o-mini) on ChatOpenAI with OPENAI_API_KEY for gpt-*, on ChatOpenAI at Gemma_BASE_URL with
+    (default stage2, T3-95) on ChatOpenAI with OPENAI_API_KEY for gpt-*, on ChatOpenAI at Gemma_BASE_URL with
     Gemma_API_KEY for *gemma*, else ChatClovaX with HCX_API_KEY; None (rules only) when the interpreter is "rules".
     A missing key is not an error here: the hybrid steps then read by rules, as with no model set."""
     model = cfg.interpreter_model or ""
@@ -331,19 +331,17 @@ def agent_rewriter():
 
 
 def agent_judge():
-    """T3-03 step judge on an OpenAI-compatible chat model: AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY, each
-    defaulting to the stage 2 re-ranker's STAGE2_MODEL / STAGE2_BASE_URL / STAGE2_API_KEY (the self-hosted Qwen).
-    None (rules only) without a model and base URL, or with AGENT_STEPS=off."""
-    model = _env("AGENT_MODEL") or _env("STAGE2_MODEL")
-    base_url = _env("AGENT_BASE_URL") or _env("STAGE2_BASE_URL")
-    if not model or not base_url or agent_steps() == "off":
+    """T3-03 step judge on the stage 2 server's model (T3-95: the 27B Qwen, STAGE2_MODEL / STAGE2_BASE_URL /
+    STAGE2_API_KEY, thinking off). AGENT_MODEL / AGENT_BASE_URL (the light 8B judge) are no longer read.
+    None (no judge: every turn searches) without a model and base URL, or with AGENT_STEPS=off."""
+    if agent_steps() == "off":
         return None
-    from langchain_openai import ChatOpenAI
-
+    model = _stage2_chat_model()
+    if model is None:
+        return None
     from kosis_agent.graph.react import Judge
 
-    key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # self-hosted servers often take any key
-    return Judge(ChatOpenAI(model=model, api_key=key, base_url=base_url, temperature=0, timeout=30, max_retries=1))
+    return Judge(model)
 
 
 def vector_store() -> VectorStoreConfig:
@@ -394,8 +392,8 @@ def agent_config() -> AgentConfig:
     return AgentConfig(spec=spec, options=options, stage2_llm=stage2_llm(options.stage2), stat_llm=stat_llm(),
                        stat_retry_interval=float(_env("STAT_RETRY_INTERVAL") or 0.0),
                        alt_table_budget=int(_env("ALT_TABLE_BUDGET") or 0),
-                       interpreter=(_env("INTERPRETER") or "hybrid").strip().lower(),
-                       # T3-27: gpt-4o-mini beat HCX-005 on the LLM-only reading (dev 0.798 vs 0.723) at ~1/5 of Gemma's latency
-                       interpreter_model=_env("INTERPRETER_MODEL") or "gpt-4o-mini",
+                       interpreter=(_env("INTERPRETER") or "llm").strip().lower(),  # T3-95: the 27B reads every follow-up
+                       # T3-95: the stage 2 server's 27B Qwen (was gpt-4o-mini, T3-27)
+                       interpreter_model=_env("INTERPRETER_MODEL") or "stage2",
                        embed_url=(_env("EMBED_URL") or "").strip() or None,
                        rerank_url=(_env("RERANK_URL") or "").strip() or None)

@@ -70,15 +70,24 @@ def test_phase1_mock_needs_no_key(env):
     assert llm.model == "HCX-DASH-002"  # as the mock baseline run recorded it
 
 
-def test_multiturn_and_multiquery_llm_step_defaults_to_gpt_4o_mini(env, monkeypatch):
-    """T3-27 follow-up reader and T3-28 multi-query splitter share INTERPRETER_MODEL; phase 1 stays on HCX."""
-    monkeypatch.delenv("INTERPRETER_MODEL", raising=False)
-    monkeypatch.delenv("INTERPRETER", raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+def test_multiturn_reader_and_judge_default_to_the_27b(env, monkeypatch):
+    """T3-95: the follow-up reader (llm mode, no rules first), the multi-query splitter and the understand judge all run
+    on the stage 2 server's 27B with thinking off; AGENT_MODEL / AGENT_BASE_URL (the old 8B judge) are ignored."""
+    for name in ("INTERPRETER_MODEL", "INTERPRETER", "AGENT_STEPS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("STAGE2_MODEL", "qwen-27b")
+    monkeypatch.setenv("STAGE2_BASE_URL", "http://10.0.0.9:8000/v1")
+    monkeypatch.setenv("AGENT_MODEL", "qwen3-8b")
+    monkeypatch.setenv("AGENT_BASE_URL", "http://10.0.0.9:8004/v1")
     cfg = config.agent_config()
-    assert cfg.interpreter_model == "gpt-4o-mini" and cfg.stat_llm.provider == "hcx"
-    assert config.interpreter_chat_model(cfg).model_name == "gpt-4o-mini"
+    assert (cfg.interpreter, cfg.interpreter_model) == ("llm", "stage2") and cfg.stat_llm.provider == "hcx"
+    assert config.interpreter_chat_model(cfg).model_name == "qwen-27b"
     assert config.splitter_llm(cfg) is not None
+    judge = config.agent_judge().chat_model
+    assert judge.model_name == "qwen-27b" and str(judge.openai_api_base).startswith("http://10.0.0.9:8000/v1")
+    assert judge.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    monkeypatch.setenv("AGENT_STEPS", "off")
+    assert config.agent_judge() is None
 
 
 def test_interpreter_model_stage2_uses_the_stage2_server(env, monkeypatch):
