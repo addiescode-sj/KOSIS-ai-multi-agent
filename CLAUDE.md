@@ -91,4 +91,6 @@ docs/              제출 문서, current-state.md
 - 제공 데이터는 `data/`(gitignored)에 두고 Docker 이미지에 넣지 않는다 (compose가 읽기 전용 마운트).
 - 비자명한 로직(툴 선택·계산·채점)은 pytest 하나 이상을 남긴다.
 - frontend는 Next.js 16 — 코드 작성 전 `frontend/AGENTS.md` 지침대로 `node_modules/next/dist/docs/`를 확인한다.
+- frontend 화면·컴포넌트는 `frontend/DESIGN.md`(Light Glow 디자인 명세, T3-71)를 따른다. 색은 의미 토큰만 쓰고, `python scripts/ui_tokens_check.py --fail`로 대비·금지 색 클래스를 확인한다.
+- frontend 라우트 세그먼트(`page.tsx`가 있는 폴더)마다 `loading.tsx`·`error.tsx`를 두고, 로딩은 Suspense fallback·`isPending` 분기 모두 `DotLoader` 하나로 보여 준다(`frontend/AGENTS.md` "라우트 세그먼트", `lib/ui/route-boundaries.test.ts`가 검사).
 - frontend 컴포넌트는 한 파일에 하나만 둔다(PR #32 리뷰). 공통 계약 타입은 `frontend/types/`, zod 스키마는 쓰는 곳 가까이(`lib/chat/`·`lib/search/`·라우트 폴더). 단위 테스트는 Jest(`cd frontend && npx jest`).

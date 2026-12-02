@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { Info } from "@/components/icons";
 import { useEffect } from "react";
 
 import { EnterCard } from "@/components/motion/enter-card";
@@ -19,7 +19,7 @@ import { ResultCard } from "./result-card";
 // (neither on a failed turn: there is no answer to copy or rate, api.md 10장 제안 5).
 // live: the turn arrived on this screen (not part of the conversation it opened with). Only a live card fades in
 // and counts up its 핵심 수치; a restored conversation shows its cards as they are (T3-64).
-export function AssistantMessage({ message, running, live = false, onAsk, threadId = null, turn = null, feedback = null, onFeedback }: {
+export function AssistantMessage({ message, running, live = false, onAsk, threadId = null, turn = null, feedback = null, onFeedback, heading }: {
   message: ChatMessage;
   running: boolean;
   live?: boolean;
@@ -28,6 +28,7 @@ export function AssistantMessage({ message, running, live = false, onAsk, thread
   turn?: number | null;
   feedback?: TurnFeedback | null; // the 👍/👎 kept for this answer (guest: this tab, member: GET /chat/{id})
   onFeedback?: (requestId: string, feedback: TurnFeedback) => void;
+  heading?: string; // screen-reader heading of the turn ("답변 n", T3-78)
 }) {
   const track = useTrack();
   // a turn on its way: fetch the entrance animation's code now so it is there when the card arrives (T3-64)
@@ -61,8 +62,9 @@ export function AssistantMessage({ message, running, live = false, onAsk, thread
 
   return (
     <div data-message-id={message.id} className="flex flex-col gap-3">
+      {heading && <h2 className="sr-only">{heading}</h2>}
       {notices.map((n) => (
-        <p key={n} role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-800">
+        <p key={n} role="status" className="flex items-center gap-2 rounded-xl bg-warning-wash px-4 py-2.5 text-[13px] text-warning">
           <Info size={15} />
           {n}
         </p>

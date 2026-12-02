@@ -1,6 +1,8 @@
 "use client";
 
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+
+import { useHydrated } from "@/lib/use-hydrated";
 
 import { preloadMotionFeatures } from "./features";
 
@@ -14,8 +16,6 @@ import { preloadMotionFeatures } from "./features";
 const Progress = lazy(() => Promise.all([import("./scroll-progress"), preloadMotionFeatures()]).then(([m]) => ({ default: m.ScrollProgress })));
 const Reveal = lazy(() => Promise.all([import("./scroll-reveal"), preloadMotionFeatures()]).then(([m]) => ({ default: m.ScrollReveal })));
 
-const noSubscribe = () => () => {};
-const useHydrated = () => useSyncExternalStore(noSubscribe, () => true, () => false);
 
 // The top progress bar: nothing until its chunk arrives (it starts at 0 anyway).
 export function LazyScrollProgress() {

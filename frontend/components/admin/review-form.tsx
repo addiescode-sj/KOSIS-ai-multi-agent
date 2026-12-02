@@ -11,7 +11,7 @@ import { queryKeys } from "@/lib/query/keys";
 
 import { useLabel, useOperator } from "./operator-context";
 
-const FIELD = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100";
+const FIELD = "h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70";
 const NOTE_MAX = 200; // admin/app/models.NOTE_MAX
 
 // The review of one thumbs-down answer: status, assignee, a short note (masked by the operator app), the Linear
@@ -48,7 +48,7 @@ export function ReviewForm({ requestId, review, people, onSaved }: {
   const result = save.data;
   return (
     <form
-      className="grid grid-cols-[10rem_10rem_1fr_9rem_auto] items-end gap-3"
+      className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_10rem_1fr_9rem_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
@@ -73,7 +73,7 @@ export function ReviewForm({ requestId, review, people, onSaved }: {
       </label>
       <Button type="submit" disabled={save.isPending}>{save.isPending ? "저장 중…" : "저장"}</Button>
       {result && (
-        <p role={result.ok ? "status" : "alert"} className={cn("col-span-full text-sm", result.ok ? "text-emerald-700" : "text-red-600")}>
+        <p role={result.ok ? "status" : "alert"} className={cn("col-span-full text-sm", result.ok ? "text-success" : "text-danger")}>
           {result.ok ? "저장했습니다." : result.message}
           {!result.ok && result.conflict && " 새로고침하면 다른 사람이 바꾼 내용을 볼 수 있습니다."}
         </p>

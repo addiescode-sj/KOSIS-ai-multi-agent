@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 
-import { AppShell } from "@/components/app-shell";
-import { Card } from "@/components/ui/card";
+import { RouteLoading } from "@/components/route-loading";
 
 import { ChatListHydration } from "./chat-list-hydration";
 import { ConversationList } from "./conversation-list";
@@ -10,13 +9,7 @@ import { ConversationList } from "./conversation-list";
 // guest's saved in this tab.
 export default function Page() {
   return (
-    <Suspense
-      fallback={
-        <AppShell title="대화 목록">
-          <Card className="mx-auto max-w-4xl px-5 py-12 text-center text-sm text-sub">대화 목록을 불러오는 중입니다…</Card>
-        </AppShell>
-      }
-    >
+    <Suspense fallback={<RouteLoading />}>
       <ChatListHydration>
         <ConversationList />
       </ChatListHydration>

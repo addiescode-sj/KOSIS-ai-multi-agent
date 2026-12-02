@@ -4,7 +4,7 @@ import { expect, test } from "@jest/globals";
 
 import type { ChartView } from "../../types/chart.ts";
 
-import { toChartView } from "./chart.ts";
+import { chartRows, toChartView } from "./chart.ts";
 import { CHARTS } from "./fixtures.ts";
 
 // Fails the test and narrows the type for the lines after it (what node:assert ok did)
@@ -100,4 +100,17 @@ test("stacked bar (T3-02 composition change): per period the part then its rest,
   ok(v.series.every((s) => s.points.every((p) => p?.highlight === false))); // coloured by part, not by highlight
   // the bars add up to 100 in every period: nothing here computes, the rest is the backend's second series
   expect(v.periods.map((_, i) => v.series.reduce((sum, s) => sum + (s.points[i]?.value ?? 0), 0))).toEqual([100, 100]);
+});
+
+test("chartRows: the screen-reader table is the drawn labels and display strings, in the chart's order (T3-78)", () => {
+  const bar = chartRows(view(CHARTS.bar));
+  expect(bar).toEqual({ columns: ["대상", "값 (명)"], rows: [["세종", "0.97명"], ["부산", "0.66명"], ["서울", "0.55명"]] });
+  expect(chartRows(view(CHARTS.timeline))?.rows.at(-1)).toEqual(["2023", "230,028명"]);
+  expect(chartRows(view(CHARTS.pie))).toBeNull(); // its legend list already reads the values
+  const grid = view(CHARTS.grouped_bar);
+  ok(grid.kind === "grouped_bar");
+  const rows = chartRows(grid)!;
+  expect(rows.columns).toEqual(["기간", ...grid.series.map((s) => s.name)]);
+  expect(rows.rows).toHaveLength(grid.periods.length);
+  expect(rows.rows[0].slice(1)).toEqual(grid.series.map((s) => s.points[0]?.display ?? ""));
 });

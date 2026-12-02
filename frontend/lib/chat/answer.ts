@@ -1,6 +1,7 @@
 import type { AnswerKind, Citation, Headline, Tone } from "../../types/answer.ts";
 import type { ChatMessage } from "../../types/chat.ts";
-import type { ChatResult, Fact } from "./schemas.ts";
+import { COPY } from "../copy.ts";
+import type { ChatResult, Fact, StatAnswer } from "./schemas.ts";
 
 // Pure view logic over a ChatResult. Nothing here makes a number: values come from phase 1 facts as they are,
 // and every sentence shown is the backend's own text.
@@ -12,10 +13,20 @@ export function answerKind(result: ChatResult): AnswerKind {
   return outcome;
 }
 
+// The sentence's numbers were written by the model and not checked against the table (phase 1 numbers_origin
+// "model" without numbers_verified): the card says so and points to the original table.
+export function unverified(result: ChatResult): boolean {
+  const stat = result.stat_answer;
+  return answerKind(result) === "answered" && stat?.numbers_origin === "model" && stat.numbers_verified !== true;
+}
+
 // The first number the answer cites (its first fact part). Shown only when the cell has a value; a fact with a
 // derivation carries its own rounding, which display keeps; a source cell is shown with all its digits.
 export function headline(result: ChatResult): Headline | null {
-  const stat = result.stat_answer;
+  return headlineOf(result.stat_answer);
+}
+
+function headlineOf(stat: StatAnswer | null | undefined): Headline | null {
   if (!stat || stat.outcome !== "answered") return null;
   const first = stat.parts.find((p) => p.kind === "fact");
   if (!first || first.kind !== "fact") return null;
@@ -29,6 +40,35 @@ export function headline(result: ChatResult): Headline | null {
 export function cardHeadline(result: ChatResult): Headline | null {
   if (answerKind(result) !== "answered" || result.sub_results) return null;
   return headline(result);
+}
+
+// The 핵심 수치 of an answered card, one per question: a one-question turn has its headline (label null), a
+// multi-question turn one per answered sub-question, labelled with that sub-question. Shown stacked.
+export function cardHeadlines(result: ChatResult): { label: string | null; head: Headline }[] {
+  if (answerKind(result) !== "answered") return [];
+  if (!result.sub_results) {
+    const head = headline(result);
+    return head ? [{ label: null, head }] : [];
+  }
+  return result.sub_results.flatMap((s) => {
+    const head = s.outcome === "answered" ? headlineOf(s.answer) : null;
+    return head ? [{ label: questionLabel(s.question), head }] : [];
+  });
+}
+
+// A sub-question as a short label over its number: the request ending goes ("2024년 사망자 수 알려 줘" →
+// "2024년 사망자 수", "2023년 합계출산율은?" → "2023년 합계출산율"). Falls back to the question when nothing is left.
+// ponytail: a fixed list of common endings; add one here when a new phrasing shows up.
+const REQUEST_ENDING = /\s*(?:(?:좀|를|을)\s*)?(?:알려|보여|말해|찾아|가르쳐)\s*(?:줘|줄래|주세요|줄\s*수\s*있어\?*|주실래요)\s*[?.!]*$|\s*(?:은|는)?\s*(?:얼마|몇|어때|어떻게\s*돼)?\s*(?:야|예요|이에요|인가요|일까|니|나요|요)?\s*[?.!]+$/;
+export function questionLabel(question: string): string {
+  const label = question.trim().replace(REQUEST_ENDING, "").trim();
+  return label || question.trim();
+}
+
+// The answer text as the card shows it: the 출처 lines keep the table names, the raw links go (the source box
+// below links every table). Copy keeps the full text.
+export function displayText(text: string): string {
+  return text.replace(/\s*\(https?:\/\/[^\s)]+\)/g, "").replace(/[ \t]*https?:\/\/\S+/g, "");
 }
 
 // The turn's finished result (its data-result part), if it has one yet.
@@ -64,6 +104,28 @@ export function citation(result: ChatResult): Citation | null {
   return null;
 }
 
+// Every table the answer was made from, in answer order without repeats: each answered sub-question's source(s),
+// else the turn's own (phase 1 sources, else source), else the table search picked (citation()).
+export function citations(result: ChatResult): Citation[] {
+  const stats = result.sub_results
+    ? result.sub_results.flatMap((s) => (s.outcome === "answered" && s.answer ? [s.answer] : []))
+    : result.stat_answer ? [result.stat_answer] : [];
+  const out = new Map<string, Citation>();
+  for (const stat of stats) {
+    const list = stat.sources.length ? stat.sources : stat.source ? [stat.source] : [];
+    for (const src of list) {
+      const key = `${src.org_id}_${src.tbl_id}`;
+      if (out.has(key)) continue;
+      const picked = result.picked.find((t) => t.key === key);
+      out.set(key, { survey: src.survey_nm, table: src.tbl_nm, url: src.url ?? picked?.url ?? null,
+        text: `KOSIS / ${src.survey_nm} / ${src.tbl_nm}`, key, rank: rankOf(result, key) });
+    }
+  }
+  if (out.size) return [...out.values()];
+  const one = citation(result);
+  return one ? [one] : [];
+}
+
 function rankOf(result: ChatResult, key: string): number | null {
   for (const list of [result.picked, result.candidates]) {
     const i = list.findIndex((t) => t.key === key);
@@ -78,7 +140,7 @@ export function copyText(result: ChatResult): string {
   const c = citation(result);
   const answer = result.answer.trim();
   if (!c || answer.includes(c.text)) return answer;
-  return `${answer}\n\n출처: ${c.text}${c.url ? ` (${c.url})` : ""}`;
+  return `${answer}\n\n${COPY.copyText.source}: ${c.text}${c.url ? ` (${c.url})` : ""}`;
 }
 
 // The request_id of one assistant turn: the result's own (backend T3-55), else the stream's meta (trace_id).
@@ -126,25 +188,41 @@ export function refusalReason(result: ChatResult): string | null {
 }
 
 // Phase 1 RefusalReason (kosis_ai.schemas) → the title of the refusal card. The body is the backend's message.
+const R = COPY.refusals;
 export const REFUSALS: Record<string, { title: string; tone: Tone }> = {
-  no_period: { title: "요청하신 기간의 자료가 이 통계표에 없습니다", tone: "amber" },
-  no_item: { title: "요청하신 항목이 이 통계표에 없습니다", tone: "amber" },
-  class_mismatch: { title: "요청하신 분류가 이 통계표와 맞지 않습니다", tone: "amber" },
-  unit_mismatch: { title: "단위가 달라 함께 계산할 수 없습니다", tone: "amber" },
-  not_aggregatable: { title: "이 지표는 기간이나 항목을 더해 합칠 수 없습니다", tone: "amber" },
-  causal: { title: "이 질문은 원인 해석이나 예측을 다루지 않습니다", tone: "red" },
-  missing_value: { title: "해당 칸에 값이 없습니다", tone: "gray" },
-  out_of_scope: { title: "제공된 KOSIS 통계표가 다루는 범위 밖입니다", tone: "gray" },
+  no_period: { title: R.no_period, tone: "amber" },
+  no_item: { title: R.no_item, tone: "amber" },
+  class_mismatch: { title: R.class_mismatch, tone: "amber" },
+  unit_mismatch: { title: R.unit_mismatch, tone: "amber" },
+  not_aggregatable: { title: R.not_aggregatable, tone: "amber" },
+  causal: { title: R.causal, tone: "red" },
+  missing_value: { title: R.missing_value, tone: "gray" },
+  out_of_scope: { title: R.out_of_scope, tone: "gray" },
 };
-export const UNKNOWN_REFUSAL = { title: "이 질문에는 답할 수 없습니다", tone: "gray" as Tone };
+export const UNKNOWN_REFUSAL = { title: COPY.refused.unknown, tone: "gray" as Tone };
 
 export function refusalTitle(reason: string | null): { title: string; tone: Tone } {
   return (reason && REFUSALS[reason]) || UNKNOWN_REFUSAL;
 }
 
+// What a screen reader hears once when a turn's card arrives (T3-78): what the card says, as the card says it.
+// The sentence is the backend's own text (no number is made here); a refusal or failure leads with its card title.
+export function announcement(result: ChatResult): string {
+  const kind = answerKind(result);
+  const text = displayText(result.answer).trim();
+  const lead = {
+    answered: COPY.a11y.arrived,
+    partial: COPY.a11y.partArrived,
+    clarify: COPY.a11y.clarify,
+    refused: refusalTitle(refusalReason(result)).title,
+    failed: COPY.failed.title,
+  }[kind];
+  return [lead, text].filter(Boolean).join(" ");
+}
+
 // Progress of one assistant message from the stream events it has so far (the generating screen).
 // The backend sends phase 2 search nodes, then `stat` per table, then tokens, then `result`.
-export const STEPS = ["질문 이해", "표 찾기", "계산", "답변"] as const;
+export const STEPS = COPY.steps;
 const SEARCH_END = new Set(["gate", "guide", "refuse"]);
 
 export function progress(message: Pick<ChatMessage, "parts">): number {
@@ -157,12 +235,4 @@ export function progress(message: Pick<ChatMessage, "parts">): number {
   return done;
 }
 
-export const NODE_LABELS: Record<string, string> = {
-  parse: "질의 조건 파싱",
-  retrieve: "하이브리드 검색 (dense + BM25)",
-  rerank1: "1차 리랭커",
-  rerank2: "2차 리랭커 (LLM)",
-  gate: "답 없음 판정",
-  guide: "안내 답변 생성",
-  refuse: "거절 답변",
-};
+export const NODE_LABELS: Record<string, string> = COPY.nodes;

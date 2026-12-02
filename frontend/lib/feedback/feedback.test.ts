@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 
 import { DOWN_CATEGORIES, feedbackBody, feedbackFrom, feedbackProblem, UP_CATEGORIES } from "./feedback.ts";
 import { FeedbackRequest, FeedbackResponse } from "./schemas.ts";
+import { COPY } from "../copy.ts";
 
 const RID = "4bf92f3577b34da6a3ce929d0e0e4736";
 
@@ -55,6 +56,6 @@ test("the answer as the form reads it: updated on a repeat, the server's message
   expect(feedbackFrom({ ok: false, status: 422, code: "invalid_feedback", message: "기타를 고르면 이유를 입력해야 합니다." }))
     .toEqual({ ok: false, code: "invalid_feedback", message: "기타를 고르면 이유를 입력해야 합니다." });
   expect(feedbackFrom({ ok: false, status: 429, code: "http_429", message: "서버 오류 (429)" }))
-    .toMatchObject({ ok: false, code: "http_429", message: expect.stringContaining("잠시 뒤") });
+    .toMatchObject({ ok: false, code: "http_429", message: COPY.feedback.errors.tooOften });
   expect(feedbackFrom({ ok: false, status: null, code: "network", message: "x" })).toMatchObject({ ok: false, code: "network" });
 });

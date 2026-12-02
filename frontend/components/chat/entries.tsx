@@ -9,7 +9,7 @@ import { Chat } from "./chat";
 import { GuestSavedChat } from "./saved/guest-saved-chat";
 import { MemberSavedChat } from "./saved/member-saved-chat";
 
-// `/`: a new conversation. `?q=` prefills
+// `/main`: a new conversation (`/` is the landing page, T3-75). `?q=` prefills
 // the question box (e.g. "이 표로 질문하기" on the search page).
 export function NewChat() {
   const prefill = useSearchParams().get("q") ?? undefined;

@@ -1,9 +1,11 @@
 import { Card } from "@/components/ui/card";
+import { DotLoader } from "@/components/ui/dot-loader";
 import { EMPTY_MESSAGE, ListBody as Body, emptyReasonOf, listBodyOf } from "@/lib/chat/list-view";
 import type { ChatList } from "@/lib/chat/use-chat-list";
 import type { ConversationItem } from "@/types/account";
 
 import { ConversationRow } from "./conversation-row";
+import { COPY } from "@/lib/copy";
 
 const MESSAGE_CARD = "px-5 py-12 text-center text-sm";
 
@@ -15,9 +17,9 @@ export function ListBody({ list, shown, onDelete }: {
 }) {
   switch (listBodyOf(list, shown.length)) {
     case Body.ERROR:
-      return <Card className={`${MESSAGE_CARD} text-red-600`}>{list.error}</Card>;
+      return <Card className={`${MESSAGE_CARD} text-danger`}>{list.error}</Card>;
     case Body.LOADING:
-      return <Card className={`${MESSAGE_CARD} text-sub`}>대화 목록을 불러오는 중입니다…</Card>;
+      return <DotLoader label={COPY.list.loading} />;
     case Body.ITEMS:
       return (
         <Card className="divide-y divide-line">

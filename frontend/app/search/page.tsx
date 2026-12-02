@@ -2,7 +2,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { AppShell } from "@/components/app-shell";
+import { RouteLoading } from "@/components/route-loading";
 import { SearchResults } from "@/components/search/search-results";
 import { makeQueryClient } from "@/lib/query/client";
 import { searchTables } from "@/lib/search/search-tables.server";
@@ -13,7 +13,7 @@ import { tablesQuery } from "@/lib/search/tables";
 // browser, which picks it up with useSuspenseQuery.
 export default function Page({ searchParams }: PageProps<"/search">) {
   return (
-    <Suspense fallback={<AppShell title="검색 결과" sub="대화와 통계표를 검색합니다"><div /></AppShell>}>
+    <Suspense fallback={<RouteLoading />}>
       {searchParams.then(({ q }) => <SearchData q={(typeof q === "string" ? q : "").trim()} />)}
     </Suspense>
   );

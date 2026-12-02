@@ -62,14 +62,26 @@ def form_token(token: str) -> str:
     return hmac.new(token.encode(), b"kosis-admin-form", hashlib.sha256).hexdigest()
 
 
+def _session_row(session: Session, request: Request):
+    """The live login session of this request's cookie (user_id, name), or None. Read only."""
+    token = request.cookies.get(cookie_name())
+    if not token:
+        return None
+    return session.execute(_SESSION, {"h": token_hash(token), "now": datetime.now(timezone.utc)}).first()
+
+
+def can_enter(session: Session, request: Request) -> bool:
+    """Is this request an operator's? For the service's link to the operator screens (T3-89): every member's browser
+    asks, so unlike operator() a "no" is not a denied access and leaves no audit row and no log line."""
+    row = _session_row(session, request)
+    return row is not None and row.user_id in config.allowed_users()
+
+
 def operator(session: Session, request: Request) -> Operator:
     """The signed-in, allowed operator of this request. Raises NotSignedIn or NotAllowed (the latter is audited and
     the member id logged, so it can be added to ADMIN_USER_IDS). Side effects: reads; on NotAllowed writes an audit
     row and commits."""
-    token = request.cookies.get(cookie_name())
-    if not token:
-        raise NotSignedIn
-    row = session.execute(_SESSION, {"h": token_hash(token), "now": datetime.now(timezone.utc)}).first()
+    row = _session_row(session, request)
     if row is None:
         raise NotSignedIn
     if row.user_id not in config.allowed_users():
@@ -77,7 +89,7 @@ def operator(session: Session, request: Request) -> Operator:
         audit(session, row.user_id, "denied", None)
         session.commit()
         raise NotAllowed
-    return Operator(row.user_id, row.name, token)
+    return Operator(row.user_id, row.name, request.cookies[cookie_name()])
 
 
 def check_form(request: Request, op: Operator, sent_token: str | None) -> bool:

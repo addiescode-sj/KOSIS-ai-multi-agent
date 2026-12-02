@@ -40,7 +40,10 @@ export const StatAnswer = z.looseObject({
     .nullish(),
   clarify_options: z.array(z.string()).default([]),
   source: Source.nullish(),
+  sources: z.array(Source).catch([]).default([]), // every table the answer used (phase 1 T1-30), source first
   caveats: z.array(z.looseObject({ kind: z.string(), text: z.string() })).default([]),
+  numbers_origin: z.enum(["code", "model", "none"]).nullish(), // who wrote the numbers (phase 1 v2)
+  numbers_verified: z.boolean().nullish(),
 });
 export type StatAnswer = z.infer<typeof StatAnswer>;
 
@@ -54,6 +57,7 @@ export const SubResult = z.looseObject({
   outcome: z.string(),
   reason: z.string().nullish(),
   text: z.string(),
+  answer: StatAnswer.nullish().catch(null), // phase 1 answer of this sub-question: its facts and source
 });
 export type SubResult = z.infer<typeof SubResult>;
 
@@ -108,9 +112,12 @@ export const Meta = z.looseObject({
 });
 export type Meta = z.infer<typeof Meta>;
 
-// The SSE `error` event (api.md 2장 error). retryable: a connection or timeout fault worth one automatic reconnect;
-// an input error (422) is not.
+// The SSE `error` event (api.md 2장 error). code: one of the backend's error codes (T3-73, backend/app/errors.py) and
+// message its fixed sentence; type / detail (exception name and text) are for logs, never shown. retryable: worth one
+// automatic reconnect; an input error (422) is not.
 export const ErrorEvent = z.looseObject({
+  code: z.string().nullish(),
+  message: z.string().nullish(),
   type: z.string().nullish(),
   detail: z.string().nullish(),
   retryable: z.boolean().default(false),

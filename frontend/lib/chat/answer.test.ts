@@ -2,12 +2,13 @@ import { expect, test } from "@jest/globals";
 
 import type { ChatMessage } from "../../types/chat.ts";
 import {
-  answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf,
+  announcement, answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, cardHeadlines, citations, displayText, questionLabel,
   GeneratingStatus,
   turnState,
 } from "./answer.ts";
 import { ANSWERED, CHART_FAILED, CLARIFY, PARTIAL, REFUSED, SEARCH_REFUSED } from "./fixtures.ts";
 import { ChatResult } from "./schemas.ts";
+import { COPY } from "../copy.ts";
 
 const parse = (x: unknown) => ChatResult.parse(x);
 
@@ -60,7 +61,7 @@ test("refusal reasons: phase 1 reason first, then the search reason; every phase
   for (const r of ["no_period", "no_item", "class_mismatch", "unit_mismatch", "not_aggregatable", "causal", "missing_value", "out_of_scope"]) {
     expect(REFUSALS[r]).toBeDefined();
   }
-  expect(refusalTitle("something_new").title).toBe("이 질문에는 답할 수 없습니다");
+  expect(refusalTitle("something_new").title).toBe(COPY.refused.unknown);
 });
 
 test("progress follows the stream: search nodes, stat, result", () => {
@@ -127,4 +128,51 @@ test("resultOf finds the turn's result part, none while it streams", () => {
   const done = { parts: [{ type: "data-meta", data: { threadId: "t" } }, { type: "data-result", data: result }] } as unknown as ChatMessage;
   expect(resultOf(done)).toBe(result);
   expect(resultOf({ parts: [{ type: "data-meta", data: { threadId: "t" } }] } as unknown as ChatMessage)).toBeNull();
+});
+
+test("unverified: only an answered turn whose numbers the model wrote and nobody checked", () => {
+  const withNumbers = (origin: string | null, verified: boolean | null, base: typeof ANSWERED | typeof REFUSED = ANSWERED) =>
+    parse({ ...base, stat_answer: { ...base.stat_answer, numbers_origin: origin, numbers_verified: verified } });
+  expect(unverified(withNumbers("model", false))).toBe(true);
+  expect(unverified(withNumbers("model", null))).toBe(true);
+  expect(unverified(withNumbers("model", true))).toBe(false);
+  expect(unverified(withNumbers("code", false))).toBe(false);
+  expect(unverified(withNumbers(null, false))).toBe(false); // records before v2
+  expect(unverified(withNumbers("model", false, REFUSED))).toBe(false);
+});
+
+test("a multi-question turn: a headline and a source per answered sub-question, links out of the shown text", () => {
+  const stat = ANSWERED.stat_answer;
+  const other = { ...stat, source: { org_id: "101", tbl_id: "DT_B", survey_nm: "조사", tbl_nm: "표 B", url: null } };
+  const sub = (question: string, answer: unknown) => ({ question, table_key: null, outcome: "answered", reason: null, text: "t", answer });
+  const multi = parse({ ...ANSWERED, stat_answer: other, sub_results: [sub("첫째", stat), sub("둘째", other), sub("셋째", stat)] });
+  expect(cardHeadlines(multi).map((h) => h.label)).toEqual(["첫째", "둘째", "셋째"]);
+  expect(citations(multi).map((c) => c.key)).toEqual(["101_DT_A", "101_DT_B"]); // in answer order, no repeats
+  expect(cardHeadlines(parse(ANSWERED))).toEqual([{ label: null, head: headline(parse(ANSWERED)) }]);
+  expect(displayText("100명입니다.\n\n출처: KOSIS / 조사 / 표 (http://kosis.kr/a?b=1&c=2)")).toBe("100명입니다.\n\n출처: KOSIS / 조사 / 표");
+});
+
+test("a sub-question label drops its request ending", () => {
+  expect(questionLabel("2024년 사망자 수 알려 줘")).toBe("2024년 사망자 수");
+  expect(questionLabel("2024년 출생아 수 알려주세요")).toBe("2024년 출생아 수");
+  expect(questionLabel("2023년 합계출산율은?")).toBe("2023년 합계출산율");
+  expect(questionLabel("서울 고령 인구 비율 좀 보여 줘")).toBe("서울 고령 인구 비율");
+  expect(questionLabel("2024년 출생아 수")).toBe("2024년 출생아 수");
+  expect(questionLabel("서울은?")).toBe("서울");
+  expect(questionLabel("알려 줘")).toBe("알려 줘"); // nothing left: keep the question
+});
+
+test("a label keeps a word that only looks like a particle", () => {
+  expect(questionLabel("서울 평균 나이?")).toBe("서울 평균 나이");
+});
+
+test("announcement: the card's own words once, a refusal or failure led by its title (T3-78)", () => {
+  const answered = ChatResult.parse(ANSWERED);
+  expect(announcement(answered)).toBe(`${COPY.a11y.arrived} ${displayText(answered.answer).trim()}`);
+  const refused = ChatResult.parse(REFUSED);
+  expect(announcement(refused).startsWith(refusalTitle(refusalReason(refused)).title)).toBe(true);
+  expect(announcement(ChatResult.parse(CLARIFY)).startsWith(COPY.a11y.clarify)).toBe(true);
+  expect(announcement(ChatResult.parse(PARTIAL)).startsWith(COPY.a11y.partArrived)).toBe(true);
+  // no link text is read out (the card shows none either)
+  expect(announcement(ChatResult.parse({ ...ANSWERED, answer: "합계 100명 (https://kosis.kr/x)" }))).toBe(`${COPY.a11y.arrived} 합계 100명`);
 });

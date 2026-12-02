@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, LogOut, UserX } from "lucide-react";
+import { ExternalLink, LogOut, UserX } from "@/components/icons";
 import { useState } from "react";
 
 import { AuthNotice } from "@/components/account/auth-notice";
@@ -23,6 +23,7 @@ import { ReadOnlyField } from "./read-only-field";
 import { Row } from "./row";
 import { Section } from "./section";
 import { SettingSwitch } from "./setting-switch";
+import { COPY } from "@/lib/copy";
 
 const setNotify = notifySettings.update;
 
@@ -37,10 +38,10 @@ export function SettingsScreen() {
 
   if (!member) {
     return (
-      <AppShell title="개인정보 수정">
+      <AppShell title={COPY.settings.title}>
         <LoginPrompt
           layout={LoginPromptLayout.CARD}
-          title="로그인이 필요합니다"
+          title={COPY.settings.loginRequired}
           message={LOGIN_PROMPT.SETTINGS}
           notice={auth.status === "error" && <AuthNotice message={auth.message} />}
         />
@@ -50,66 +51,66 @@ export function SettingsScreen() {
 
   const { me } = member;
   return (
-    <AppShell title="개인정보 수정" sub="카카오 로그인 계정의 프로필과 이용 설정을 관리합니다">
-      <div className="mx-auto max-w-3xl space-y-5">
+    <AppShell title={COPY.settings.title} sub={COPY.settings.sub}>
+      <div className="space-y-5">
         <ProfileSection me={me} />
 
-        <Section id="kakao" title="연결된 계정" desc="카카오에서 받아온 정보는 이곳에서 바꿀 수 없습니다. 카카오 계정 설정에서 변경해 주세요.">
+        <Section id="kakao" title={COPY.settings.kakao.title} desc={COPY.settings.kakao.desc}>
           <div className="flex items-center gap-3 rounded-xl border border-line p-4">
-            <span className="flex size-10 items-center justify-center rounded-full bg-[#FEE500]"><KakaoMark /></span>
+            <span className="flex size-10 items-center justify-center rounded-full bg-kakao"><KakaoMark /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">카카오</p>
-              <p className="text-xs text-mute">연결됨</p>
+              <p className="text-sm font-medium">{COPY.settings.kakao.name}</p>
+              <p className="text-xs text-mute">{COPY.settings.kakao.connected}</p>
             </div>
-            <a href="https://accounts.kakao.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:underline">
-              카카오 계정 관리<ExternalLink size={13} />
+            <a href="https://accounts.kakao.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-fg hover:underline">
+              {COPY.settings.kakao.manage}<ExternalLink size={13} />
             </a>
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <ReadOnlyField label="카카오 닉네임" value={me.nickname} />
-            <ReadOnlyField label="이메일" value={me.email ?? "카카오에서 받지 않음"} missing={!me.email} />
+            <ReadOnlyField label={COPY.settings.kakao.nickname} value={me.nickname} />
+            <ReadOnlyField label={COPY.settings.kakao.email} value={me.email ?? COPY.settings.kakao.noEmail} missing={!me.email} />
           </div>
         </Section>
 
-        <Section id="notifications" title="알림" desc={<>알림 발송은 서버 기능이 생기면 적용됩니다.<LocalBadge /></>}>
-          <Row label="답변 완료 알림" hint="오래 걸리는 답변이 준비되면 화면 상단 알림으로 알려 드립니다.">
-            <SettingSwitch label="답변 완료 알림" checked={notify.notifyDone} onChange={(v) => setNotify({ notifyDone: v })} />
+        <Section id="notifications" title={COPY.settings.notify.title} desc={<>{COPY.settings.notify.desc}<LocalBadge /></>}>
+          <Row label={COPY.settings.notify.done} hint={COPY.settings.notify.doneHint}>
+            <SettingSwitch label={COPY.settings.notify.done} checked={notify.notifyDone} onChange={(v) => setNotify({ notifyDone: v })} />
           </Row>
-          <Row label="서비스 소식 이메일" hint="새 통계표 추가, 기능 업데이트 소식을 이메일로 보내 드립니다." last>
-            <SettingSwitch label="서비스 소식 이메일" checked={notify.notifyNotice} onChange={(v) => setNotify({ notifyNotice: v })} />
+          <Row label={COPY.settings.notify.news} hint={COPY.settings.notify.newsHint} last>
+            <SettingSwitch label={COPY.settings.notify.news} checked={notify.notifyNotice} onChange={(v) => setNotify({ notifyNotice: v })} />
           </Row>
         </Section>
 
-        <Section id="history" title="대화 기록" desc="계정에 저장된 대화는 마지막으로 이어 물은 날부터 최대 90일 보관됩니다.">
-          <Row label="대화 기록 저장" hint={me.save_history ? "대화가 계정에 저장되어 어느 기기에서나 볼 수 있습니다." : "새 대화는 저장되지 않습니다. 기존 대화는 유지됩니다."}>
-            <SettingSwitch label="대화 기록 저장" checked={me.save_history} onChange={(v) => update.mutate({ save_history: v })} />
+        <Section id="history" title={COPY.settings.history.title} desc={COPY.settings.history.desc}>
+          <Row label={COPY.settings.history.save} hint={me.save_history ? COPY.settings.history.saveOn : COPY.settings.history.saveOff}>
+            <SettingSwitch label={COPY.settings.history.save} checked={me.save_history} onChange={(v) => update.mutate({ save_history: v })} />
           </Row>
-          <Row label="자동 삭제" hint="설정한 기간이 지난 대화를 하루 한 번 자동으로 삭제합니다." last>
+          <Row label={COPY.settings.history.auto} hint={COPY.settings.history.autoHint} last>
             <select
-              aria-label="자동 삭제"
+              aria-label={COPY.settings.history.auto}
               value={me.retention_days}
               disabled={update.isPending}
               onChange={(e) => update.mutate({ retention_days: Number(e.target.value) as Me["retention_days"] })}
-              className="h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-canvas disabled:text-mute"
+              className="h-10 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-fg/70 disabled:bg-canvas disabled:text-mute"
             >
-              {RETENTION_DAYS.map((d) => <option key={d} value={d}>{d}일 후 삭제</option>)}
+              {RETENTION_DAYS.map((d) => <option key={d} value={d}>{COPY.settings.history.days(d)}</option>)}
             </select>
           </Row>
-          {update.error && <p role="alert" className="mt-3 text-[13px] text-red-600">{update.error.message}</p>}
+          {update.error && <p role="alert" className="mt-3 text-[13px] text-danger">{update.error.message}</p>}
         </Section>
 
-        <Section id="session" title="로그인">
-          <Row label="이 기기에서 로그아웃" hint="다시 로그인하면 저장된 대화를 그대로 볼 수 있습니다." last>
-            <Button variant="secondary" onClick={() => setModal("logout")}><LogOut />로그아웃</Button>
+        <Section id="session" title={COPY.settings.session.title}>
+          <Row label={COPY.settings.session.logout} hint={COPY.settings.session.hint} last>
+            <Button variant="secondary" onClick={() => setModal("logout")}><LogOut />{COPY.account.logout}</Button>
           </Row>
         </Section>
 
-        <Section id="withdraw" title="회원 탈퇴" danger desc="계정과 저장된 대화, 피드백 기록이 즉시 삭제되며 복구할 수 없습니다.">
-          <Button variant="destructive-outline" onClick={() => setModal("withdraw")}><UserX />회원 탈퇴</Button>
+        <Section id="withdraw" title={COPY.settings.withdraw.title} danger desc={COPY.settings.withdraw.desc}>
+          <Button variant="destructive-outline" onClick={() => setModal("withdraw")}><UserX />{COPY.settings.withdraw.title}</Button>
         </Section>
       </div>
       <LogoutDialog open={modal === "logout"} onOpenChange={(o) => setModal(o ? "logout" : null)} />
-      <WithdrawDialog open={modal === "withdraw"} onOpenChange={(o) => setModal(o ? "withdraw" : null)} provider="카카오 계정" />
+      <WithdrawDialog open={modal === "withdraw"} onOpenChange={(o) => setModal(o ? "withdraw" : null)} provider={COPY.withdraw.provider} />
     </AppShell>
   );
 }
