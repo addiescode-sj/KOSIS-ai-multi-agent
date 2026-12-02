@@ -6,7 +6,7 @@ import { queryKeys } from "../query/keys.ts";
 
 import { apiQuery, kstToday } from "./filter.ts";
 import { AdminMetrics, type AdminFilter } from "./schemas.ts";
-import { Home, Inbox, QuestionDetail, QuestionList, ReviewInput, ReviewSaved, type Review } from "./screens.ts";
+import { Home, Inbox, QuestionDetail, QuestionList, ReviewInput, ReviewSaved, TurnSteps, type Review } from "./screens.ts";
 import { toView, type DashboardView } from "./view.ts";
 
 // The operator screens' reads, from the browser to the operator app on the same origin (T3-66, T3-67): the login
@@ -57,6 +57,18 @@ export function questionQuery(id: string) {
   return queryOptions({
     queryKey: queryKeys.adminQuestion(id),
     queryFn: ({ signal }) => read(`/questions/${encodeURIComponent(id)}`, QuestionDetail, signal),
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+// A question's steps (T3-95). Also audited by the operator app, so read once per visit like the question itself.
+export function stepsQuery(id: string) {
+  return queryOptions({
+    queryKey: queryKeys.adminSteps(id),
+    queryFn: ({ signal }) => read(`/questions/${encodeURIComponent(id)}/steps`, TurnSteps, signal),
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,

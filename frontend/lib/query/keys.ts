@@ -14,5 +14,6 @@ export const queryKeys = {
   adminHome: ["admin", "home"] as const, // GET /admin/api/home
   adminQuestions: (qs: string) => ["admin", "questions", qs] as const, // GET /admin/api/questions?…
   adminQuestion: (id: string) => ["admin", "question", id] as const, // GET /admin/api/questions/{id}
+  adminSteps: (id: string) => ["admin", "steps", id] as const, // GET /admin/api/questions/{id}/steps (T3-95)
   adminInbox: (qs: string) => ["admin", "inbox", qs] as const, // GET /admin/api/feedback?…
 };

@@ -847,3 +847,20 @@
     transition: none;
   }
 }
+
+/* RevealText (components/motion/reveal-text.tsx, T3-91): an answer's words appear one after another */
+@keyframes reveal-word {
+  from {
+    opacity: 0;
+  }
+}
+@layer components {
+  .reveal-word {
+    animation: reveal-word 240ms ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal-word {
+      animation: none;
+    }
+  }
+}

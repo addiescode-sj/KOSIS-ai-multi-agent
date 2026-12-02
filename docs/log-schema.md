@@ -633,6 +633,11 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 | `make_chart` | 표 키, 요청 종류, 그린 종류, 그렸는지 | — |
 | `combine_values` | 연산, 답 수 | — |
 | `review_answer` | 숫자 검증·차트 인자, 통과 여부, 검사 항목별 결과 | — |
+| `rewrite_queries` (T3-95) | 주체(by), 직전 질문 유무, 검색용·계산용 문장을 썼는지, 지표별 문장 수, 코드 검사가 버린 이유(닫힌 코드 `form`·`year`·`number`·`region`·`condition`·`count`만) | 검색용·계산용·지표별 문장, `thought` |
+
+- **T3-95 추가**: `classify_question` `text` 맨 앞에 하위 질문(`sub_question N: …`)을 둔다(2000자에서 잘리지 않게). 하위 질문이 모두 같은 표로 모여 턴이 한 번에 답해(`rewrite_kind=new`) `request_rewrites`에 행이 없을 때도 하위 질문이 남는다.
+- **T3-95 추가**: `retrieve_candidates`·`search_tables`·`summarize_stat`은 `detail.input_differs`(입력 질문이 턴 질문과 다른지, 하네스는 비교할 원문이 없어 NULL)를 갖고, 다를 때만 그 입력을 `text` 첫 줄(`input_question: …`)에 둔다(하위 질문·다시 쓴 문장). 턴 질문과 같으면 복사하지 않는다. 그래서 하위 질문마다 어느 검색이 어느 표를 골랐는지 span만으로 이어 볼 수 있다. 주의: 그래프는 `picked`가 비면 후보 1순위를 쓰므로 `detail.picked`와 실제 표가 다를 수 있다.
+- 검색용·계산용 문장을 실제로 썼는지(`AGENT_REWRITE` 모드)는 span에 없다. 다음 단계의 `input_differs`로 추정한다(17.4 `query_rewrite_used`). T3-95 전에 쌓인 턴은 이 키가 없어 "원래 질문으로 돎"으로 셈한다.
 
 - 질문·답 문장은 읽지 않는다. 이미 `request_logs.question`에 있고, 사본은 90일 삭제를 늘릴 뿐이다.
 - 결과 모양이 바뀌어 읽지 못하면 그 span은 뼈대만 남는다. 툴 이름이 바뀌면 `tests/test_log_spans.py`가 잡는다.
@@ -643,7 +648,18 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 - 턴이 끝난 뒤에 끝나는 span(답이 끝날 때까지 돌던 미리 검색)은 버리고 `late_span`으로 센다. 끝난 턴 256개를 기억한다.
 - **로그 버전은 3 그대로다.** 질문 행 모양은 바뀌지 않았다. 화면 이벤트가 같은 번호를 검사하므로, 번호를 올리면 배포된 프론트의 이벤트가 모두 거절된다.
 
-### 17.4 조회 예
+### 17.4 분석용 조회 (T3-95)
+`kosis_store.log_metrics`에 두고, 운영자 앱 API는 그 결과를 그대로 돌려준다(T3-49 방식, 숫자는 여기서만 계산).
+
+| API (운영자 인증) | 조회 | 내용 |
+|---|---|---|
+| `GET /admin/api/questions/{id}/steps` | `turn_steps` | 한 턴의 질문 행·다시 쓴 질문·모든 단계(순서·부모·시간·상태·토큰·`detail`·가린 `text`) + 요약(해석 종류, 나눈 주체, 하위 질문, 하위 질문별 검색 입력→고른 표, 검색용·계산용 문장, 버린 이유, 다시 쓴 문장을 썼는지(추정), 실패한 단계). 읽기는 질문 열람과 같은 감사 기록(`view_question`) |
+| `GET /admin/api/analysis/rewrites?start&end&user&internal` | `analysis` (`ANALYSIS` 6종) | `read_kinds` 해석 종류별 결과, `sub_question_counts` 하위 질문 수(같은 표로 모인 것 포함), `split_by` 나눈 주체별 결과, `query_rewrites`·`query_drop_reasons` 다시 쓴 문장과 버린 이유, `rewritten_input_outcomes` 다른 문장으로 돈 턴의 결과, `step_health` 단계별 실패율·p50/p95. 지표 화면과 같은 필터(어제까지), 5분 캐시 |
+
+- 운영자 앱 DB 계정이 `request_spans`를 읽어야 한다: `admin/sql/grants.sql`을 배포 뒤 다시 실행. 권한이 없으면 두 API는 503(`steps_unavailable`·`analysis_unavailable`)을 돌려주고 화면 패널만 안내 문구로 떨어진다.
+- 운영자 질문 상세에 "단계" 패널(요약 + 단계 표, 판단 이유·허용 키 펼쳐 보기).
+
+### 17.5 조회 예
 ```sql
 -- 2차 리랭커가 실패한 채 답한 턴과 그 턴이 고른 표
 SELECT l.request_id, l.question, s.detail->'picked' AS picked
