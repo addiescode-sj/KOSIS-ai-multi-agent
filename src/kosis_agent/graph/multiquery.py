@@ -6,9 +6,11 @@
 1. 강한 구분자("?" 문장 끝, ",", "그리고", "또")로 자른다. 자른 조각이 질문이 아니면(지표 낱말도 없고 남는 내용도
    짧음: "서울이랑 경기도 비교해줘") 앞 조각에 다시 붙인다. 그래서 "2025년 2인 가구 수, 서울이랑 경기도 비교해줘"는
    나누지 않는다(같은 표 비교는 실전 1 compare가 답함).
-2. 각 조각을 약한 구분자("와·과·랑·이랑·하고·및")로 한 번 더 자르되, **잘린 조각마다 실전 2가 지표 낱말(measures)을 읽고
+2. 각 조각을 약한 구분자("와·과·랑·이랑·하고·및", 받침 규칙은 3)로 한 번 더 자르되, **잘린 조각마다 실전 2가 지표 낱말(measures)을 읽고
    그 지표가 서로 다를 때만** 나눈다. "서울과 부산 조사망률"은 지표가 하나라 나누지 않는다.
-3. 짧은 조각("사망자 수는?")에 연도·지역이 없으면 첫 조각의 연도·지역 표현을 코드가 앞에 붙인다(조건 공유).
+3. 하위 질문에 없는 공통 조건(기간·시도·성별·추계 조건)을 원문 어디에서든 가져와 코드가 앞에 붙인다(조건 공유, T3-100:
+   예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙였다). 약한 구분자는 조사 받침 규칙으로 가리고("나이랑" = "나이"+"랑"),
+   연도 목록("2025년, 2035년")의 쉼표에서는 자르지 않는다.
 4. 계산 요청: 끝에 붙은 "둘의 차이는?"·"둘을 더하면?" 같은 말(지표 낱말 없음, 두 값을 가리키는 말 있음)이나 약한 구분자로 자른 마지막 조각의 계산어는
    op(diff | sum | ratio)가 된다. 완전한 하위 질문 안의 "차이"는 그 질문의 것이라 op로 보지 않는다.
 5. 판단 보류(deferred, _unsure): 규칙으로는 하나인데 여러 지표일 수 있음("외국인주민은 몇 명이고 1인 가구는 몇 가구야?",
@@ -30,7 +32,12 @@ from kosis_agent.services.combine import Op
 from kosis_rag.parse.schemas import ParsedQuery
 
 STRONG = re.compile(r"(?<=[?？])\s+(?:(?:그리고|또)\s+)?|\s*(?<!\d)[,，](?!\d)\s*(?:(?:그리고|또)\s+)?|\s+(?:그리고|또)\s+")
-WEAK = re.compile(r"(?<=[가-힣])(?:이랑|랑|하고|와|과)\s+|\s+및\s+")
+# 약한 구분자 후보(조사). 받침 규칙은 _weak_parts가 함수로 본다(정규식 lookbehind로는 앞 글자의 받침을 가릴 수 없다, T3-100)
+PARTICLE = re.compile(r"(?=(이랑|랑|하고|와|과)\s)")
+AND = re.compile(r"\s+및\s+")
+# 연도 목록의 쉼표("2025년, 2035년, 2045년")는 구분자가 아니다(T3-100). 자르기 전에 이 자리를 잠시 바꿔 둔다
+YEAR_LIST_COMMA = re.compile(r"(\d{4}\s*년)\s*[,，]\s*(?=\d{4}\s*년)")
+HOLD = "\x00"
 OP_WORDS: list[tuple[re.Pattern, Op]] = [  # 먼저 맞는 것이 이긴다
     (re.compile(r"차이|빼면|뺀\s*값"), "diff"),
     (re.compile(r"더하면|더한\s*값|합치면|합하면|합은"), "sum"),
@@ -80,8 +87,34 @@ def _bare(parsed: ParsedQuery) -> bool:
     return not (parsed.measures or parsed.regions or parsed.period_start or parsed.period_end or parsed.dimensions)
 
 
+def _has_final(ch: str) -> bool:
+    """한글 음절 ch에 받침이 있는가."""
+    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
+
+
+def _weak_parts(text: str) -> list[str]:
+    """약한 구분자("이랑·랑·하고·와·과·및")로 자른 조각 (T3-100: 조사 받침 규칙).
+
+    "이랑·과"는 받침 있는 글자 뒤(ㄹ받침 포함), "랑·와"는 받침 없는 글자 뒤에만 조사다. 그래서 "나이랑"은
+    "나 / 이랑"이 아니라 "나이 / 랑"으로, "서울이랑"은 "서울 / 이랑"으로 자른다. 알려진 한계: "결과 보여줘"처럼
+    낱말 끝 글자가 규칙에 맞으면 여전히 잘린다(지표가 서로 다를 때만 나누는 _weak_split 조건이 대부분 막는다)."""
+    cuts, start, skip = [], 0, 0
+    for m in PARTICLE.finditer(text):
+        i, word = m.start(), m.group(1)
+        if i < skip or i == 0 or not "가" <= text[i - 1] <= "힣":
+            continue
+        if word in ("이랑", "과") and not _has_final(text[i - 1]):
+            continue
+        if word in ("랑", "와") and _has_final(text[i - 1]):
+            continue
+        cuts.append(text[start:i])
+        start = skip = i + len(word)
+    cuts.append(text[start:])
+    return [p.strip() for cut in cuts for p in AND.split(cut) if p.strip()]
+
+
 def _weak_split(piece: str, parse: Callable[[str], ParsedQuery]) -> list[str]:
-    parts = [p.strip() for p in WEAK.split(piece) if p.strip()]
+    parts = _weak_parts(piece)
     if len(parts) < 2:
         return [piece]
     measures = [frozenset(parse(p).measures) for p in parts]
@@ -90,21 +123,44 @@ def _weak_split(piece: str, parse: Callable[[str], ParsedQuery]) -> list[str]:
     return parts
 
 
-def _share(piece: str, first: str, parse: Callable[[str], ParsedQuery], fragment: bool) -> str:
-    """조각에 첫 조각의 기간·지역 표현을 붙인다("사망자 수는?" → "2024년 서울 사망자 수는?").
+# 공통 조건(T3-100): 하위 질문에 없으면 원문 어디에서든 가져와 붙이는 말
+YEAR_LIST = re.compile(r"\d{4}\s*년(?:\s*[,，·]\s*\d{4}\s*년)+")
+RELATIVE = re.compile(r"최근\s*\d+\s*년|\d{1,2}\s*년\s*전(?![국체])|재작년|작년|지난해|올해|금년|내년")
+SEX = re.compile(r"남자|여자|남성|여성")
+SCENARIO = re.compile(r"중위|고위|저위|전망|추계")
 
-    약한 구분자로 잘린 조각("…출생아 수와 외국인주민 수")은 늘 조각이라 붙인다. 강한 구분자로 잘린 조각은 짧을 때만
-    붙인다. 완전한 질문에 빠진 조건은 그 질문의 뜻이다(기본값은 실전 1이 정함)."""
-    if not fragment and len(leftover(piece)) >= NEW_QUESTION_CHARS:
-        return piece
-    mine, head = parse(piece), parse(first)
-    prefix = []
-    if not (mine.period_start or mine.period_end) and (m := PERIOD.search(first)):
-        prefix.append(m.group(0))
-    if not mine.regions and head.regions:
-        surface = next((a for a in REGION_ALIASES if a in first and a != "전국"), None)
-        if surface:
-            prefix.append(surface)
+
+def _period_of(text: str) -> str | None:
+    """text의 기간 표현 전부를 원문 순서대로 이은 것("2015년 2025년", "2005년 작년"). 연도 목록 → 연도·기간 → 상대 시점
+    순으로 잡고, 이미 잡은 자리와 겹치는 것은 버린다. 없으면 None."""
+    taken: list[tuple[int, int, str]] = []
+    for pattern in (YEAR_LIST, PERIOD, RELATIVE):
+        for m in pattern.finditer(text):
+            if not any(s < m.end() and m.start() < e for s, e, _ in taken):
+                taken.append((m.start(), m.end(), m.group(0)))
+    return " ".join(w for _, _, w in sorted(taken)) or None
+
+
+def _share(piece: str, question: str, parse: Callable[[str], ParsedQuery]) -> str:
+    """하위 질문에 없는 공통 조건을 원문에서 가져와 앞에 붙인다(T3-100).
+
+    예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙여서, 뒤에 오는 조건("…2045년에 각각 전망")이나 상대 시점·성별
+    ("작년 서울 여자 기준 …나이랑 …나이")을 잃었다. 이제 종류마다 하위 질문에 없을 때만 원문의 것을 붙인다:
+    기간(연도 목록·연도·상대 시점) · 시도 · 성별 · 추계 조건. 하위 질문에 이미 있는 종류는 그 질문의 뜻이라 두지 않는다."""
+    mine = parse(piece)
+    prefix: list[str] = []
+    if not (mine.period_start or mine.period_end or RELATIVE.search(piece)) and (period := _period_of(question)):
+        prefix.append(period)
+    if not mine.regions:
+        taken: list[tuple[int, int]] = []
+        for alias in REGION_ALIASES:  # 긴 이름부터: "서울특별시"를 잡으면 그 안의 "서울"은 다시 잡지 않는다
+            at = question.find(alias)
+            if alias != "전국" and at >= 0 and not any(s <= at < e for s, e in taken):
+                taken.append((at, at + len(alias)))
+        prefix.extend(question[s:e] for s, e in sorted(taken))
+    if not SEX.search(piece):
+        prefix.extend(dict.fromkeys(SEX.findall(question)))
+    prefix.extend(w for w in dict.fromkeys(SCENARIO.findall(question)) if w not in piece)
     return " ".join([*prefix, piece]) if prefix else piece
 
 
@@ -122,7 +178,7 @@ def _unsure(question: str, parse: Callable[[str], ParsedQuery]) -> bool:
         # "남자와 여자 차이", "서울과 경기도 중 어디" = 한 표 안의 비교(실전 1 compare). 계산어가 있는 "X와 Y를 더하면"은
         # LLM이 나눠도 계산(op)을 정하지 못하므로 넘기지 않는다(규칙이 지표를 읽으면 규칙 2·4로 나뉨)
         return False
-    parts = [p.strip() for p in WEAK.split(question) if p.strip()]
+    parts = _weak_parts(question)
     if len(parts) < 2 or any(len(leftover(p)) < 2 for p in parts):
         return False
     measures = [frozenset(parse(p).measures) for p in parts]
@@ -133,7 +189,8 @@ def split_by_rules(question: str, parse: Callable[[str], ParsedQuery]) -> Split:
     """규칙 1~5 (모듈 docstring)."""
     pieces: list[str] = []
     op: Op | None = None
-    for raw in (p.strip() for p in STRONG.split(question)):
+    held = YEAR_LIST_COMMA.sub(lambda m: m.group(1) + HOLD, question)
+    for raw in (p.strip().replace(HOLD, ", ") for p in STRONG.split(held)):
         if not raw:
             continue
         parsed = parse(raw)
@@ -157,8 +214,7 @@ def split_by_rules(question: str, parse: Callable[[str], ParsedQuery]) -> Split:
         subs.extend((p, len(parts) > 1) for p in parts)
     if len(subs) < 2:
         return Split(sub_questions=[question], deferred=_unsure(question, parse))
-    first = subs[0][0]
-    out = [first, *(_share(s, first, parse, fragment) for s, fragment in subs[1:])]
+    out = [_share(s, question, parse) for s, _ in subs]
     return Split(sub_questions=out, op=op if len(out) == 2 else None, by="rule")
 
 

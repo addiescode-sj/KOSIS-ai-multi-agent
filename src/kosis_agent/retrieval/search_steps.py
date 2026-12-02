@@ -92,6 +92,8 @@ class SearchSteps:
             self.candidates_graph, self.pick_graph = split_graphs(graph_nodes(resources, k=self.k))
         self._pending: OrderedDict[tuple[str, str], SearchState] = OrderedDict()
         self._prefetched: dict[tuple[str, str], Future] = {}
+        # T3-100: merge가 합친 지표별 후보 목록의 표 키(지표 순서). search 노드가 꺼내 지표마다 표를 고른다
+        self._parts: OrderedDict[tuple[str, str], list[list[str]]] = OrderedDict()
         self._pool: ThreadPoolExecutor | None = None
         self._lock = threading.Lock()
 
@@ -194,6 +196,10 @@ class SearchSteps:
         lists = [s.docs for s in extra if s is not None]
         if main is None or not lists:
             return 0
+        with self._lock:  # T3-100: 지표별 목록의 키를 남긴다(합친 뒤에는 어느 표가 어느 지표에서 왔는지 알 수 없다)
+            self._parts[(thread_of(config), question)] = [[d.metadata.get("key") for d in docs] for docs in lists]
+            while len(self._parts) > KEEP:
+                self._parts.popitem(last=False)
         own = {d.metadata.get("key") for d in main.docs}
         merged, seen = [], set()
         for row in range(max(len(docs) for docs in [*lists, main.docs])):
@@ -204,6 +210,11 @@ class SearchSteps:
         merged = merged[:len(main.docs)]
         self._keep(question, config, main.model_copy(update={"docs": merged}))
         return sum(d.metadata.get("key") not in own for d in merged)
+
+    def part_keys(self, question: str, config: dict | None = None) -> list[list[str]]:
+        """T3-100: merge가 남긴 지표별 후보 키 목록을 꺼낸다(한 번만). 없으면 []."""
+        with self._lock:
+            return self._parts.pop((thread_of(config), question), [])
 
     def rerank_and_gate(self, question: str, config: dict | None = None) -> SearchOutput:
         """고르기 몫(search_tables 툴 안): 보관한 후보에 rerank2 → gate → to_output. 후보가 없으면 처음부터 돈다."""

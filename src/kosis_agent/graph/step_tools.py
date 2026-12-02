@@ -31,6 +31,12 @@ STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates
 
 # T3-99: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
 UNVERIFIED_TEXT = "※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요."
+# T3-100: 답이 질문의 요구를 다 덮지 못했을 때 붙이는 안내 (코드 고정 문장. 연도는 질문에 있던 것만 끼운다)
+MISSING_TABLES_TEXT = "※ 함께 물은 통계표 가운데 일부를 읽지 못해, 일부 값만 답했어요."
+
+
+def missing_years_text(years: list[str]) -> str:
+    return f"※ 질문의 {', '.join(y + '년' for y in years)} 값은 이 답에 없어요."
 
 
 def new_question_after_clarify(pending: str, reply: str, parse: Callable[[str], ParsedQuery]) -> bool:
@@ -148,7 +154,8 @@ def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Ca
 
 
 def review(text: str, source: dict | None, numbers_verified: bool | None, chart_drawn: bool,
-           chart_available: bool, numbers_origin: str | None = None) -> dict:
+           chart_available: bool, numbers_origin: str | None = None, missing_years: list[str] | None = None,
+           missing_tables: int = 0) -> dict:
     """답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가. 출처는 코드 citation만 붙인다."""
     src = Source.model_validate(source) if source else None
     checks: dict[str, Any] = {"numbers_verified": numbers_verified}
@@ -157,14 +164,20 @@ def review(text: str, source: dict | None, numbers_verified: bool | None, chart_
     checks["numbers"] = not (numbers_origin == "model" or (numbers_origin == "code" and numbers_verified is False))
     if not checks["numbers"]:
         text = f"{text}\n\n{UNVERIFIED_TEXT}"
+    # T3-100: 질문이 요구한 연도·표를 답이 다 덮었는가(graph/coverage.py가 계산해 넘긴다). 덜 덮은 답을 숨기지 않고 밝힌다
+    checks["coverage"] = not missing_years and not missing_tables
+    if missing_years:
+        text = f"{text}\n\n{missing_years_text(missing_years)}"
+    if missing_tables:
+        text = f"{text}\n\n{MISSING_TABLES_TEXT}"
     cited = src is not None and src.survey_nm in text and src.tbl_nm in text
     checks["source"] = cited
     if src is not None and not cited:
         text = f"{text}\n\n출처: {src.citation()}"
     # 시각화할 수 없는 경우(차트 데이터 없음)는 통과로 본다. 요청했는데 못 그렸으면 chart_note가 이유를 말한다.
     checks["chart"] = chart_drawn or not chart_available
-    ok = checks["source"] and checks["chart"] and checks["numbers"]
-    thought = "" if ok else ", ".join(k for k in ("source", "chart", "numbers") if not checks[k]) + " 보완"
+    ok = checks["source"] and checks["chart"] and checks["numbers"] and checks["coverage"]
+    thought = "" if ok else ", ".join(k for k in ("source", "chart", "numbers", "coverage") if not checks[k]) + " 보완"
     return {"text": text, "review": checks, "ok": ok, "thought": thought}
 
 
@@ -215,11 +228,14 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
     @tool("review_answer", response_format="content_and_artifact")
     def review_answer(text: str, source: dict | None = None, numbers_verified: bool | None = None,
                       chart_drawn: bool = False, chart_available: bool = False,
-                      numbers_origin: str | None = None) -> tuple[dict, dict]:
+                      numbers_origin: str | None = None, missing_years: list[str] | None = None,
+                      missing_tables: int = 0) -> tuple[dict, dict]:
         """답 문장을 검수한다: 출처 줄(KOSIS / 조사명 / 통계표명)이 없으면 코드가 붙이고, 숫자 검증 결과와 차트가
         그려졌는지 기록한다. 숫자나 문장을 새로 만들지 않는다. numbers_origin(code | model | none)이 model이거나
-        코드 숫자인데 검증을 못 했으면 그 사실을 알리는 고정 문장을 붙인다."""
-        out = review(text, source, numbers_verified, chart_drawn, chart_available, numbers_origin)
+        코드 숫자인데 검증을 못 했으면 그 사실을 알리는 고정 문장을 붙인다. missing_years·missing_tables(T3-100)는 질문이
+        요구했는데 답에 없는 연도·읽지 못한 표 수이고, 있으면 그 사실을 알리는 고정 문장을 붙인다."""
+        out = review(text, source, numbers_verified, chart_drawn, chart_available, numbers_origin, missing_years,
+                     missing_tables)
         return out, out
 
     return classify_question, rewrite_question, review_answer
