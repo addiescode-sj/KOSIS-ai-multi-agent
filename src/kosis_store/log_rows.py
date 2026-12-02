@@ -252,7 +252,10 @@ def _classify(args: dict, out: dict) -> tuple[dict, list[str]]:
         "n_sub_questions": len(out.get("sub_questions") or []),
         "steps": [_pick(t, "step", "action", "by") for t in trace],
     }
-    texts = [f"{t.get('step')}: {t['thought']}" for t in trace if t.get("thought")]
+    # T3-95: the sub-questions first, so the 2000-character cut never drops them. They are kept here even when they all
+    # find the same table (multi_node then answers the whole question once and the turn row says "new").
+    texts = [f"sub_question {i + 1}: {q}" for i, q in enumerate(out.get("sub_questions") or []) if isinstance(q, str)]
+    texts += [f"{t.get('step')}: {t['thought']}" for t in trace if t.get("thought")]
     if out.get("resolved_question") and out.get("carried_over"):
         texts.append(f"resolved: {out['resolved_question']}")
     return detail, texts
@@ -262,6 +265,25 @@ def _rewrite(args: dict, out: dict) -> tuple[dict, list[str]]:
     detail = {"had_feedback": bool(args.get("feedback")), **_pick(out, "by", "sufficiency", "sufficiency_by"),
               "missing": [m for m in out.get("missing") or [] if m in SLOT_NAMES]}
     texts = [f"{k}: {out[k]}" for k in ("question", "thought", "sufficiency_thought") if out.get(k)]
+    return detail, texts
+
+
+QUERY_DROPS = ("form", "year", "number", "region", "condition", "count")  # kosis_agent.graph.queries check codes
+
+
+def _rewrite_queries(args: dict, out: dict) -> tuple[dict, list[str]]:
+    """T3-95: the search / calc sentences of #93 (graph/queries.py). Which of them the graph then used depends on
+    AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it."""
+    parts = out.get("search_parts") if isinstance(out.get("search_parts"), list) else []
+    drop = lambda v: v if v in QUERY_DROPS else None  # noqa: E731 - a closed code list, never free text
+    detail = {**_pick(out, "by"), "had_previous": bool(args.get("previous_question")),
+              "search_written": bool(out.get("search_query")), "calc_written": bool(out.get("calc_query")),
+              "n_parts": len(parts), "search_dropped": drop(out.get("search_dropped")),
+              "calc_dropped": drop(out.get("calc_dropped")), "parts_dropped": drop(out.get("parts_dropped"))}
+    texts = [f"{k}: {out[k]}" for k in ("search_query", "calc_query") if isinstance(out.get(k), str) and out[k]]
+    texts += [f"search_part {i + 1}: {p}" for i, p in enumerate(parts) if isinstance(p, str)]
+    if out.get("thought"):
+        texts.append(f"thought: {out['thought']}")
     return detail, texts
 
 
@@ -303,11 +325,14 @@ def _review(args: dict, out: dict) -> tuple[dict, list[str]]:
 # tool name -> (arguments, result) -> (detail of allowed keys, reasoning texts). A tool not listed keeps the skeleton only.
 # The names are the agent's tools (tests/test_log_schema.py checks they still exist). Question and answer text are never
 # read: they are in request_logs already, and a copy here would escape nothing but the 90-day purge of that column.
+# Exception (T3-95): a step called with a question that is not the turn's (a sub-question, a rewritten sentence) keeps
+# that input, masked, in `text` (INPUT_TOOLS): it is not in request_logs, and without it a step's output has no input.
 TOOL_DETAIL = {
     "classify_question": _classify, "rewrite_question": _rewrite, "retrieve_candidates": _retrieve,
     "search_tables": _search, "summarize_stat": _stat, "make_chart": _chart, "combine_values": _combine,
-    "review_answer": _review,
+    "review_answer": _review, "rewrite_queries": _rewrite_queries,
 }
+INPUT_TOOLS = ("retrieve_candidates", "search_tables", "summarize_stat")
 
 
 def _json(value) -> dict:
@@ -320,11 +345,17 @@ def _json(value) -> dict:
     return got if isinstance(got, dict) else {}
 
 
-def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False) -> list[dict]:
+def _norm(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, question: str | None = None) -> list[dict]:
     """The request_spans rows of one turn: every span of the trace in start order, the root first (seq 0).
 
     Tool spans get `detail` (TOOL_DETAIL) and, unless is_internal, the masked reasoning `text`. A detail reader that
-    fails leaves that span with the skeleton only (a tool result shape the store does not know). Side effects: none.
+    fails leaves that span with the skeleton only (a tool result shape the store does not know).
+    question: the turn's masked question (request_logs.question). A step of INPUT_TOOLS called with another question
+    gets `detail.input_differs` and that input first in `text` (T3-95). Side effects: none.
     """
     spans = list(spans)
     root = next((s for s in spans if s.name == ROOT_SPAN), None)
@@ -353,10 +384,17 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False) ->
         }
         reader = TOOL_DETAIL.get(_key(span)) if kind == "tool" else None
         if reader is not None:
+            args = _json(a.get("gen_ai.tool.call.arguments"))
             try:
-                detail, texts = reader(_json(a.get("gen_ai.tool.call.arguments")), _json(a.get("gen_ai.tool.call.result")))
+                detail, texts = reader(args, _json(a.get("gen_ai.tool.call.result")))
             except Exception:  # noqa: BLE001 - an unknown result shape keeps the skeleton
                 detail, texts = None, []
+            asked = args.get("question")
+            if detail is not None and _key(span) in INPUT_TOOLS and isinstance(asked, str):
+                differs = _norm(mask(asked)) != _norm(question) if question is not None else None
+                detail = {**detail, "input_differs": differs}
+                if differs:
+                    texts = [f"input_question: {asked}", *texts]
             row["detail"] = detail
             if texts and not is_internal:
                 masked = mask("\n".join(texts))
