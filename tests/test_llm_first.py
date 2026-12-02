@@ -92,6 +92,10 @@ def test_clarify_with_a_measure_word_goes_to_search():
     out = classify("통계 좀 보여줘", None, None, None, judge=Judge(), parse=parse_query, interpreter="llm", llm=None,
                    splitter=None, steps="a", regions_of=None)
     assert out["intent"] == "clarify"
+    # a spelled-out question without a measure word searches too (the gate refuses when no table fits)
+    out = classify("해외로 나가서 안 돌아오는 사람이 얼마나 돼?", None, None, None, judge=Judge(), parse=parse_query,
+                   interpreter="llm", llm=None, splitter=None, steps="a", regions_of=None)
+    assert out["intent"] == "search" and out["trace"][-1]["thought"] == "풀어 쓴 질문의 clarify → 검색"
 
 
 def test_llm_outage_falls_back_to_the_rules():

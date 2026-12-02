@@ -101,6 +101,11 @@ def grade_turn(expect: TurnExpect, record: dict, calc: dict[str, CalcItem], cell
     chart, chart_errors = grade_chart(expect, calls, chart_facts if chart_facts is not None else turn_values(calls) or [],
                                       values_of)
     answer, answer_errors = grade_answer(record, calls, grounds, values_of)
+    if not expect.tools and not expect.refuse and not calls:
+        # T3-95: the turn should answer without a tool (greeting, small talk) and none ran: the fixed text is the
+        # answer, not a refusal, and its example numbers ("2024년 서울 …") are code text, not made up
+        state_errors = [e for e in state_errors if e != "false_refusal"]
+        answer_errors = [e for e in answer_errors if e != "unsupported_final_number"]
     errors = (["run_failure"] * bool(record.get("error")) + tool_errors + state_errors + number_errors + chart_errors
               + answer_errors)
     return {**tools, **state, **numbers, **step_record(record.get("calls") or []),
