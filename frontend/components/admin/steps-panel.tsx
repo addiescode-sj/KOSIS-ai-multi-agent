@@ -11,7 +11,7 @@ import { depthOf, DROPS, stepName } from "@/lib/admin/steps";
 import { useLabel } from "./operator-context";
 import { Panel } from "./panel";
 
-// T3-95: how the agent read and answered one question, step by step, from the stored step log (request_spans). The
+// T3-98: how the agent read and answered one question, step by step, from the stored step log (request_spans). The
 // texts are the stored masked ones; answer sentences and statistics are never stored (11/26), so they are not here.
 function ms(v: number | null): string {
   return v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)}초` : `${v}ms`;

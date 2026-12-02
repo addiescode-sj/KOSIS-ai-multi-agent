@@ -324,9 +324,9 @@ PURGE_REWRITES = "UPDATE request_rewrites SET text = NULL WHERE text IS NOT NULL
 PURGE_SPAN_TEXTS = "UPDATE request_spans SET text = NULL WHERE text IS NOT NULL AND created_at < :before"
 
 
-# ---------------------------------------------------------------- analysis of how questions were read (T3-95)
+# ---------------------------------------------------------------- analysis of how questions were read (T3-98)
 # How the agent cut and rewrote questions, and how each step went, over the common filter. Reads request_spans.detail
-# (allowed keys only, T3-72 + T3-95) joined to `turns`: no question text, no statistic. Harness turns follow the filter.
+# (allowed keys only, T3-72 + T3-98) joined to `turns`: no question text, no statistic. Harness turns follow the filter.
 _CLASSIFY = "s.name = 'execute_tool classify_question'"
 _QUERIES = "s.name = 'execute_tool rewrite_queries'"
 _INPUT_STEPS = ("'execute_tool retrieve_candidates'", "'execute_tool search_tables'", "'execute_tool summarize_stat'")
@@ -436,7 +436,7 @@ def _split_output(step: dict) -> dict:
 
 
 def turn_steps(session: Session, request_id: str) -> dict | None:
-    """One turn as an analysis record (T3-95): the question row, its rewrites, every step (span) in order, and a summary
+    """One turn as an analysis record (T3-98): the question row, its rewrites, every step (span) in order, and a summary
     of how it was cut and rewritten. None when there is no such turn. Texts are the stored masked ones (NULL after the
     retention period). `query_rewrite_used` is inferred: a step ran on another sentence than the question while the
     rewrite step wrote one (AGENT_REWRITE itself is not logged). Side effects: reads the database."""

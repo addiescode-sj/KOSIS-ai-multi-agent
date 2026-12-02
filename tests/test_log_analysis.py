@@ -1,4 +1,4 @@
-"""T3-95: how questions were cut and rewritten, read back for analysis (kosis_store.log_metrics.analysis / turn_steps).
+"""T3-98: how questions were cut and rewritten, read back for analysis (kosis_store.log_metrics.analysis / turn_steps).
 
 PostgreSQL only (JSONB, percentile_cont). Made-up turns and steps, counted by hand:
 - r1 multi: split by rule into 2, each search ran on its sub-question, answered

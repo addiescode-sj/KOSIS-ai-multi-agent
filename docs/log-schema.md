@@ -633,12 +633,12 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 | `make_chart` | 표 키, 요청 종류, 그린 종류, 그렸는지 | — |
 | `combine_values` | 연산, 답 수 | — |
 | `review_answer` | 숫자 검증·차트 인자, 통과 여부, 검사 항목별 결과 | — |
-| `rewrite_queries` (T3-95) | 주체(by), 직전 질문 유무, 검색용·계산용 문장을 썼는지, 지표별 문장 수, 코드 검사가 버린 이유(닫힌 코드 `form`·`year`·`number`·`region`·`condition`·`count`만) | 검색용·계산용·지표별 문장, `thought` |
+| `rewrite_queries` (T3-98) | 주체(by), 직전 질문 유무, 검색용·계산용 문장을 썼는지, 지표별 문장 수, 코드 검사가 버린 이유(닫힌 코드 `form`·`year`·`number`·`region`·`condition`·`count`만) | 검색용·계산용·지표별 문장, `thought` |
 
-- **T3-95 추가**: `classify_question` `text` 맨 앞에 하위 질문(`sub_question N: …`)을 둔다(2000자에서 잘리지 않게). 하위 질문이 모두 같은 표로 모여 턴이 한 번에 답해(`rewrite_kind=new`) `request_rewrites`에 행이 없을 때도 하위 질문이 남는다.
-- **T3-95 추가**: `retrieve_candidates`·`search_tables`·`summarize_stat`은 `detail.input_differs`(입력 질문이 턴 질문과 다른지, 하네스는 비교할 원문이 없어 NULL)를 갖고, 다를 때만 그 입력을 `text` 첫 줄(`input_question: …`)에 둔다(하위 질문·다시 쓴 문장). 턴 질문과 같으면 복사하지 않는다. 그래서 하위 질문마다 어느 검색이 어느 표를 골랐는지 span만으로 이어 볼 수 있다. 주의: 그래프는 `picked`가 비면 후보 1순위를 쓰므로 `detail.picked`와 실제 표가 다를 수 있다.
+- **T3-98 추가**: `classify_question` `text` 맨 앞에 하위 질문(`sub_question N: …`)을 둔다(2000자에서 잘리지 않게). 하위 질문이 모두 같은 표로 모여 턴이 한 번에 답해(`rewrite_kind=new`) `request_rewrites`에 행이 없을 때도 하위 질문이 남는다.
+- **T3-98 추가**: `retrieve_candidates`·`search_tables`·`summarize_stat`은 `detail.input_differs`(입력 질문이 턴 질문과 다른지, 하네스는 비교할 원문이 없어 NULL)를 갖고, 다를 때만 그 입력을 `text` 첫 줄(`input_question: …`)에 둔다(하위 질문·다시 쓴 문장). 턴 질문과 같으면 복사하지 않는다. 그래서 하위 질문마다 어느 검색이 어느 표를 골랐는지 span만으로 이어 볼 수 있다. 주의: 그래프는 `picked`가 비면 후보 1순위를 쓰므로 `detail.picked`와 실제 표가 다를 수 있다.
 - **T3-97 단계 출력**: 판단 단계 5종은 `text` 마지막 줄에 결과 원문을 `@@output@@ {json}`으로 둔다. 툴별 허용 키(`OUTPUT_KEYS`): 질문 이해·나누기(intent·해석 주체·이월 질문·직전 표 재사용·차트 요청·거절 사유·빠진 슬롯·하위 질문·합치는 방법·나눈 주체·판단 단계 trace), 다시 쓰기(다시 쓴 질문·주체·thought·충분성), 검색용·계산용 문장(문장들·버린 이유·주체·thought), 표 고르기(route·거절 사유·고른 표·후보 표의 키·표 이름·조사명·기간·점수 10개), 답 검토(검사 결과·통과·thought). 문자열은 하나씩 가리고(JSON 전체를 가리면 긴 점수가 카드번호로 읽혀 깨진다), 실수는 소수 3자리. 6000자를 넘으면 `{"omitted": true, "length": n}`로 표시하고 자르지 않는다. 판단 이유는 그 앞 줄들(2000자 제한). 90일 뒤 `text`와 함께 지워진다. 하네스·팀 트래픽은 없다.
-- 검색용·계산용 문장을 실제로 썼는지(`AGENT_REWRITE` 모드)는 span에 없다. 다음 단계의 `input_differs`로 추정한다(17.4 `query_rewrite_used`). T3-95 전에 쌓인 턴은 이 키가 없어 "원래 질문으로 돎"으로 셈한다.
+- 검색용·계산용 문장을 실제로 썼는지(`AGENT_REWRITE` 모드)는 span에 없다. 다음 단계의 `input_differs`로 추정한다(17.4 `query_rewrite_used`). T3-98 전에 쌓인 턴은 이 키가 없어 "원래 질문으로 돎"으로 셈한다.
 
 - 질문·답 문장은 읽지 않는다. 이미 `request_logs.question`에 있고, 사본은 90일 삭제를 늘릴 뿐이다.
 - 결과 모양이 바뀌어 읽지 못하면 그 span은 뼈대만 남는다. 툴 이름이 바뀌면 `tests/test_log_spans.py`가 잡는다.
@@ -649,7 +649,7 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 - 턴이 끝난 뒤에 끝나는 span(답이 끝날 때까지 돌던 미리 검색)은 버리고 `late_span`으로 센다. 끝난 턴 256개를 기억한다.
 - **로그 버전은 3 그대로다.** 질문 행 모양은 바뀌지 않았다. 화면 이벤트가 같은 번호를 검사하므로, 번호를 올리면 배포된 프론트의 이벤트가 모두 거절된다.
 
-### 17.4 분석용 조회 (T3-95)
+### 17.4 분석용 조회 (T3-98)
 `kosis_store.log_metrics`에 두고, 운영자 앱 API는 그 결과를 그대로 돌려준다(T3-49 방식, 숫자는 여기서만 계산).
 
 | API (운영자 인증) | 조회 | 내용 |

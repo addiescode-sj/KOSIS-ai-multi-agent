@@ -119,7 +119,7 @@ export const QuestionDetail = z.looseObject({
 });
 export type QuestionDetail = z.infer<typeof QuestionDetail>;
 
-// GET /admin/api/questions/{id}/steps (T3-95): how one question was cut, rewritten and answered, step by step. Texts are
+// GET /admin/api/questions/{id}/steps (T3-98): how one question was cut, rewritten and answered, step by step. Texts are
 // the stored masked ones (null after the retention period or for team / eval traffic).
 export const Step = z.looseObject({
   seq: Num,
@@ -158,7 +158,7 @@ export const TurnSteps = z.looseObject({
 });
 export type TurnSteps = z.infer<typeof TurnSteps>;
 
-// GET /admin/api/analysis/rewrites (T3-95): how the agent read questions over a period. The numbers are the operator
+// GET /admin/api/analysis/rewrites (T3-98): how the agent read questions over a period. The numbers are the operator
 // app's (kosis_store.log_metrics.ANALYSIS); the screen only shows them. Numeric columns may come as strings
 // (PostgreSQL numeric), so they are read as numbers here.
 const N = z.coerce.number();

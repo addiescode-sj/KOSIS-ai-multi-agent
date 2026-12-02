@@ -170,10 +170,10 @@ def test_detail_readers_follow_the_agent_tool_names():
 
     agent = {*STEP_TOOL_NAMES, "search_tables", "summarize_stat", make_chart_tool().name,
              make_combine_values_tool().name}
-    assert set(TOOL_DETAIL) == agent  # T3-95: rewrite_queries has its reader too
+    assert set(TOOL_DETAIL) == agent  # T3-98: rewrite_queries has its reader too
 
 
-# ---------------------------------------------------------------- T3-95: how the question was cut and rewritten
+# ---------------------------------------------------------------- T3-98: how the question was cut and rewritten
 def _tool_turn(tracer, tools: list[tuple[str, dict, dict]], conversation="c9"):
     """A turn root with tool spans [(name, arguments, result)] under it in this order."""
     from opentelemetry import trace

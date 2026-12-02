@@ -334,7 +334,7 @@ def api_question(request_id: str, op: auth.Operator = Depends(current_operator),
 @app.get(f"{API}/questions/{{request_id}}/steps")
 def api_question_steps(request_id: str, op: auth.Operator = Depends(current_operator),
                        db: Session = Depends(get_db)) -> JSONResponse:
-    """How one question was read and answered, step by step (T3-95): the turn row, its rewrites, every stored step
+    """How one question was read and answered, step by step (T3-98): the turn row, its rewrites, every stored step
     (time, status, tokens, allowed keys, masked reasoning) and a summary of how it was cut and rewritten. Audited."""
     try:
         data = queries.steps(db, op, request_id)
@@ -351,7 +351,7 @@ def api_question_steps(request_id: str, op: auth.Operator = Depends(current_oper
 @app.get(f"{API}/analysis/rewrites")
 def api_analysis_rewrites(start: str | None = None, end: str | None = None, user: str = "all", internal: bool = False,
                           op: auth.Operator = Depends(current_operator), db: Session = Depends(get_db)) -> JSONResponse:
-    """How the agent read questions over a period (T3-95, kosis_store.log_metrics.ANALYSIS): read kinds, sub-question
+    """How the agent read questions over a period (T3-98, kosis_store.log_metrics.ANALYSIS): read kinds, sub-question
     counts, who split, the search / calc rewrites and why they were dropped, outcomes of turns run on another sentence,
     and each step's error rate and p50 / p95. Same filter rule as the metrics (past days only)."""
     rng = queries.date_range(start, end, include_today=False, user=user, internal=internal)

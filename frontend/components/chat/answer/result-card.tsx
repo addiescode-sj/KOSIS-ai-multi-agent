@@ -41,9 +41,9 @@ export function ResultCard({ result, live = false, onAsk, onCitation, actions, f
         </div>
       </div>
       {kind === "answered" && <Answered result={result} live={live} />}
-      {kind === "partial" && <Partial result={result} />}
+      {kind === "partial" && <Partial result={result} live={live} />}
       {kind === "clarify" && <Clarify result={result} onAsk={onAsk} />}
-      {kind === "refused" && <Refused result={result} onAsk={onAsk} />}
+      {kind === "refused" && <Refused result={result} live={live} onAsk={onAsk} />}
       {kind === "failed" && (
         <Notice icon={AlertTriangle} tone="red" title={COPY.failed.title}>
           <p className="whitespace-pre-wrap">{result.answer || result.chart_note}</p>

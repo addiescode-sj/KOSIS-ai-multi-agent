@@ -538,3 +538,13 @@ def test_layer_agent_by_task_over_several_scenario_files(tmp_path):
     assert summary["by_task"]["multiquery"]["conversation_success"] == 1.0
     with pytest.raises(SystemExit, match="duplicate sids"):
         run_agent(Namespace(**base, scenarios=[mt, mt]))
+
+
+def test_a_turn_that_should_answer_without_a_tool_is_not_a_refusal():
+    """T3-95: "고마워" expects no tool; the fixed greeting text (with its example year) is the right answer."""
+    chat = scenario(("고마워", {"tools": [], "table_key": None}))
+    greeting = {"calls": [{"name": "classify_question", "args": {}, "result": {"intent": "template"}}],
+                "answer": "\"2024년 서울 출생아 수 알려줘\"처럼 물어봐 주세요."}
+    assert grade(chat, [greeting])[0]["passed"]
+    searched = {"calls": [{"name": "search_tables", "args": {}, "result": {"route": "refuse"}}], "answer": "없어요"}
+    assert not grade(chat, [searched])[0]["passed"]  # a tool ran: graded as before

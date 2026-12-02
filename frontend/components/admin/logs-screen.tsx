@@ -25,7 +25,7 @@ import { ToggleField } from "./toggle-field";
 
 export const ADMIN_LOGS = "/admin/analysis";
 
-// `/admin/analysis` (T3-96): the analysis log of T3-95 over a period, for the team to look at: how questions were read,
+// `/admin/analysis` (T3-96): the analysis log of T3-98 over a period, for the team to look at: how questions were read,
 // split and rewritten, and how each step went. The numbers are the operator app's (GET /admin/api/analysis/rewrites,
 // kosis_store.log_metrics.ANALYSIS); this screen only lays them out. One question's steps are on its detail page.
 export function LogsScreen({ filter }: { filter: AdminFilter }) {
@@ -105,7 +105,7 @@ function Body({ a }: { a: LogAnalysis["analysis"] }) {
             <div className="mt-4">
               <DataTable right={[1, 2, 3]} cols={["검색·계산 입력", "질문", "답함", "답한 비율"]}
                 rows={a.rewritten_input_outcomes.map((r) => [r.input_differs ? "다른 문장" : "원래 질문", count(r.n), count(r.answered), pct(r.answered_share)])} />
-              <p className="mt-3 text-xs text-mute">12/2(T3-95) 전에 쌓인 질문은 입력 기록이 없어 &quot;원래 질문&quot;으로 셉니다.</p>
+              <p className="mt-3 text-xs text-mute">12/2(T3-98) 전에 쌓인 질문은 입력 기록이 없어 &quot;원래 질문&quot;으로 셉니다.</p>
             </div>
           ) : <NoData why="이 기간에 검색·계산 단계 기록이 없습니다." />}
         </Panel>

@@ -73,7 +73,7 @@ export function logsQuery(f: AdminFilter) {
   });
 }
 
-// A question's steps (T3-95). Also audited by the operator app, so read once per visit like the question itself.
+// A question's steps (T3-98). Also audited by the operator app, so read once per visit like the question itself.
 export function stepsQuery(id: string) {
   return queryOptions({
     queryKey: queryKeys.adminSteps(id),

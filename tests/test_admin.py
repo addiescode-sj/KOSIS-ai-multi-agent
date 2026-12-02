@@ -519,7 +519,7 @@ def test_api_review_save_is_protected_and_conflicts(app_db):
 
 
 def test_steps_and_analysis_apis_are_for_operators_and_survive_a_missing_grant(app_db):
-    """T3-95: one turn's steps and the period analysis. Operators only, the step read is audited, and an account that
+    """T3-98: one turn's steps and the period analysis. Operators only, the step read is audited, and an account that
     may not read request_spans (grants.sql not rerun) gets a 503 JSON instead of a server error."""
     owner, tokens, _ = app_db
     with owner.begin() as conn:

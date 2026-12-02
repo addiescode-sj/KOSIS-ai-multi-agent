@@ -57,8 +57,8 @@ docker build -f backend/Dockerfile --target backend --build-arg WITH_EMBED=0 -t 
 |---|---|---|
 | `EMBED_URL` | `http://<GPU private IP>:8001` | 질의 임베딩 서버 |
 | `RERANK_URL` | `http://<GPU private IP>:8002` | 1차 리랭커 서버 |
-| `AGENT_STEPS` | `b` (기본) | ReAct 단계 판단(T3-03)을 Qwen으로. `AGENT_MODEL`·`AGENT_BASE_URL`을 비우면 STAGE2 서버를 씀. `off`면 판단 없이 검색 |
-| `INTERPRETER_MODEL` | `stage2` | 이어 묻기 해석·질문 나누기도 Qwen(STAGE2 서버)으로. 빼면 gpt-4o-mini(OPENAI_API_KEY 필요) |
+| `AGENT_STEPS` | `b` (기본) | ReAct 단계 판단(T3-03)을 STAGE2 서버의 27B Qwen으로(T3-95부터 `AGENT_MODEL`·`AGENT_BASE_URL`은 읽지 않음). `off`면 판단 없이 검색 |
+| `INTERPRETER_MODEL` | `stage2` (기본, T3-95) | 이어 묻기 해석·질문 나누기도 27B Qwen(STAGE2 서버)으로. `INTERPRETER` 기본 `llm`: 규칙 없이 27B가 매 턴 해석, 27B 장애 때만 규칙 |
 | `KOSIS_DISABLE_DEV_ROUTES` | `1` | **필수.** 개발용 주소(`/dev/*`, 옛 `/tools/*`·`/threads/*`·`POST /chat`)를 404로 막음. 없으면 thread_id만으로 남의 대화 상태를 볼 수 있음 |
 
 확인
