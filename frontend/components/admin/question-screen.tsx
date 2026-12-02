@@ -15,6 +15,7 @@ import { useLabel, useOperator } from "./operator-context";
 import { Panel } from "./panel";
 import { ReadFailure } from "./read-failure";
 import { ReviewForm } from "./review-form";
+import { StepsPanel } from "./steps-panel";
 
 // `/admin/questions/[id]`: everything stored about one question (the answer text is not stored, 11/26), its
 // feedback and, for a thumbs-down, the review form. The operator app records each opening, so it is read once.
@@ -96,6 +97,7 @@ function Body({ d }: { d: QuestionDetail }) {
         <Facts rows={[["request_id", <code key="id" className="break-all text-xs">{r.request_id}</code>]]} />
         {grafana && <p className="mt-3 text-sm"><a href={`${grafana}/explore`} target="_blank" rel="noreferrer" className="text-brand-fg hover:underline">Grafana에서 로그 찾기 ↗</a></p>}
       </Panel>
+      <StepsPanel id={r.request_id} />
       {d.feedback?.value === "down" && (
         <Panel title="👎 처리" className="lg:col-span-3" sub={d.review ? `마지막 변경 ${d.review.updated_by ?? "–"} · ${kstTime(d.review.updated_at)}` : "아직 처리 기록 없음"}>
           <div className="mt-4"><ReviewForm requestId={r.request_id} review={d.review} people={d.people} onSaved={saved} /></div>

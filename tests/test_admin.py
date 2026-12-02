@@ -516,3 +516,40 @@ def test_api_review_save_is_protected_and_conflicts(app_db):
     assert c.post(f"/admin/api/feedback/{RID[5]}", json=body, headers=ok).status_code == 404
     with owner.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM admin.audit WHERE action = 'update_review'")).scalar() == 2
+
+
+def test_steps_and_analysis_apis_are_for_operators_and_survive_a_missing_grant(app_db):
+    """T3-95: one turn's steps and the period analysis. Operators only, the step read is audited, and an account that
+    may not read request_spans (grants.sql not rerun) gets a 503 JSON instead of a server error."""
+    owner, tokens, _ = app_db
+    with owner.begin() as conn:
+        conn.execute(text("""INSERT INTO request_spans (request_id, seq, parent_seq, name, kind, stage, start_ms,
+                duration_ms, status, detail, text, text_len) VALUES
+            (:r, 0, NULL, 'invoke_agent', 'turn', 'agent', 0, 900, 'ok', NULL, NULL, NULL),
+            (:r, 1, 0, 'execute_tool classify_question', 'tool', 'agent', 5, 40, 'ok',
+             CAST(:d AS jsonb), 'sub_question 1: 가\nsub_question 2: 나', 26)"""),
+                     {"r": RID[1], "d": '{"n_sub_questions": 2, "split_by": "rule"}'})
+    c = _client()
+    path, apath = f"/admin/api/questions/{RID[1]}/steps", "/admin/api/analysis/rewrites"
+    for p in (path, apath):
+        assert c.get(p).status_code == 401
+        assert c.get(p, headers=_as(tokens["outsider"])).status_code == 404
+    d = c.get(path, headers=_as(tokens["me"])).json()
+    assert [st["seq"] for st in d["steps"]] == [0, 1] and "session_id" not in d["turn"]
+    assert d["summary"]["sub_questions"] == ["가", "나"] and d["summary"]["split_by"] == "rule"
+    assert c.get(f"/admin/api/questions/{'ee' * 16}/steps", headers=_as(tokens["me"])).json()["error"]["code"] == \
+        "not_found"
+    a = c.get(apath, headers=_as(tokens["me"])).json()
+    assert {"read_kinds", "split_by", "step_health"} <= set(a["analysis"])
+    with owner.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM admin.audit WHERE action = 'view_question' "
+                                 "AND target_id = :r"), {"r": RID[1]}).scalar() == 1  # the step read is audited
+
+    with owner.begin() as conn:  # an old grant: no request_spans
+        conn.execute(text("REVOKE SELECT ON request_spans FROM kosis_admin"))
+    queries._cache.clear()
+    r = c.get(path, headers=_as(tokens["me"]))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "steps_unavailable"
+    r = c.get(apath, headers=_as(tokens["me"]))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "analysis_unavailable"
+
