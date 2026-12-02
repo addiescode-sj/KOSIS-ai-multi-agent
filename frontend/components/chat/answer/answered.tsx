@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { cardHeadlines, displayText, STEPS, unverified } from "@/lib/chat/answer";
 import type { ChatResult } from "@/lib/chat/schemas";
 import { CountUp } from "@/components/motion/count-up";
+import { RevealText } from "@/components/motion/reveal-text";
 
 import { LazyStatChart } from "./lazy-stat-chart";
 import { Label } from "./label";
@@ -36,7 +37,7 @@ export function Answered({ result, live = false }: { result: ChatResult; live?: 
       )}
       <div className="space-y-1 border-t border-line pt-5">
         <Label>{COPY.result.answer}</Label>
-        <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{displayText(result.answer)}</p>
+        <p className="text-[15px] leading-relaxed whitespace-pre-wrap"><RevealText text={displayText(result.answer)} live={live} /></p>
       </div>
       {unverified(result) && (
         <div role="note" className="rounded-xl bg-warning-wash px-4 py-3 text-[13px] text-warning">
