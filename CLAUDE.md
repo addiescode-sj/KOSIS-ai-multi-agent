@@ -45,7 +45,7 @@ TASK.md를 고치면 `.claude/hooks/linear_sync.py`가 `T3-xx` 제목으로 Line
   understand(매 턴 Qwen이 먼저 판단, 규칙 판단 없음 — LLM 없거나 장애면 search: template 즉시 답변 | clarify 되묻기 | rewrite | search, 지시어·이월이면 직전 표 재사용. 후속 질문 규칙 `graph/followup.py`: 지표만 바꾼 이월·직전 표에 없는 시도는 조건을 채운 문장으로 새로 찾음, T3-60)
   → rewrite(재작성 문장은 원문 낱말·숫자만, Qwen 충분성 판단, 불충분이면 1회만 더) → candidates(`retrieve_candidates` 툴 = 실전 2 검색의 후보 몫 parse~rerank1, LLM 없음. understand 판단과 동시에 원문으로 미리 돌림, `AGENT_PREFETCH` 기본 켬, T3-60) → search(`search_tables` 툴 = 후보에 2차 리랭커·gate, "답할 수 있음" 검수, no_item 거절이면 재작성·재검색 1회)
   → statistics(`summarize_stat` 툴 = 실전 1) → chart → review(코드: 출처 줄·차트) → finalize(outcome: answered | refused | clarify | failed). 서로 다른 지표가 둘 이상이면 understand → multi(T3-28, 규칙 분해는 Qwen이 한 번 검토).
-  다음 단계는 단계가 고른 Action 값으로 조건부 경로가 정한다. Qwen 설정은 `AGENT_MODEL`·`AGENT_BASE_URL`(기본 STAGE2와 같은 서버), `AGENT_STEPS`=off|a|b(기본 b).
+  다음 단계는 단계가 고른 Action 값으로 조건부 경로가 정한다. Qwen 판단·이월 해석·분해는 모두 STAGE2 서버의 27B(생각 끔, T3-95: `AGENT_MODEL`은 읽지 않음), `AGENT_STEPS`=off|a|b(기본 b). 이월 해석은 `INTERPRETER`=llm(기본): 규칙 필터 없이 27B가 먼저 읽고 코드가 검사(`verify_reading`·`region_gap`, 상대 연도는 코드 계산), 27B 장애 때만 규칙.
   노드는 실전 1·2를 직접 부르지 않고 툴을 거친다(툴 span = agent 계층 채점 근거). 노드 안에서 실전 1·2 그래프를 부를 때는 `kosis_agent.runtime.without_checkpointer`로 부모 checkpointer를 끊는다.
   표 불일치 거절 시 다음 후보 표 재시도(`ALT_TABLE_BUDGET`)는 기본 끔이다 (재생 측정에서 틀린 표로 답한 사례, `plans/T3-23.md` Result). 성능이 낮은 단계만 에이전트로 바꾸고, 바꿀 때마다 같은 골든셋으로 "몇 → 몇"을 남긴다. ReAct 단일 / Plan-and-Execute / 멀티 에이전트를 같은 평가셋으로 비교하고 ADR로 결정한다 (T3-10).
 - 필요한 것만 만든다. 구현 하나·인터페이스 하나면 추상화하지 않는다.

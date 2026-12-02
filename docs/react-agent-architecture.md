@@ -158,7 +158,7 @@ sequenceDiagram
 | 변수 | 값 | 기본 |
 |---|---|---|
 | `AGENT_STEPS` | `off`: Qwen 판단 없음 (ReAct 이전과 같음) · `a`: 이해 + 검색 거절 후 재작성 · `b`: a + 충분성 판단 + 분해 검토 | `b` |
-| `AGENT_MODEL` · `AGENT_BASE_URL` · `AGENT_API_KEY` | 판단용 Qwen (OpenAI 호환 서버) | 비우면 `STAGE2_*`(2차 리랭커와 같은 서버) |
+| `STAGE2_MODEL` · `STAGE2_BASE_URL` · `STAGE2_API_KEY` | 판단용 27B Qwen (2차 리랭커와 같은 서버, 생각 끔). T3-95부터 `AGENT_MODEL` 등은 읽지 않음 | — |
 
 진입점: [backend/app/config.py](../backend/app/config.py) `agent_judge()` · `agent_steps()` → [backend/app/main.py](../backend/app/main.py) `build_agent()`.
 

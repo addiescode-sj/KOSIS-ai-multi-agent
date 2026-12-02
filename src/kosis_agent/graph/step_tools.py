@@ -54,7 +54,8 @@ def classify(question: str, previous_question: str | None, previous_table: str |
         return {"intent": "clarify", "missing": list(decided.missing), "trace": trace}
     # search·rewrite: 직전 표를 다시 쓰는 턴(지시어·이월·차트만, T3-27)인지 본다.
     # 후속 질문 규칙(T3-60)이 먼저 보고, 해당하지 않으면 기존 해석(read_turn)이 정한다
-    reading = follow_up(question, previous_question, parse) if previous_table else None
+    # T3-95: llm 모드(기본)는 후속 질문 규칙 없이 27B 해석기(read_turn)가 먼저 본다
+    reading = follow_up(question, previous_question, parse) if previous_table and interpreter != "llm" else None
     if reading is None:
         reading = read_turn(question, active_table=previous_table, active_question=previous_question, parse=parse,
                             mode=interpreter, llm=llm)
