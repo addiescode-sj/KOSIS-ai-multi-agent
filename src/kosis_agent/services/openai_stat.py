@@ -11,6 +11,9 @@
 
 from __future__ import annotations
 
+import copy
+from urllib.parse import urlsplit
+
 from kosis_chat.llm.model import STATUS_API_ERROR, STATUS_OK, STATUS_TIMEOUT, LLMClient, LLMResult
 from kosis_chat.llm.providers import PROVIDERS, register_provider
 from kosis_chat.schemas.resources import DEFAULT_BASE_URL, LLMConfig
@@ -28,6 +31,18 @@ class OpenAICompatClient(LLMClient):
         self.config = config
         self.client = OpenAI(api_key=config.require_key(), base_url=base_url, timeout=config.timeout_seconds,
                              max_retries=2)
+        # 요청에 더할 값(limited만 채운다). 비어 있으면 요청은 이 값이 없던 때와 같다
+        self.extra: dict = {}
+
+    def limited(self, max_tokens: int) -> OpenAICompatClient:
+        """짧은 답 한 번용 사본(T3-79, v3 빈칸 채우기): 출력 상한을 낮추고, 자체 호스팅 서버(base_url)면 생각을 끈다.
+        OpenAI 공식 주소는 chat_template_kwargs를 받지 않으므로 상한만 낮춘다. 원래 클라이언트는 그대로다."""
+        other = copy.copy(self)
+        other.config = self.config.model_copy(update={"max_tokens": min(max_tokens, self.config.max_tokens)})
+        url = self.config.base_url
+        if url and url != DEFAULT_BASE_URL and urlsplit(url).hostname != "api.openai.com":
+            other.extra = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        return other
 
     def generate(self, system: str, user: str) -> LLMResult:
         import openai
@@ -35,7 +50,7 @@ class OpenAICompatClient(LLMClient):
         try:
             reply = self.client.chat.completions.create(
                 model=self.config.model, temperature=self.config.temperature, max_tokens=self.config.max_tokens,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], **self.extra)
         except openai.APITimeoutError as e:
             return LLMResult(text="", status=STATUS_TIMEOUT, error=str(e))
         except openai.OpenAIError as e:

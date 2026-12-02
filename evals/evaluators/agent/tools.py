@@ -26,7 +26,8 @@ def _norm(value: Any) -> Any:
     return [str(v) for v in value] if isinstance(value, (list, tuple, set)) else str(value)
 
 
-STEP_TOOLS = frozenset({"classify_question", "rewrite_question", "retrieve_candidates", "review_answer"})
+STEP_TOOLS = frozenset({"classify_question", "rewrite_question", "retrieve_candidates", "review_answer",
+                        "rewrite_queries"})  # rewrite_queries: T3-72
 OPTIONAL_TOOLS = STEP_TOOLS | {"search_tables"}
 
 

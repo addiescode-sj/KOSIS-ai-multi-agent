@@ -73,6 +73,46 @@ class RewriteStep(BaseModel):
     question: str = Field(description="검색에 쓸 한 문장 질문. 주어진 문장에 있는 낱말·숫자·지역만 쓴다")
 
 
+class QueriesStep(BaseModel):
+    """T3-72: 한 번의 호출이 검색용·계산용 문장을 같이 낸다. null은 "원문이 이미 충분하다"는 뜻이다."""
+    thought: str = Field(description="지표 · 지역 · 기간 · 조건을 차례로 뽑고, 상대 시점이 있으면 연도 계산을 적은 한 줄")
+    search_query: str | None = Field(default=None, description="통계표 검색에 쓸 한 문장. 원문 그대로면 null")
+    calc_query: str | None = Field(default=None, description="계산 규칙이 읽을 한 문장. 원문 그대로면 null")
+
+    @field_validator("search_query", "calc_query", mode="before")
+    @classmethod
+    def _blank(cls, value):
+        """Qwen이 빈 문자열이나 "null" 글자를 내도 판단 전체를 버리지 않는다."""
+        if isinstance(value, str) and value.strip().lower() in ("", "null", "none"):
+            return None
+        return value
+
+
+class QueriesPartsStep(QueriesStep):
+    """T3-73: 지표가 둘 이상인 질문은 지표마다 검색 문장을 하나씩 더 낸다(search_parts). 지표가 하나면 null."""
+
+    search_parts: list[str] | None = Field(
+        default=None, description="지표가 둘 이상일 때만: 지표마다 표 검색용 한 문장씩(2~3개). 지표가 하나면 null")
+
+    @field_validator("search_parts", mode="before")
+    @classmethod
+    def _parts(cls, value):
+        """목록이 아니거나 빈 값이면 null로 본다(판단 전체를 버리지 않는다)."""
+        if not isinstance(value, list):
+            return None
+        kept = [v.strip() for v in value if isinstance(v, str) and v.strip()]
+        return kept or None
+
+
+PARTS_TASK = (
+    "\nsearch_parts (지표별 검색용): 지표가 둘 이상인 복합 질문일 때만 쓴다. 지표마다 search_query와 같은 형식의 문장을 "
+    "하나씩 만든다. 각 문장에는 그 지표와, 질문의 연도 · 지역 · 그 지표에 걸린 조건만 넣는다. 다른 지표의 이름은 넣지 않는다. "
+    "지표가 하나뿐이면 null로 둔다.\n"
+    "예: \"2022년 서울 혼인 건수가 이혼 건수의 몇 배야?\" → "
+    "\"search_parts\": [\"2022년 서울 혼인 건수\", \"2022년 서울 이혼 건수\"]\n"
+    "예: \"2020년 부산이랑 대구 중 65세 이상 인구가 어디가 더 많아?\" → \"search_parts\": null (지표가 하나)")
+
+
 class SufficiencyStep(BaseModel):
     thought: str = Field(description="판단 근거 한 줄")
     action: Literal["sufficient", "retry"] = Field(
@@ -149,6 +189,59 @@ class Judge:
                 "주어진 문장에 없는 낱말·숫자·지역은 쓰지 마라.")
         human = source + (f"\n이전 시도의 문제: {feedback}" if feedback else "")
         return self._ask(RewriteStep, task, human)
+
+    def rewrite_queries(self, question: str, today: date, previous: str | None = None,
+                        parts: bool = False) -> QueriesStep:
+        """T3-72: 검색용(search_query) · 계산용(calc_query) 문장을 한 번에 만든다. 표 이름은 입력에 주지 않는다
+        (KOS-192: 후보 표 이름을 주면 그 이름을 베껴 틀린 형제 표로 끌렸다). 결과는 queries.broken이 검사한다.
+        previous = 직전 질문(멀티턴). 이어 묻는 말이면 직전 질문에서 빠진 것을 채워 혼자서도 뜻이 통하는 문장으로 쓴다.
+        지표가 둘 이상인 복합 질문(여러 표의 값을 연산)은 지표를 모두 남기고 calc_query에 연산을 분명히 쓴다."""
+        y = today.year
+        task = (
+            "사용자 질문 하나를 두 문장으로 다시 쓴다. 먼저 thought에 지표(무엇을 세는지) · 지역 · 기간 · 조건(연령·성별·분류·제외·범위)을 "
+            "차례로 뽑아 적고, 그것으로 두 문장을 조립한다.\n"
+            "- 직전 질문이 있으면 먼저 이번 질문이 그것을 이어 묻는 말인지 본다(\"부산은?\", \"그럼 여자는?\", \"2020년은?\"). "
+            "이어 묻는 말이면 이번 질문에 없는 지표 · 지역 · 기간 · 조건을 직전 질문에서 가져와 채우고, 이번 질문이 바꾼 것은 "
+            "이번 질문 것으로 쓴다. 새 주제면 직전 질문은 무시한다.\n"
+            "- 지표가 둘 이상이면(복합 질문: 서로 다른 통계의 값을 더하거나 빼거나 나누거나 비교) thought에 지표를 모두 적고 "
+            "지표 사이의 연산을 적는다. 지표를 하나로 줄이거나 질문을 나누지 않는다.\n"
+            "공통 규칙:\n"
+            "- 질문에 있는 숫자 · 연도 · 지역 · 조건은 하나도 빼지 않는다. 질문에 없는 숫자 · 연도 · 지역 · 조건 · 지표는 덧붙이지 않는다.\n"
+            f"- 오늘 기준 상대 시점만 연도로 바꾼다: 올해 → {y}년, 작년·지난해 → {y - 1}년, 재작년 → {y - 2}년, 내년 → {y + 1}년, "
+            f"N년 전 → {y}에서 N을 뺀 연도. 두 자리 연도는 네 자리로 쓴다(95년 → 1995년, 05년 → 2005년).\n"
+            "- \"작년 대비\", \"전년 대비\"처럼 비교 기준으로 쓰인 말과 \"최근\", \"요즘\"은 연도로 바꾸지 않고 그대로 둔다.\n"
+            "- 지역 이름은 질문에 쓰인 그대로 둔다. 오타는 고친다. 고칠 것이 없으면 그 문장은 null로 둔다.\n"
+            "search_query (표 검색용): 조사 없이 낱말을 나열한 한 문장, 명사로 끝낸다. 순서는 "
+            "\"연도 + 지역(또는 시도별·시군구별) + 조건 + 지표\". 인사말 · 부탁하는 말 · 군말은 뺀다. "
+            "지표는 분명한 통계 용어가 있을 때만 그 말로 바꾼다(아기 수 → 출생아 수). "
+            "복합 질문이면 지표를 모두 나열한다.\n"
+            "calc_query (계산용): 뜻이 그대로인 완결된 한 문장 질문. 조건 말(제외 · 이상 · 이하 · 미만 · 초과 · 남자 · 여자 · 연령)은 "
+            "질문의 말 그대로 남긴다. 무엇을 구하는지(합계 · 차이 · 몇 배 · 비중 · 증감 · 순위)를 분명한 말로 쓴다. "
+            "복합 질문이면 어느 지표를 어느 지표로 연산하는지 순서대로 쓴다.\n"
+            f"예 (올해가 {y}년일 때):\n"
+            "질문: 작년에 서울에서 태어난 아기가 몇 명이야?\n"
+            f"{{\"thought\": \"지표 출생아 수, 지역 서울, 기간 작년={y - 1}년\", \"search_query\": \"{y - 1}년 서울 출생아 수\", "
+            f"\"calc_query\": \"{y - 1}년 서울 출생아 수는 몇 명인가요?\"}}\n"
+            "질문: 2020년에 부산이랑 대구 중 65세 이상 인구가 어디가 더 많아?\n"
+            "{\"thought\": \"지표 인구, 지역 부산·대구, 기간 2020년, 조건 65세 이상, 비교\", "
+            "\"search_query\": \"2020년 부산 대구 65세 이상 인구\", "
+            "\"calc_query\": \"2020년 부산과 대구의 65세 이상 인구를 비교하면 어디가 더 많나요?\"}\n"
+            "질문: 재작년 시군구별로 전세 사는 가구 수 좀 알려줄래\n"
+            f"{{\"thought\": \"지표 가구 수, 지역 시군구별, 기간 재작년={y - 2}년, 조건 전세\", "
+            f"\"search_query\": \"{y - 2}년 시군구별 전세 가구 수\", \"calc_query\": \"{y - 2}년 시군구별 전세 가구 수\"}}\n"
+            "질문: 2022년 서울 혼인 건수가 이혼 건수의 몇 배야?\n"
+            "{\"thought\": \"지표 둘: 혼인 건수, 이혼 건수. 지역 서울, 기간 2022년, 연산 혼인÷이혼\", "
+            "\"search_query\": \"2022년 서울 혼인 건수 이혼 건수\", "
+            "\"calc_query\": \"2022년 서울 혼인 건수는 이혼 건수의 몇 배인가요?\"}\n"
+            "직전 질문: 2020년 서울 65세 이상 인구\n질문: 부산은?\n"
+            "{\"thought\": \"이어 묻는 말. 지역만 부산으로 바뀜. 지표 인구, 기간 2020년, 조건 65세 이상은 직전 질문에서\", "
+            "\"search_query\": \"2020년 부산 65세 이상 인구\", \"calc_query\": \"2020년 부산 65세 이상 인구는 몇 명인가요?\"}\n"
+            "질문: 2015년 경기도 여자 미혼 인구\n"
+            "{\"thought\": \"이미 검색·계산에 쓸 수 있는 문장\", \"search_query\": null, \"calc_query\": null}")
+        human = f"오늘: {today.isoformat()}\n" + (f"직전 질문: {previous}\n" if previous else "") + f"질문: {question}"
+        if parts:  # T3-73: 지표별 검색 문장도 같이 받는다. parts=False면 프롬프트와 출력 계약이 이전과 글자까지 같다
+            return self._ask(QueriesPartsStep, task + PARTS_TASK, human)
+        return self._ask(QueriesStep, task, human)
 
     def sufficiency(self, question: str) -> SufficiencyStep:
         task = "이 질문 하나로 통계표를 찾아 답할 수 있는지 판단한다. 지역·기간이 없어도 지표가 분명하면 sufficient다(최신값으로 답함)."

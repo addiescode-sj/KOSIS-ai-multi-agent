@@ -179,6 +179,32 @@ class SearchSteps:
         with self._lock:
             return self._pending.pop((thread_of(config), question), None)
 
+    def merge(self, question: str, parts: list[str], config: dict | None = None) -> int:
+        """T3-73 지표별 검색: 보관함의 parts 후보를 꺼내 question 후보와 번갈아 합쳐 question 자리에 다시 둔다.
+
+        순서는 지표별 목록을 먼저 돌아가며 한 개씩, 그다음 원래 질문 목록 한 개(round-robin). 같은 표는 처음 나온 자리만
+        남긴다. 길이는 원래 질문 후보 수를 넘지 않는다(2차 리랭커 입력 크기가 그대로다). 2차 리랭커와 gate는 합친 후보를
+        원래 질문으로 판단한다. 돌려주는 값 = 합친 후보 가운데 지표별 검색에서만 나온 표의 수(0이면 달라진 것이 없다).
+        보관함에 question 후보가 없거나 나누지 않는 모듈이면 아무것도 하지 않는다."""
+        if not self.split:
+            return 0
+        with self._lock:
+            main = self._pending.get((thread_of(config), question))
+            extra = [self._pending.pop((thread_of(config), p), None) for p in parts if p != question]
+        lists = [s.docs for s in extra if s is not None]
+        if main is None or not lists:
+            return 0
+        own = {d.metadata.get("key") for d in main.docs}
+        merged, seen = [], set()
+        for row in range(max(len(docs) for docs in [*lists, main.docs])):
+            for docs in [*lists, main.docs]:
+                if row < len(docs) and (key := docs[row].metadata.get("key")) not in seen:
+                    seen.add(key)
+                    merged.append(docs[row])
+        merged = merged[:len(main.docs)]
+        self._keep(question, config, main.model_copy(update={"docs": merged}))
+        return sum(d.metadata.get("key") not in own for d in merged)
+
     def rerank_and_gate(self, question: str, config: dict | None = None) -> SearchOutput:
         """고르기 몫(search_tables 툴 안): 보관한 후보에 rerank2 → gate → to_output. 후보가 없으면 처음부터 돈다."""
         if not self.split:

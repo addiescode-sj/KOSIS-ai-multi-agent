@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from kosis_rag.llm.config import LLMConfig
-from backend.app.config import vector_store
+from backend.app.config import DEFAULT_STAGE2_PROMPT, vector_store
 from kosis_rag.schemas.resources import OFF, IndexSpec, SearchOptions
 
 
@@ -59,9 +59,8 @@ def search_config(**overrides: Any) -> tuple[IndexSpec, SearchOptions]:
         "bm25_weight": float(_env("BM25_WEIGHT") or 1.0),
         "hq_bm25": (_env("HQ_BM25") or "off").strip().lower() not in OFF,
     }
-    # T3-61: stage 2 prompt v4 (phase 2 default) | v4m (T2-47 together verdict), passed only when set
-    if prompt := (_env("STAGE2_PROMPT") or "").strip().lower():
-        option_values["stage2_prompt"] = prompt
+    # stage 2 prompt, as the service (backend/app/config.py): unset = v6m (T3-81)
+    option_values["stage2_prompt"] = (_env("STAGE2_PROMPT") or "").strip().lower() or DEFAULT_STAGE2_PROMPT
     for key, value in overrides.items():
         if key in IndexSpec.model_fields:
             spec_values[key] = value
