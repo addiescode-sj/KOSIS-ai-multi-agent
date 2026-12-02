@@ -293,6 +293,13 @@ def api_me(op: auth.Operator = Depends(current_operator)) -> JSONResponse:
                   "labels": LABELS, "statuses": list(REVIEW_STATUSES), "outcomes": list(OUTCOMES)})
 
 
+@app.get(f"{API}/can-enter")
+def api_can_enter(request: Request, db: Session = Depends(get_db)) -> JSONResponse:
+    """Should the service show its link to the operator screens (T3-89)? Always 200 (503 when the database is down):
+    no login and off the list are both false. Hides a link only; every screen and API checks the operator itself."""
+    return _json({"operator": auth.can_enter(db, request)})
+
+
 @app.get(f"{API}/home")
 def api_home(op: auth.Operator = Depends(current_operator), db: Session = Depends(get_db)) -> JSONResponse:
     data = queries.home(db)

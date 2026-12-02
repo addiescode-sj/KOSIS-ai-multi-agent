@@ -10,8 +10,8 @@
    existing classes (text-ink, border-line, bg-canvas, brand-*) follow these values; every color is a solid hex so
    opacity modifiers and contrast checks (scripts/ui_tokens_check.py) work on it. */
 @theme inline {
-  --font-sans: "Pretendard", "Inter", system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --font-sans: "D2 coding", "D2Coding", ui-monospace, monospace;
+  --font-mono: var(--font-sans);
 
   /* grounds */
   --color-deep: #0f172a; /* dark admin sidebar, Kakao mark disc */
@@ -227,7 +227,8 @@
 
 /* ── Light that answers the user (design system .kd-lit, T3-71) ───────────────────────────────────────────────
    .lit            glass + white hairline; a light pool follows the pointer (--mx/--my from useLit)
-   :focus-within   a ring of light runs along the border, outer halo glow-md
+   :has(:focus-visible)  a ring of light runs along the border, outer halo glow-md. Not :focus-within: a mouse click on a
+                   button inside (answer card) would leave the ring on; text fields always match :focus-visible
    [data-typing]   the ring runs faster while keys arrive                                                         */
 @property --lit-angle {
   syntax: "<angle>";
@@ -296,7 +297,7 @@
   .lit[data-typing]::after {
     opacity: 1;
   }
-  .lit:focus-within::before {
+  .lit:has(:focus-visible)::before {
     opacity: 1;
     animation: lit-spin 5s linear infinite;
   }
@@ -331,7 +332,7 @@
 }
 
 /* Unlayered on purpose: a focused .lit must win over the element's own shadow-*, border-* and bg-* utilities. */
-.lit:focus-within {
+.lit:has(:focus-visible) {
   border-color: transparent;
   box-shadow: var(--shadow-glow-md);
   background-image: linear-gradient(180deg, var(--glass-strong-top), var(--glass-strong-bottom));
@@ -465,9 +466,18 @@
   /* a control on the ground takes over from the measuring marks (BlueprintCursor turns them off over it): a fine
      dotted outline, the dots of the blueprint's leader lines. Keyboard focus (and a focused question box) keeps its own ring. */
   .blueprint-ground :is(a, button, [role="button"], [role="tab"]):not(:disabled):hover:not(:focus-visible),
-  .blueprint-ground form.lit:hover:not(:focus-within) {
+  .blueprint-ground form.lit:hover:not(:has(:focus-visible)) {
     outline: 1px dotted var(--color-brand-300);
     outline-offset: 3px;
+  }
+  /* a row whose link covers it (.hover-frame) takes the control outline on its own edge, like any button; the link
+     inside drops its own (the :not() chain only matches the rule above's specificity so this one wins) */
+  .blueprint-ground .hover-frame:has(> a:hover:not(:focus-visible)) {
+    outline: 1px dotted var(--color-brand-300);
+    outline-offset: 3px;
+  }
+  .blueprint-ground .hover-frame > a:not(:disabled):hover:not(:focus-visible) {
+    outline: none;
   }
   /* inside a box that has its own outline, the box's outline is enough */
   .blueprint-ground form.lit :is(a, button):hover:not(:focus-visible) {
@@ -829,7 +839,7 @@
   .landing-crosshair {
     transition: none;
   }
-  .lit:focus-within::before {
+  .lit:has(:focus-visible)::before {
     animation: none;
     background: var(--color-brand-fg);
   }

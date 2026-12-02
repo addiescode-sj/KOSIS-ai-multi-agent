@@ -18,11 +18,7 @@ export function RecentChats() {
   if (!items.length) return null;
   return (
     <nav aria-label={COPY.home.recent} className="mt-12">
-      <div aria-hidden className="mb-3 flex items-center gap-3 font-mono text-[11px] tracking-widest text-mute uppercase">
-        <span>{COPY.home.recent}</span>
-        {/* dimension line: end ticks on a hairline */}
-        <span className="relative h-px flex-1 bg-brand-300/60 before:absolute before:-top-1 before:left-0 before:h-2.5 before:w-px before:bg-brand-300 after:absolute after:-top-1 after:right-0 after:h-2.5 after:w-px after:bg-brand-300" />
-      </div>
+      <p aria-hidden className="mb-3 font-mono text-[11px] tracking-widest text-mute uppercase">{COPY.home.recent}</p>
       <ol className="border-l border-brand-300/60">
         {items.map((c, i) => (
           <li key={c.id} className="relative before:absolute before:top-1/2 before:left-0 before:h-px before:w-2 before:bg-brand-300">

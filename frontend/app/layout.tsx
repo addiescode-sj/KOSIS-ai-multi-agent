@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
 
 import { RouteLoading } from "@/components/route-loading";
@@ -10,10 +9,6 @@ import { AuthHydration } from "@/components/account/auth-hydration";
 import { Providers } from "./providers";
 import { COPY } from "@/lib/copy";
 
-// The mono face (figures, blueprint labels): self-hosted by next/font at build time, exposed as --font-jetbrains for
-// the --font-mono token (globals.css)
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
-
 export const metadata: Metadata = {
   title: COPY.app.name,
   description: COPY.app.description,
@@ -21,13 +16,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className={`h-full ${jetbrainsMono.variable}`}>
+    <html lang="ko" className="h-full">
       <head>
-        {/* Pretendard (prototype font), served by jsDelivr */}
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
-        />
+        {/* D2Coding (naver/d2-coding-font), served by jsDelivr: one face for both font-sans and font-mono (globals.css) */}
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/joungkyun/font-d2coding@1.3.2/d2coding.css" />
       </head>
       <body className="min-h-full">
         <Providers>

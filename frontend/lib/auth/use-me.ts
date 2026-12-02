@@ -2,6 +2,7 @@
 
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
+import { backStore } from "@/lib/admin/back";
 import { queryKeys } from "@/lib/query/keys";
 import type { AuthState } from "@/types/account";
 
@@ -21,5 +22,9 @@ export function useAuth(): AuthState {
 
 export function useRefreshAuth() {
   const client = useQueryClient();
-  return () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.me }), client.removeQueries({ queryKey: queryKeys.chats })]);
+  return () => {
+    backStore.reset(); // the way back from the operator screens was this member's (T3-89)
+    client.removeQueries({ queryKey: queryKeys.operator });
+    return Promise.all([client.invalidateQueries({ queryKey: queryKeys.me }), client.removeQueries({ queryKey: queryKeys.chats })]);
+  };
 }
