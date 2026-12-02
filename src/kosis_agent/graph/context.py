@@ -130,6 +130,8 @@ RELATIVE_YEAR: list[tuple[re.Pattern, int]] = [
     (re.compile(r"(?P<n>\d{1,2})\s*년\s*(?:뒤|후)" + NOT_COMPARISON), 1),
     (re.compile(r"(?:작년|전년(?:도)?|지난\s*해|(?:그\s*|직)?전\s*해|한\s*해\s*전)" + NOT_COMPARISON), -1),
     (re.compile(r"(?:내년|익년|이듬해|(?:그\s*)?다음\s*해|한\s*해\s*(?:뒤|후))" + NOT_COMPARISON), 1),
+    # T3-95: "같은 해 · 그해 · 같은 기간" = 직전 질문의 연도 그대로 (직전 시점이 하나일 때만, absolute_year)
+    (re.compile(r"(?:같은\s*(?:해|기간|연도|년도)|그\s*해|동기간)(?![가-힣])"), 0),
 ]
 
 
@@ -157,13 +159,12 @@ def carry_over(previous: str, prev: ParsedQuery, current: ParsedQuery) -> str | 
     """
     text, changed = previous, False
     if current.regions:
-        if len(current.regions) != 1:
-            return None  # 여러 시도 비교로 바꾸는 것은 문장 치환으로 하지 않는다
         names = {*prev.regions, "전국"}
         surfaces = [a for a in REGION_ALIASES if any(a == n or a in SIDO.get(n, []) for n in names) and a in text]
         if not surfaces:
             return None
-        text = text.replace(surfaces[0], current.regions[0], 1)
+        # T3-95: "서울과 부산은?"처럼 시도가 둘 이상이면 직전 시도 자리에 모두 넣는다
+        text = text.replace(surfaces[0], ", ".join(current.regions), 1)
         changed = True
     year = single_year(current)
     if year:
@@ -269,6 +270,8 @@ LLM_EXAMPLES = [
     ("2015년부터 2020년까지 합계출산율 추이", "선 그래프로 그려줄래?",
      {"standalone_question": "2015년부터 2020년까지 합계출산율 추이", "use_previous_table": True, "chart_type": "line",
       "chart_only": True}),
+    ("2022년 전국 출생아 수 알려줘", "그 표에서 합계출산율은?",
+     {"standalone_question": "2022년 전국 합계출산율은?", "use_previous_table": True, "chart_type": None, "chart_only": False}),
     ("2015년부터 2020년까지 합계출산율 추이", "2018년 값만 숫자로 알려줘",
      {"standalone_question": "2018년 합계출산율 알려줘", "use_previous_table": True, "chart_type": None, "chart_only": False}),
 ]
@@ -301,8 +304,8 @@ def make_llm_reader(chat_model) -> LLMReader:
               "판단 순서:\n"
               "1. 차트만: 숫자·조건은 그대로 두고 직전 답을 그래프·차트로 다시 그려 달라는 말이면 chart_only=true, "
               "standalone_question은 직전 질문 그대로.\n"
-              "2. 같은 표: 직전 질문과 같은 지표를 묻고 지역·연도·분류(성별·연령·항목)만 바꾸거나 더하면, 또는 '그 표', "
-              "'거기서'처럼 직전 표를 가리키면 use_previous_table=true. 지역을 더해 비교하면 두 지역을 모두 쓴다.\n"
+              "2. 같은 표: '그 표', '같은 표', '거기서', '이 통계'처럼 직전 표를 가리키면 지표가 바뀌어도 use_previous_table=true. "
+              "직전 질문과 같은 지표를 묻고 지역·연도·분류(성별·연령·항목)만 바꾸거나 더해도 true. 지역을 더해 비교하면 두 지역을 모두 쓴다.\n"
               "3. 지표만 바꾼 이어 묻기: 조건(연도·지역)은 이어받고 지표가 다르면 use_previous_table=false이고, "
               "standalone_question은 직전 조건을 채운 문장이다.\n"
               "4. 새 질문: 이번 질문이 혼자서 뜻이 통하는 다른 주제면 use_previous_table=false, standalone_question은 이번 질문 그대로.\n"
@@ -330,16 +333,19 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
         return fresh
     previous = active_question or ""
     if mode == "llm":
-        return _llm_first(question, previous, parse, llm, wants_chart, kind) or fresh
+        return (_llm_first(question, previous, parse, llm, wants_chart, kind)
+                or _carried_search(question, previous, parse, kind) or fresh)
     decided = _rules(question, previous, parse, wants_chart, kind)
     if decided is not None:
         return decided
-    if mode == "rules" or llm is None or not previous:
+    if mode == "rules" or not previous:
         return fresh
+    if llm is None:
+        return _carried_search(question, previous, parse, kind) or fresh
     try:
         got = llm(previous, question)
-    except Exception:  # noqa: BLE001 - LLM 장애는 PR #9 동작(원문으로 새 검색)으로 돌아간다
-        return fresh
+    except Exception:  # noqa: BLE001 - LLM 장애: 짧은 이어 묻기는 직전 질문을 붙여 찾고, 아니면 원문으로 새 검색
+        return _carried_search(question, previous, parse, kind) or fresh
     if got.chart_only:
         return Reading(use_previous_table=True, resolved_question=previous, chart_type=got.chart_type,
                        chart_only=True, by="llm")
@@ -379,8 +385,19 @@ def _llm_first(question: str, previous: str, parse: Callable[[str], ParsedQuery]
     if not verify_reading(got, previous, asked, parse):
         return None
     standalone = got.standalone_question.strip() or question
-    return Reading(use_previous_table=got.use_previous_table, resolved_question=standalone,
+    # "그 표에서 출산율"처럼 직전 표를 가리키면 지표가 바뀌어도 직전 표에 묻는다(30시나리오 측정: 27B가 새 검색을 고름)
+    same_table = got.use_previous_table or refers_to_previous_table(question)
+    return Reading(use_previous_table=same_table, resolved_question=standalone,
                    chart_type=got.chart_type or kind, by="llm")
+
+
+def _carried_search(question: str, previous: str, parse: Callable[[str], ParsedQuery],
+                    kind: ChartType | None) -> Reading | None:
+    """해석 결과가 없을 때(LLM 없음·장애·검사 탈락)의 대체 경로(T3-95). 지표 없는 짧은 이어 묻기("남자는?")를 원문으로
+    새로 찾으면 엉뚱한 표로 답한다. 직전 질문을 앞에 붙인 문장으로 새로 찾는다. 해당하지 않으면 None."""
+    if not previous or parse(question).measures or len(leftover(question)) >= 2 * NEW_QUESTION_CHARS:
+        return None
+    return Reading(resolved_question=f"{previous} {question}", chart_type=kind, by="rule")
 
 
 def _rules(question: str, previous: str, parse: Callable[[str], ParsedQuery], wants_chart: bool,

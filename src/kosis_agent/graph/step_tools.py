@@ -42,10 +42,12 @@ def classify(question: str, previous_question: str | None, previous_table: str |
     got = safe(lambda: judge.understand(question, previous_question)) if judge else None
     decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
     trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
-    if decided.action == "clarify" and not decided.missing:
-        # 빠진 슬롯(지표·지역·기간)을 말하지 못한 되묻기는 검색으로 보낸다(T3-69). 표가 없으면 검색 gate가 거절한다
+    if decided.action == "clarify" and (not decided.missing or parse(question).measures):
+        # 빠진 슬롯을 말하지 못했거나(T3-69) 지표 낱말이 있는("인구", "가구 통계", T3-95) 되묻기는 검색으로 보낸다.
+        # 표가 없으면 검색 gate가 거절한다
+        why = "지표 낱말이 있는 clarify → 검색" if decided.missing else "빠진 슬롯을 말하지 못한 clarify → 검색"
         decided = decided.model_copy(update={"action": "search"})
-        trace.append({"step": "understand", "action": "search", "by": "rule", "thought": "빠진 슬롯을 말하지 못한 clarify → 검색"})
+        trace.append({"step": "understand", "action": "search", "by": "rule", "thought": why})
     if decided.action == "template":
         # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
         return {"intent": "template", "template": decided.kind or "not_statistics", "refusal_reason": "out_of_scope",

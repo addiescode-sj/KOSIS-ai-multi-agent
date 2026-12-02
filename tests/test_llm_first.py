@@ -51,10 +51,47 @@ def test_region_compare_sentence_passes_the_check():
     assert r.use_previous_table and r.resolved_question == "2024년 서울과 부산 출생아 수 비교해줘"
 
 
-def test_invented_condition_is_dropped_to_a_fresh_search():
+def test_invented_condition_is_dropped_to_a_carried_search():
+    # the LLM made up 대구: its sentence is dropped; the short follow-up searches with the previous question in front
     llm = FakeLLM(LLMReading(standalone_question="2024년 대구 출생아 수 알려줘", use_previous_table=True))
     r = read("부산은?", llm)
-    assert (r.use_previous_table, r.resolved_question, r.by) == (False, "부산은?", "none")
+    assert (r.use_previous_table, r.resolved_question, r.by) == (False, f"{PREV} 부산은?", "rule")
+
+
+def test_new_question_with_a_measure_is_not_carried_when_the_reading_is_dropped():
+    llm = FakeLLM(LLMReading(standalone_question="2024년 대구 혼인 건수", use_previous_table=False))
+    r = read("인천 혼인 건수는?", llm)
+    assert (r.resolved_question, r.by) == ("인천 혼인 건수는?", "none")
+
+
+def test_reference_words_keep_the_previous_table_even_for_a_new_measure():
+    llm = FakeLLM(LLMReading(standalone_question="2024년 서울 합계출산율 알려줘", use_previous_table=False))
+    r = read("그 표에서 합계출산율 알려줘", llm)
+    assert r.use_previous_table and r.resolved_question == "2024년 서울 합계출산율 알려줘"
+
+
+def test_same_year_words_and_several_regions_are_carried_by_code():
+    llm = FakeLLM(LLMReading(standalone_question="2024년 부산 남자 출생아 수 알려줘", use_previous_table=True))
+    read("그해 부산 남자는?", llm)
+    assert llm.calls == [(PREV, "2024년 부산 남자는?")]
+    # LLM down: the rules carry two regions into the previous sentence
+    r = read("서울과 부산은?", None)
+    assert r.use_previous_table and r.resolved_question == "2024년 서울특별시, 부산광역시 출생아 수 알려줘"
+
+
+def test_clarify_with_a_measure_word_goes_to_search():
+    from kosis_agent.graph.react import UnderstandStep
+
+    class Judge:
+        def understand(self, question, previous):
+            return UnderstandStep(thought="범위 모름", action="clarify", missing=["지역", "기간"])
+
+    out = classify("인구", None, None, None, judge=Judge(), parse=parse_query, interpreter="llm", llm=None,
+                   splitter=None, steps="a", regions_of=None)
+    assert out["intent"] == "search" and out["trace"][-1]["thought"] == "지표 낱말이 있는 clarify → 검색"
+    out = classify("통계 좀 보여줘", None, None, None, judge=Judge(), parse=parse_query, interpreter="llm", llm=None,
+                   splitter=None, steps="a", regions_of=None)
+    assert out["intent"] == "clarify"
 
 
 def test_llm_outage_falls_back_to_the_rules():
