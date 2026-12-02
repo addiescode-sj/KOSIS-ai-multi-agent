@@ -15,6 +15,7 @@ Per-step latency and tokens per model are Prometheus queries (docs/log-schema.md
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Literal
@@ -417,6 +418,23 @@ def _lines(text_value: str | None, prefix: str) -> list[str]:
     return [line[len(prefix):].strip() for line in (text_value or "").splitlines() if line.startswith(prefix)]
 
 
+def _split_output(step: dict) -> dict:
+    """T3-97: a step's stored text as `reasoning` (the reasoning lines) and `output` (the step's masked result JSON,
+    parsed; {"omitted": true, "length": n} when it was too long). `text` stays as stored."""
+    reasoning, output = [], None
+    for line in (step.get("text") or "").splitlines():
+        if line.startswith("@@output@@ "):  # the last line (kosis_store.log_rows.OUTPUT_LINE)
+            try:
+                output = json.loads(line[len("@@output@@ "):])
+            except ValueError:
+                output = None
+        else:
+            reasoning.append(line)
+    step["reasoning"] = "\n".join(reasoning) or None
+    step["output"] = output
+    return step
+
+
 def turn_steps(session: Session, request_id: str) -> dict | None:
     """One turn as an analysis record (T3-95): the question row, its rewrites, every step (span) in order, and a summary
     of how it was cut and rewritten. None when there is no such turn. Texts are the stored masked ones (NULL after the
@@ -425,7 +443,7 @@ def turn_steps(session: Session, request_id: str) -> dict | None:
     turn = session.execute(text(_TURN_ROW), {"rid": request_id}).mappings().first()
     if turn is None:
         return None
-    steps = [dict(r) for r in session.execute(text(_STEP_ROWS), {"rid": request_id}).mappings()]
+    steps = [_split_output(dict(r)) for r in session.execute(text(_STEP_ROWS), {"rid": request_id}).mappings()]
     rewrites = [dict(r) for r in session.execute(text(_REWRITES), {"rid": request_id}).mappings()]
     tool = lambda name: [s for s in steps if s["name"] == f"execute_tool {name}"]  # noqa: E731
     classify = (tool("classify_question") or [{}])[0]

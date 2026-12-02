@@ -333,6 +333,52 @@ TOOL_DETAIL = {
     "review_answer": _review, "rewrite_queries": _rewrite_queries,
 }
 INPUT_TOOLS = ("retrieve_candidates", "search_tables", "summarize_stat")
+# T3-97: the output of each decision step (the agent's result of that step), masked, as one "@@output@@ {json}" line
+# at the end of `text`. Allowed keys per tool, like TOOL_DETAIL: a result key the agent adds later is not stored until
+# it is listed here. The answer-making steps (summarize_stat, combine_values, make_chart) are not listed: their results
+# hold statistics and the answer. The question as typed is not copied (search `question`, classify `rewrite_source`).
+_TABLE = ("key", "table_name", "survey_name", "period", "score")
+OUTPUT_KEYS = {
+    "classify_question": ("intent", "interpreted_by", "resolved_question", "reused_table", "carried_over",
+                          "chart_requested", "chart_type", "chart_only", "template", "refusal_reason", "missing",
+                          "sub_questions", "combine_op", "split_by", "trace"),
+    "rewrite_question": ("question", "by", "thought", "sufficiency", "sufficiency_by", "sufficiency_thought", "missing"),
+    "rewrite_queries": ("search_query", "calc_query", "search_parts", "search_dropped", "calc_dropped", "parts_dropped",
+                        "by", "thought"),
+    "search_tables": ("route", "refusal_reason", "picked", "candidates"),
+    "review_answer": ("review", "ok", "thought"),
+}
+OUTPUT_ITEM_KEYS = {"picked": _TABLE, "candidates": _TABLE, "trace": ("step", "action", "by", "thought")}
+OUTPUT_LINE = "@@output@@ "
+OUTPUT_MAX = 6000  # characters of one output line; a longer one is replaced by {"omitted": true, "length": n}
+
+
+def _masked(value):
+    """Mask every string inside the value (not the JSON text: a long number such as a 16-digit score would be read as
+    a card number and the JSON would break). Floats are rounded to 3 places like the detail scores."""
+    if isinstance(value, str):
+        return mask(value)
+    if isinstance(value, float):
+        return round(value, 3)
+    if isinstance(value, dict):
+        return {k: _masked(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_masked(v) for v in value]
+    return value
+
+
+def _output(tool: str, result: dict) -> dict:
+    """The allowed keys of one decision step's result; list items of picked / candidates / trace keep their own keys."""
+    out = {}
+    for k in OUTPUT_KEYS[tool]:
+        if k not in result:
+            continue
+        v = result[k]
+        if k in OUTPUT_ITEM_KEYS and isinstance(v, list):
+            v = [{ik: i.get(ik) for ik in OUTPUT_ITEM_KEYS[k] if ik in i} if isinstance(i, dict) else i
+                 for i in v[:MAX_DETAIL_KEYS]]
+        out[k] = v
+    return out
 
 
 def _json(value) -> dict:
@@ -396,8 +442,16 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, qu
                 if differs:
                     texts = [f"input_question: {asked}", *texts]
             row["detail"] = detail
-            if texts and not is_internal:
-                masked = mask("\n".join(texts))
-                row["text"], row["text_len"] = masked[:SPAN_TEXT_MAX], len(masked)
+            output = None
+            if _key(span) in OUTPUT_KEYS and detail is not None and not is_internal:
+                result = _json(a.get("gen_ai.tool.call.result"))
+                if result:
+                    line = json.dumps(_masked(_output(_key(span), result)), ensure_ascii=False, default=str)
+                    output = OUTPUT_LINE + (line if len(line) <= OUTPUT_MAX
+                                            else json.dumps({"omitted": True, "length": len(line)}))
+            if (texts or output) and not is_internal:
+                masked = mask("\n".join(texts))[:SPAN_TEXT_MAX] if texts else ""
+                full = "\n".join(x for x in (masked, output) if x)
+                row["text"], row["text_len"] = full, len(full)
         rows.append(row)
     return rows

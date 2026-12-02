@@ -149,7 +149,7 @@ SPAN_NAME_MAX = 128
 SPAN_ERROR_MAX = 64
 # None is SQL NULL (not JSON null), so "detail IS NULL" finds the spans without one
 SPAN_DETAIL_TYPE = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
-SPAN_TEXT_MAX = 2000  # the masked reasoning text of one span; longer text is cut (text_len keeps the full length)
+SPAN_TEXT_MAX = 2000  # the masked reasoning of one span; longer text is cut (T3-97: the step output line comes after it)
 
 
 class RequestSpan(Base):

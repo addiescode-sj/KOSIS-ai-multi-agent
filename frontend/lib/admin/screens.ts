@@ -136,6 +136,8 @@ export const Step = z.looseObject({
   output_tokens: Num.nullable(),
   detail: z.record(z.string(), z.unknown()).nullable(),
   text: z.string().nullable(),
+  reasoning: z.string().nullable().optional(), // T3-97: the reasoning lines of text
+  output: z.unknown().optional(), // T3-97: the step's masked output (decision steps only)
 });
 export type Step = z.infer<typeof Step>;
 

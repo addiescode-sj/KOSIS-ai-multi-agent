@@ -20,7 +20,7 @@ function ms(v: number | null): string {
 export function StepsPanel({ id }: { id: string }) {
   const { data, isPending } = useQuery(stepsQuery(id));
   return (
-    <Panel title="단계" sub="에이전트가 이 질문을 어떻게 나누고 다시 써서 답했는지 (저장된 단계 기록)" className="lg:col-span-3">
+    <Panel title="단계" sub="에이전트가 이 질문을 어떻게 나누고 다시 써서 답했는지 · 단계를 펼치면 판단 이유와 출력 원문" className="lg:col-span-3">
       {isPending ? (
         <div className="mt-4"><DotLoader label="단계 기록을 불러오는 중…" /></div>
       ) : !data ? null : data.ok ? (
@@ -95,16 +95,36 @@ function Body({ d }: { d: TurnSteps }) {
 }
 
 function StepRow({ st, depth }: { st: Step; depth: number }) {
-  const more = st.text || (st.detail && Object.keys(st.detail).length > 0);
+  const reasoning = st.reasoning ?? st.text;
+  const hasOutput = st.output != null;
+  const hasDetail = !!st.detail && Object.keys(st.detail).length > 0;
+  const more = !!reasoning || hasOutput || hasDetail;
   return (
     <tr className="border-b border-line/60 align-top">
       <td className="py-1.5 pr-3" style={{ paddingLeft: `${depth * 0.9}rem` }}>
         {more ? (
           <details>
-            <summary className="cursor-pointer text-ink">{stepName(st)}</summary>
-            {st.text && <pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-canvas p-2 text-xs text-sub">{st.text}</pre>}
-            {st.detail && Object.keys(st.detail).length > 0 && (
-              <pre className="mt-1 whitespace-pre-wrap break-all rounded-md bg-canvas p-2 text-xs text-mute">{JSON.stringify(st.detail, null, 1)}</pre>
+            <summary className="cursor-pointer text-ink">
+              {stepName(st)}
+              {hasOutput && <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-[11px] text-brand-fg">출력</span>}
+            </summary>
+            {reasoning && (
+              <section className="mt-2">
+                <p className="text-xs font-medium text-mute">판단 이유</p>
+                <pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-canvas p-2 text-xs text-sub">{reasoning}</pre>
+              </section>
+            )}
+            {hasOutput && (
+              <section className="mt-2">
+                <p className="text-xs font-medium text-mute">출력 원문 <span className="font-normal">(이 단계가 낸 결과, 가린 값 · 답 문장·통계 값 제외)</span></p>
+                <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md bg-canvas p-2 text-xs text-ink">{JSON.stringify(st.output, null, 2)}</pre>
+              </section>
+            )}
+            {hasDetail && (
+              <section className="mt-2">
+                <p className="text-xs font-medium text-mute">요약 키</p>
+                <pre className="mt-1 whitespace-pre-wrap break-all rounded-md bg-canvas p-2 text-xs text-mute">{JSON.stringify(st.detail, null, 1)}</pre>
+              </section>
             )}
           </details>
         ) : (

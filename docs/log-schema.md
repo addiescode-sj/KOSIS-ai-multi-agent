@@ -140,7 +140,7 @@ CREATE INDEX ix_request_logs_session_id ON request_logs (session_id);  -- T3-52:
 ## 3. 개인정보·보관 규칙
 
 - **원문이 들어가는 곳은 다섯 열뿐이다:** `request_logs.question`, 에이전트가 다시 쓴 질문 `request_rewrites.text`(T3-50, 15장), 단계의 판단 이유 `request_spans.text`(T3-72, 17장), 화면 피드백 이벤트의 `ui_events.reason`(T3-48), `feedback.reason`(KOS-158). 모두 저장 전에 가린다(`kosis_store.masking.mask`).
-- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 통째로 옮기지 않는다. T3-72부터 툴마다 정한 허용 키만 `request_spans.detail`로 옮긴다(판단 결과·표 키·플래그, 17장). 검색 후보 표 키와 검색 점수는 공개 KOSIS 표 ID와 검색 모듈의 점수라 허용한다. 예외 메시지, 실전 1의 `unresolved`, 통계 값, 질문·답 문장은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다.
+- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 통째로 옮기지 않는다. T3-72부터 툴마다 정한 허용 키만 `request_spans.detail`로 옮긴다(판단 결과·표 키·플래그, 17장). **T3-97부터 판단 단계 5종(질문 이해·나누기, 다시 쓰기, 검색용·계산용 문장, 표 고르기, 답 검토)의 결과는 툴마다 정한 허용 키만 문자열을 가린 채 `request_spans.text` 마지막 줄(`@@output@@ {json}`)에 둔다(17.2). 답을 만드는 단계(계산·합치기·차트)의 결과, 답 문장(`review_answer.text`), 거절 문장, 입력 질문은 넣지 않는다.** 검색 후보 표 키와 검색 점수는 공개 KOSIS 표 ID와 검색 모듈의 점수라 허용한다. 예외 메시지, 실전 1의 `unresolved`, 통계 값, 질문·답 문장은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다.
 - **보관:** 90일이 지나면 원문 열만 NULL로 바꾼다. 행과 나머지 열은 남는다(`purge_questions`·`purge_rewrites`·`purge_span_texts`·`purge_feedback_reasons`, 한 번에 `purge_texts`; 정제 배치는 `cleanup.purge_raw_text`; 다시 돌려도 결과가 같다). 실행 주기는 정제 배치(KOS-167)가 정한다.
 - **하네스·팀 트래픽:** `is_internal=true`, 원문은 저장하지 않는다(제약). 골든 문항·정답·문항 ID는 어느 열에도 넣지 않는다.
 - IP, 기기 식별자, 이름·연락처는 저장하지 않는다. `session_id`는 브라우저가 만든 임의 값이다.
@@ -637,6 +637,7 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 
 - **T3-95 추가**: `classify_question` `text` 맨 앞에 하위 질문(`sub_question N: …`)을 둔다(2000자에서 잘리지 않게). 하위 질문이 모두 같은 표로 모여 턴이 한 번에 답해(`rewrite_kind=new`) `request_rewrites`에 행이 없을 때도 하위 질문이 남는다.
 - **T3-95 추가**: `retrieve_candidates`·`search_tables`·`summarize_stat`은 `detail.input_differs`(입력 질문이 턴 질문과 다른지, 하네스는 비교할 원문이 없어 NULL)를 갖고, 다를 때만 그 입력을 `text` 첫 줄(`input_question: …`)에 둔다(하위 질문·다시 쓴 문장). 턴 질문과 같으면 복사하지 않는다. 그래서 하위 질문마다 어느 검색이 어느 표를 골랐는지 span만으로 이어 볼 수 있다. 주의: 그래프는 `picked`가 비면 후보 1순위를 쓰므로 `detail.picked`와 실제 표가 다를 수 있다.
+- **T3-97 단계 출력**: 판단 단계 5종은 `text` 마지막 줄에 결과 원문을 `@@output@@ {json}`으로 둔다. 툴별 허용 키(`OUTPUT_KEYS`): 질문 이해·나누기(intent·해석 주체·이월 질문·직전 표 재사용·차트 요청·거절 사유·빠진 슬롯·하위 질문·합치는 방법·나눈 주체·판단 단계 trace), 다시 쓰기(다시 쓴 질문·주체·thought·충분성), 검색용·계산용 문장(문장들·버린 이유·주체·thought), 표 고르기(route·거절 사유·고른 표·후보 표의 키·표 이름·조사명·기간·점수 10개), 답 검토(검사 결과·통과·thought). 문자열은 하나씩 가리고(JSON 전체를 가리면 긴 점수가 카드번호로 읽혀 깨진다), 실수는 소수 3자리. 6000자를 넘으면 `{"omitted": true, "length": n}`로 표시하고 자르지 않는다. 판단 이유는 그 앞 줄들(2000자 제한). 90일 뒤 `text`와 함께 지워진다. 하네스·팀 트래픽은 없다.
 - 검색용·계산용 문장을 실제로 썼는지(`AGENT_REWRITE` 모드)는 span에 없다. 다음 단계의 `input_differs`로 추정한다(17.4 `query_rewrite_used`). T3-95 전에 쌓인 턴은 이 키가 없어 "원래 질문으로 돎"으로 셈한다.
 
 - 질문·답 문장은 읽지 않는다. 이미 `request_logs.question`에 있고, 사본은 90일 삭제를 늘릴 뿐이다.
@@ -653,7 +654,7 @@ sum by (gen_ai_request_model) (increase(kosis_llm_finishes_total{$env, gen_ai_re
 
 | API (운영자 인증) | 조회 | 내용 |
 |---|---|---|
-| `GET /admin/api/questions/{id}/steps` | `turn_steps` | 한 턴의 질문 행·다시 쓴 질문·모든 단계(순서·부모·시간·상태·토큰·`detail`·가린 `text`) + 요약(해석 종류, 나눈 주체, 하위 질문, 하위 질문별 검색 입력→고른 표, 검색용·계산용 문장, 버린 이유, 다시 쓴 문장을 썼는지(추정), 실패한 단계). 읽기는 질문 열람과 같은 감사 기록(`view_question`) |
+| `GET /admin/api/questions/{id}/steps` | `turn_steps` | 한 턴의 질문 행·다시 쓴 질문·모든 단계(순서·부모·시간·상태·토큰·`detail`·가린 `text`, T3-97: `text`를 나눈 `reasoning`·`output`) + 요약(해석 종류, 나눈 주체, 하위 질문, 하위 질문별 검색 입력→고른 표, 검색용·계산용 문장, 버린 이유, 다시 쓴 문장을 썼는지(추정), 실패한 단계). 읽기는 질문 열람과 같은 감사 기록(`view_question`) |
 | `GET /admin/api/analysis/rewrites?start&end&user&internal` | `analysis` (`ANALYSIS` 6종) | `read_kinds` 해석 종류별 결과, `sub_question_counts` 하위 질문 수(같은 표로 모인 것 포함), `split_by` 나눈 주체별 결과, `query_rewrites`·`query_drop_reasons` 다시 쓴 문장과 버린 이유, `rewritten_input_outcomes` 다른 문장으로 돈 턴의 결과, `step_health` 단계별 실패율·p50/p95. 지표 화면과 같은 필터(어제까지), 5분 캐시 |
 
 - 운영자 앱 DB 계정이 `request_spans`를 읽어야 한다: `admin/sql/grants.sql`을 배포 뒤 다시 실행. 권한이 없으면 두 API는 503(`steps_unavailable`·`analysis_unavailable`)을 돌려주고 화면 패널만 안내 문구로 떨어진다.
