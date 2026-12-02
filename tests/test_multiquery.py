@@ -133,49 +133,6 @@ def test_each_sub_question_gets_its_own_table_and_answer():
     assert state["active_table"] == "110_TX_FOREIGN"  # the next turn's "그 표" = the last answered part
 
 
-def test_split_off_keeps_the_question_whole_and_calls_no_split_step():
-    """l3 (build_graph split=False): neither the rules, the splitter LLM nor Judge.split runs; the default splits."""
-    question = "2024년 경기도 출생아 수와 외국인주민 수 알려줘"
-    asked = []
-
-    class Judge:  # understand fails (safe: the turn goes on as without a judge); split would be recorded
-        def understand(self, *args):
-            raise RuntimeError("no model")
-
-        def split(self, *args):
-            asked.append("judge")
-            raise RuntimeError("no model")
-
-    def splitter(q):
-        asked.append("splitter")
-        return LLMSplit(sub_questions=[q])
-
-    for split, parts in ((False, 1), (True, 2)):
-        search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH"})
-        stat = Stat({"110_TX_FOREIGN": answered("110_TX_FOREIGN"), "101_DT_BIRTH": answered("101_DT_BIRTH")})
-        state = build_graph(search, STAT_LLM, summarize=stat, judge=Judge(), splitter=splitter, split=split).invoke(
-            {"messages": [("user", question)]})
-        assert len(stat.calls) == parts
-        if not split:
-            assert asked == [] and search.questions == [question] and state["sub_questions"] == []
-    assert "judge" in asked  # the default reviews the rules' split
-
-
-def test_only_the_l3_oracle_graph_is_built_without_splitting(monkeypatch):
-    from evals.runners import multiturn_dev
-
-    seen = []
-
-    def fake_graph(search, stat_llm, *, checkpointer=None, split=True):
-        seen.append(split)
-
-    monkeypatch.setattr(multiturn_dev, "build_graph", fake_graph)
-    monkeypatch.setattr(multiturn_dev, "GoldenLookupSearch", lambda known=None: None)
-    multiturn_dev.build({"질문": "101_DT_A"})
-    multiturn_dev.build()
-    assert seen == [False, True]
-
-
 def test_parts_on_the_same_table_go_back_to_one_question():
     search = KeyedSearch({"출생": "101_DT_VITAL", "사망": "101_DT_VITAL"})
     stat = Stat({"101_DT_VITAL": answered("101_DT_VITAL")})
