@@ -331,7 +331,7 @@ def save_review(session: Session, op: Operator, request_id: str, value: ReviewIn
     audit(session, op.user_id, "update_review", request_id)
 
 
-# ---------------------------------------------------------------- steps and analysis (T3-95)
+# ---------------------------------------------------------------- steps and analysis (T3-98)
 
 def steps(session: Session, op: Operator, request_id: str) -> dict | None:
     """One turn's steps (kosis_store.log_metrics.turn_steps), or None. Reading it is audited as reading the question

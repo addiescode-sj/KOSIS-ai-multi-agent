@@ -17,6 +17,7 @@ const NAV = [
   { href: ADMIN_HOME, label: "홈", icon: House },
   { href: ADMIN_METRICS, label: "메트릭 대시보드", icon: LayoutDashboard },
   { href: "/admin/questions", label: "질문 검수", icon: ListChecks },
+  { href: "/admin/analysis", label: "로그 분석", icon: Activity },
   { href: "/admin/feedback", label: "👎 처리함", icon: Inbox },
   { href: "/admin/filters", label: "필터 설정", icon: SlidersHorizontal },
 ] as const;

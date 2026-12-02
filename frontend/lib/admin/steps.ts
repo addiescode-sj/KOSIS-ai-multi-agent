@@ -1,6 +1,6 @@
 import type { Step } from "./screens.ts";
 
-// T3-95: names and nesting of the stored steps (request_spans) for the question screen's "단계" panel.
+// T3-98: names and nesting of the stored steps (request_spans) for the question screen's "단계" panel.
 const TOOL_NAMES: Record<string, string> = {
   classify_question: "질문 이해·나누기",
   rewrite_question: "질문 다시 쓰기",

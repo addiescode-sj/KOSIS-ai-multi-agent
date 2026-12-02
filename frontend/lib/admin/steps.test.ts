@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 
 import { depthOf, stepName } from "./steps.ts";
 
-test("steps read as Korean names; an unknown tool keeps its own name (T3-95)", () => {
+test("steps read as Korean names; an unknown tool keeps its own name (T3-98)", () => {
   expect(stepName({ name: "invoke_agent", kind: "turn", model: null })).toBe("질문 전체");
   expect(stepName({ name: "execute_tool rewrite_queries", kind: "tool", model: null })).toBe("검색용·계산용 문장 만들기");
   expect(stepName({ name: "chat qwen", kind: "llm", model: "qwen" })).toBe("LLM 호출 (qwen)");

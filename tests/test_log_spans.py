@@ -170,10 +170,10 @@ def test_detail_readers_follow_the_agent_tool_names():
 
     agent = {*STEP_TOOL_NAMES, "search_tables", "summarize_stat", make_chart_tool().name,
              make_combine_values_tool().name}
-    assert set(TOOL_DETAIL) == agent  # T3-95: rewrite_queries has its reader too
+    assert set(TOOL_DETAIL) == agent  # T3-98: rewrite_queries has its reader too
 
 
-# ---------------------------------------------------------------- T3-95: how the question was cut and rewritten
+# ---------------------------------------------------------------- T3-98: how the question was cut and rewritten
 def _tool_turn(tracer, tools: list[tuple[str, dict, dict]], conversation="c9"):
     """A turn root with tool spans [(name, arguments, result)] under it in this order."""
     from opentelemetry import trace
@@ -219,7 +219,7 @@ def test_a_step_run_on_another_sentence_keeps_that_input_and_the_same_question_i
     tools = _write(store, [("search_tables", {"question": "2024년 출생아 수"}, found),
                            ("retrieve_candidates", {"question": QUESTION}, {"candidates": ["101_A"]})], QUESTION)
     search, retrieve = tools["search_tables"], tools["retrieve_candidates"]
-    assert search.detail["input_differs"] is True and search.text == "input_question: 2024년 출생아 수"
+    assert search.detail["input_differs"] is True and search.text.splitlines()[0] == "input_question: 2024년 출생아 수"
     assert search.detail["picked"] == ["101_A"]
     assert retrieve.detail["input_differs"] is False and retrieve.text is None  # the turn's own question: no copy
 
@@ -232,8 +232,9 @@ def test_the_rewrite_queries_step_keeps_its_sentences_and_only_closed_drop_codes
     q = tools["rewrite_queries"]
     assert q.detail == {"by": "llm", "had_previous": False, "search_written": True, "calc_written": False, "n_parts": 1,
                         "search_dropped": None, "calc_dropped": "year", "parts_dropped": None}
-    assert q.text.splitlines() == ["search_query: 2023년 서울 출생아 수", "search_part 1: 2023년 서울 출생아 수",
-                                   "thought: 지표 출생아 수 [전화번호]"]
+    assert q.text.splitlines()[:3] == ["search_query: 2023년 서울 출생아 수", "search_part 1: 2023년 서울 출생아 수",
+                                       "thought: 지표 출생아 수 [전화번호]"]
+    assert json.loads(q.text.splitlines()[3].removeprefix("@@output@@ "))["parts_dropped"] == "free text that is not a code"
 
 
 def test_internal_turns_keep_the_new_keys_but_no_text():
@@ -251,4 +252,49 @@ def test_internal_turns_keep_the_new_keys_but_no_text():
     assert all(r["text"] is None for r in rows)
     search = next(r for r in rows if r["name"] == "execute_tool search_tables")
     assert search["detail"]["input_differs"] is None  # no stored question to compare with
+
+
+# ---------------------------------------------------------------- T3-97: each decision step's output, masked
+def test_decision_steps_keep_their_output_without_answer_text_or_values(store):  # noqa: F811
+    review = {"text": "2024년 출생아 수는 238,317명입니다.\n\n출처: KOSIS / 인구동향조사", "review": {"source": True},
+              "ok": True, "thought": ""}
+    search = {"route": "found", "refusal_text": "표를 찾지 못했습니다", "spans": [{"node": "rerank2"}],
+              "picked": [{"key": "101_A", "table_name": "출생아수"}],
+              "candidates": [{"key": "101_A", "score": 0.4891234567890123}]}  # 16 digits: not a card number
+    stat = {"outcome": "answered", "answer": {"text": "238,317명"}, "values": [238317]}
+    tools = _write(store, [("classify_question", {"question": QUESTION}, CLASSIFY_SPLIT),
+                           ("search_tables", {"question": QUESTION}, search),
+                           ("review_answer", {"text": "답"}, review),
+                           ("summarize_stat", {"question": QUESTION, "table_key": "101_A"}, stat)], QUESTION)
+    out = lambda r: json.loads(r.text.splitlines()[-1].removeprefix("@@output@@ "))  # noqa: E731
+    c = out(tools["classify_question"])
+    assert c["sub_questions"][1] == "2024년 사망자 수 [전화번호]" and c["split_by"] == "rule"  # masked inside the JSON
+    sr = out(tools["search_tables"])
+    assert sr["picked"][0]["table_name"] == "출생아수" and "refusal_text" not in sr and "spans" not in sr
+    assert sr["candidates"][0]["score"] == 0.489  # rounded, the JSON stays valid
+    rv = out(tools["review_answer"])
+    assert rv == {"review": {"source": True}, "ok": True, "thought": ""}  # the answer sentence is not kept
+    assert all("238,317" not in (r.text or "") for r in tools.values())
+    assert "@@output@@" not in (tools["summarize_stat"].text or "")  # no stat output
+    assert "question" not in sr and "rewrite_source" not in c  # the typed question is not copied again
+
+
+def test_internal_turns_keep_no_output():
+    provider = TracerProvider()
+    kept = []
+
+    class Keep(TurnLogCollector):
+        def on_end(self, span):
+            kept.append(span)
+
+    provider.add_span_processor(Keep(lambda t, r: None))
+    _tool_turn(provider.get_tracer("test"), [("classify_question", {"question": QUESTION}, CLASSIFY_SPLIT)])
+    assert all(r["text"] is None for r in span_rows(kept, "ef" * 16, is_internal=True))
+
+
+def test_a_too_long_output_is_marked_omitted_not_cut(store):  # noqa: F811
+    big = {"route": "found", "picked": [{"key": "101_A", "table_name": "가" * 7000}], "candidates": []}
+    tools = _write(store, [("search_tables", {"question": QUESTION}, big)], QUESTION)
+    last = tools["search_tables"].text.splitlines()[-1]
+    assert json.loads(last.removeprefix("@@output@@ ")) == {"omitted": True, "length": json.loads(last.removeprefix("@@output@@ "))["length"]}
 

@@ -252,7 +252,7 @@ def _classify(args: dict, out: dict) -> tuple[dict, list[str]]:
         "n_sub_questions": len(out.get("sub_questions") or []),
         "steps": [_pick(t, "step", "action", "by") for t in trace],
     }
-    # T3-95: the sub-questions first, so the 2000-character cut never drops them. They are kept here even when they all
+    # T3-98: the sub-questions first, so the 2000-character cut never drops them. They are kept here even when they all
     # find the same table (multi_node then answers the whole question once and the turn row says "new").
     texts = [f"sub_question {i + 1}: {q}" for i, q in enumerate(out.get("sub_questions") or []) if isinstance(q, str)]
     texts += [f"{t.get('step')}: {t['thought']}" for t in trace if t.get("thought")]
@@ -272,7 +272,7 @@ QUERY_DROPS = ("form", "year", "number", "region", "condition", "count")  # kosi
 
 
 def _rewrite_queries(args: dict, out: dict) -> tuple[dict, list[str]]:
-    """T3-95: the search / calc sentences of #93 (graph/queries.py). Which of them the graph then used depends on
+    """T3-98: the search / calc sentences of #93 (graph/queries.py). Which of them the graph then used depends on
     AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it."""
     parts = out.get("search_parts") if isinstance(out.get("search_parts"), list) else []
     drop = lambda v: v if v in QUERY_DROPS else None  # noqa: E731 - a closed code list, never free text
@@ -325,7 +325,7 @@ def _review(args: dict, out: dict) -> tuple[dict, list[str]]:
 # tool name -> (arguments, result) -> (detail of allowed keys, reasoning texts). A tool not listed keeps the skeleton only.
 # The names are the agent's tools (tests/test_log_schema.py checks they still exist). Question and answer text are never
 # read: they are in request_logs already, and a copy here would escape nothing but the 90-day purge of that column.
-# Exception (T3-95): a step called with a question that is not the turn's (a sub-question, a rewritten sentence) keeps
+# Exception (T3-98): a step called with a question that is not the turn's (a sub-question, a rewritten sentence) keeps
 # that input, masked, in `text` (INPUT_TOOLS): it is not in request_logs, and without it a step's output has no input.
 TOOL_DETAIL = {
     "classify_question": _classify, "rewrite_question": _rewrite, "retrieve_candidates": _retrieve,
@@ -333,6 +333,52 @@ TOOL_DETAIL = {
     "review_answer": _review, "rewrite_queries": _rewrite_queries,
 }
 INPUT_TOOLS = ("retrieve_candidates", "search_tables", "summarize_stat")
+# T3-97: the output of each decision step (the agent's result of that step), masked, as one "@@output@@ {json}" line
+# at the end of `text`. Allowed keys per tool, like TOOL_DETAIL: a result key the agent adds later is not stored until
+# it is listed here. The answer-making steps (summarize_stat, combine_values, make_chart) are not listed: their results
+# hold statistics and the answer. The question as typed is not copied (search `question`, classify `rewrite_source`).
+_TABLE = ("key", "table_name", "survey_name", "period", "score")
+OUTPUT_KEYS = {
+    "classify_question": ("intent", "interpreted_by", "resolved_question", "reused_table", "carried_over",
+                          "chart_requested", "chart_type", "chart_only", "template", "refusal_reason", "missing",
+                          "sub_questions", "combine_op", "split_by", "trace"),
+    "rewrite_question": ("question", "by", "thought", "sufficiency", "sufficiency_by", "sufficiency_thought", "missing"),
+    "rewrite_queries": ("search_query", "calc_query", "search_parts", "search_dropped", "calc_dropped", "parts_dropped",
+                        "by", "thought"),
+    "search_tables": ("route", "refusal_reason", "picked", "candidates"),
+    "review_answer": ("review", "ok", "thought"),
+}
+OUTPUT_ITEM_KEYS = {"picked": _TABLE, "candidates": _TABLE, "trace": ("step", "action", "by", "thought")}
+OUTPUT_LINE = "@@output@@ "
+OUTPUT_MAX = 6000  # characters of one output line; a longer one is replaced by {"omitted": true, "length": n}
+
+
+def _masked(value):
+    """Mask every string inside the value (not the JSON text: a long number such as a 16-digit score would be read as
+    a card number and the JSON would break). Floats are rounded to 3 places like the detail scores."""
+    if isinstance(value, str):
+        return mask(value)
+    if isinstance(value, float):
+        return round(value, 3)
+    if isinstance(value, dict):
+        return {k: _masked(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_masked(v) for v in value]
+    return value
+
+
+def _output(tool: str, result: dict) -> dict:
+    """The allowed keys of one decision step's result; list items of picked / candidates / trace keep their own keys."""
+    out = {}
+    for k in OUTPUT_KEYS[tool]:
+        if k not in result:
+            continue
+        v = result[k]
+        if k in OUTPUT_ITEM_KEYS and isinstance(v, list):
+            v = [{ik: i.get(ik) for ik in OUTPUT_ITEM_KEYS[k] if ik in i} if isinstance(i, dict) else i
+                 for i in v[:MAX_DETAIL_KEYS]]
+        out[k] = v
+    return out
 
 
 def _json(value) -> dict:
@@ -355,7 +401,7 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, qu
     Tool spans get `detail` (TOOL_DETAIL) and, unless is_internal, the masked reasoning `text`. A detail reader that
     fails leaves that span with the skeleton only (a tool result shape the store does not know).
     question: the turn's masked question (request_logs.question). A step of INPUT_TOOLS called with another question
-    gets `detail.input_differs` and that input first in `text` (T3-95). Side effects: none.
+    gets `detail.input_differs` and that input first in `text` (T3-98). Side effects: none.
     """
     spans = list(spans)
     root = next((s for s in spans if s.name == ROOT_SPAN), None)
@@ -396,8 +442,16 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, qu
                 if differs:
                     texts = [f"input_question: {asked}", *texts]
             row["detail"] = detail
-            if texts and not is_internal:
-                masked = mask("\n".join(texts))
-                row["text"], row["text_len"] = masked[:SPAN_TEXT_MAX], len(masked)
+            output = None
+            if _key(span) in OUTPUT_KEYS and detail is not None and not is_internal:
+                result = _json(a.get("gen_ai.tool.call.result"))
+                if result:
+                    line = json.dumps(_masked(_output(_key(span), result)), ensure_ascii=False, default=str)
+                    output = OUTPUT_LINE + (line if len(line) <= OUTPUT_MAX
+                                            else json.dumps({"omitted": True, "length": len(line)}))
+            if (texts or output) and not is_internal:
+                masked = mask("\n".join(texts))[:SPAN_TEXT_MAX] if texts else ""
+                full = "\n".join(x for x in (masked, output) if x)
+                row["text"], row["text_len"] = full, len(full)
         rows.append(row)
     return rows

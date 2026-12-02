@@ -1,4 +1,4 @@
-"""T3-95: how questions were cut and rewritten, read back for analysis (kosis_store.log_metrics.analysis / turn_steps).
+"""T3-98: how questions were cut and rewritten, read back for analysis (kosis_store.log_metrics.analysis / turn_steps).
 
 PostgreSQL only (JSONB, percentile_cont). Made-up turns and steps, counted by hand:
 - r1 multi: split by rule into 2, each search ran on its sub-question, answered
@@ -48,7 +48,8 @@ def _rows():
         # r1: split by rule, two searches on the sub-questions
         _span(1, 0, "invoke_agent"),
         _span(1, 1, CLASSIFY, detail=split(2, "rule"),
-              text="sub_question 1: 2024년 출생아 수\nsub_question 2: 2024년 사망자 수\nsplit: 지표가 둘"),
+              text="sub_question 1: 2024년 출생아 수\nsub_question 2: 2024년 사망자 수\nsplit: 지표가 둘\n"
+                   '@@output@@ {"split_by": "rule", "sub_questions": ["2024년 출생아 수", "2024년 사망자 수"]}'),
         _span(1, 2, SEARCH, detail={"route": "found", "picked": ["101_A"], "input_differs": True},
               text="input_question: 2024년 출생아 수", ms=200),
         _span(1, 3, SEARCH, detail={"route": "found", "picked": ["101_B"], "input_differs": True},
@@ -149,3 +150,11 @@ def test_one_turn_reads_as_a_record_of_how_it_was_cut_and_answered(pg):
     assert (s3["search_query"], s3["calc_query"], s3["query_dropped"]) == ("2023년 서울 출생아 수", None, {"calc": "year"})
     assert s3["query_rewrite_used"] is True and s3["failed_steps"] == [SEARCH]
     assert plain["summary"]["query_rewrite_used"] is False and plain["summary"]["searches"][0]["input_question"] is None
+
+
+def test_a_step_reads_back_as_reasoning_and_output(pg):
+    with session_scope(pg) as s:
+        classify = turn_steps(s, R[1])["steps"][1]
+    assert classify["reasoning"].splitlines()[-1] == "split: 지표가 둘" and "@@output@@" not in classify["reasoning"]
+    assert classify["output"] == {"split_by": "rule", "sub_questions": ["2024년 출생아 수", "2024년 사망자 수"]}
+
