@@ -156,6 +156,26 @@ export const TurnSteps = z.looseObject({
 });
 export type TurnSteps = z.infer<typeof TurnSteps>;
 
+// GET /admin/api/analysis/rewrites (T3-95): how the agent read questions over a period. The numbers are the operator
+// app's (kosis_store.log_metrics.ANALYSIS); the screen only shows them. Numeric columns may come as strings
+// (PostgreSQL numeric), so they are read as numbers here.
+const N = z.coerce.number();
+const NN = z.coerce.number().nullable();
+export const LogAnalysis = z.looseObject({
+  filter: z.looseObject({ start: z.string(), end: z.string(), user: z.string(), internal: z.boolean() }),
+  notice: z.string().nullable(),
+  analysis: z.looseObject({
+    read_kinds: z.array(z.looseObject({ rewrite_kind: z.string(), n: N, answered: N, refused: N, clarify: N, failed: N })),
+    sub_question_counts: z.array(z.looseObject({ n_sub_questions: N, n: N, run_per_sub_question: N, merged_same_table: N, answered: N })),
+    split_by: z.array(z.looseObject({ split_by: z.string(), n: N, answered: N, not_answered: N })),
+    query_rewrites: z.array(z.looseObject({ turns: N, search_written: N, calc_written: N, search_dropped: N, calc_dropped: N, no_llm: N })),
+    query_drop_reasons: z.array(z.looseObject({ stage: z.string(), reason: z.string(), n: N })),
+    rewritten_input_outcomes: z.array(z.looseObject({ input_differs: z.boolean(), n: N, answered: N, answered_share: NN })),
+    step_health: z.array(z.looseObject({ kind: z.string(), name: z.string(), n: N, errors: N, error_rate: NN, p50_ms: NN, p95_ms: NN })),
+  }),
+});
+export type LogAnalysis = z.infer<typeof LogAnalysis>;
+
 export const Inbox = z.looseObject({
   filter: z.looseObject({ start: z.string(), end: z.string(), status: z.string(), category: z.string().nullable(), assignee: z.string().nullable() }),
   ...Page,

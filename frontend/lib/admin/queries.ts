@@ -6,7 +6,7 @@ import { queryKeys } from "../query/keys.ts";
 
 import { apiQuery, kstToday } from "./filter.ts";
 import { AdminMetrics, type AdminFilter } from "./schemas.ts";
-import { Home, Inbox, QuestionDetail, QuestionList, ReviewInput, ReviewSaved, TurnSteps, type Review } from "./screens.ts";
+import { Home, Inbox, QuestionDetail, QuestionList, ReviewInput, ReviewSaved, TurnSteps, LogAnalysis, type Review } from "./screens.ts";
 import { toView, type DashboardView } from "./view.ts";
 
 // The operator screens' reads, from the browser to the operator app on the same origin (T3-66, T3-67): the login
@@ -61,6 +61,15 @@ export function questionQuery(id: string) {
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+  });
+}
+
+// The log analysis screen (T3-96): the same filter and date rule as the metrics (days up to yesterday).
+export function logsQuery(f: AdminFilter) {
+  return queryOptions({
+    queryKey: queryKeys.adminLogs(f),
+    queryFn: ({ signal }) => read(`/analysis/rewrites?${apiQuery(f, kstToday())}`, LogAnalysis, signal),
+    ...FRESH,
   });
 }
 
