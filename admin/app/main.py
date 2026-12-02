@@ -265,10 +265,11 @@ def save_feedback_review(request: Request, request_id: str, status: str = Form(.
 # What the frontend's /admin screens read. The same queries as the pages above, so both show the same numbers.
 # Operators only: 401 JSON without a login, 404 off the list, 503 JSON when the database is down.
 
-# The stored fields of a question the detail screen shows (request_logs has no answer text, 11/26)
+# The stored fields of a question the detail screen shows (the answer since T3-99)
 QUESTION_FIELDS = ("request_id", "created_at", "question", "is_internal", "is_member", "rewrite_kind", "interpreted_by",
                    "outcome", "reason_code", "failed_stage", "survey_name", "picked_key", "has_numbers", "has_chart",
-                   "latency_ms", "first_token_ms", "llm_calls", "input_tokens", "output_tokens")
+                   "latency_ms", "first_token_ms", "llm_calls", "input_tokens", "output_tokens",
+                   "answer_text", "answer_detail")  # T3-99
 
 
 def _json(body: dict) -> JSONResponse:
