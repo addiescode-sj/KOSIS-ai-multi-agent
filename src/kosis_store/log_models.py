@@ -7,7 +7,8 @@ the turn's spans and its ChatResult.
 T3-48: the tables have the migration `0002_log_tables` and sit on the store's Base (LogBase is the same object), so the
 T3-18 migration check covers them. The service writes them through kosis_store.log_collector.
 
-Free text lives in four places only: `request_logs.question` (the question as typed), `request_rewrites.text` (the
+Free text lives in five places only: `request_logs.question` (the question as typed), `request_logs.answer_text`
+(the answer the user saw, T3-99), `request_rewrites.text` (the
 question the agent rewrote, T3-50), `request_spans.text` (a step's reasoning, T3-72) and `ui_events.reason` (the feedback
 reason). Each is masked before it is stored, never stored for harness requests (is_internal), and set to NULL after the
 retention period; every other column is kept.
@@ -65,7 +66,9 @@ class RequestLog(LogBase):
         CheckConstraint(_in("outcome", OUTCOMES), name="ck_request_logs_outcome"),
         CheckConstraint(_in("input_method", INPUT_METHODS), name="ck_request_logs_input_method"),
         # golden questions sent by the eval harness never reach the log as text
-        CheckConstraint("NOT is_internal OR question IS NULL", name="ck_request_logs_internal_no_text"),
+        # T3-99: nor its answer (a fact's value can equal a golden answer)
+        CheckConstraint("NOT is_internal OR (question IS NULL AND answer_text IS NULL AND answer_detail IS NULL)",
+                        name="ck_request_logs_internal_no_text"),
         CheckConstraint("outcome <> 'refused' OR reason_code IS NOT NULL", name="ck_request_logs_refusal_reason"),
         CheckConstraint("turn_index >= 0", name="ck_request_logs_turn_index"),
         CheckConstraint(f"length(request_id) = 32 AND request_id <> '{NO_TRACE}'", name="ck_request_logs_request_id"),
@@ -115,6 +118,12 @@ class RequestLog(LogBase):
     # request_rewrites (one row per rewritten question, so the sub-questions of a multi-query turn are rows)
     rewrite_kind: Mapped[str | None] = mapped_column(String(16))
     interpreted_by: Mapped[str | None] = mapped_column(String(8))
+
+    # T3-99: what the turn answered (kosis_store.log_rows.answer_from_turn). answer_text is the masked sentence the user
+    # saw, NULL after retention; answer_detail holds allowed keys only (table, facts, chart shape, review checks)
+    answer_text: Mapped[str | None] = mapped_column(Text)
+    answer_detail: Mapped[dict | None] = mapped_column(  # None is SQL NULL (the CHECK above)
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"))
 
     # Filled by the multi-turn quality detection (KOS-176) while the text still exists
     rephrase_of: Mapped[str | None] = mapped_column(String(32))

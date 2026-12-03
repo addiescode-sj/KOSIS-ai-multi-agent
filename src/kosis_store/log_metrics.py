@@ -315,7 +315,9 @@ def metric(session: Session, name: str, day: date) -> list[dict]:
 
 
 # Retention: the text goes, the row stays. Returns the rows it changed.
-PURGE_QUESTIONS = "UPDATE request_logs SET question = NULL WHERE question IS NOT NULL AND created_at < :before"
+# T3-99: the answer the user saw goes with the question (answer_detail stays: allowed keys only, no free text)
+PURGE_QUESTIONS = ("UPDATE request_logs SET question = NULL, answer_text = NULL"
+                   " WHERE (question IS NOT NULL OR answer_text IS NOT NULL) AND created_at < :before")
 # T3-48: the feedback reason of a screen event is the other free text column
 PURGE_FEEDBACK_REASONS = "UPDATE ui_events SET reason = NULL WHERE reason IS NOT NULL AND received_at < :before"
 # T3-50: the rewritten question carries the question's words, so it goes with the same retention
@@ -469,7 +471,8 @@ def turn_steps(session: Session, request_id: str) -> dict | None:
 
 
 def purge_questions(session: Session, before: datetime) -> int:
-    """Set the question text of rows older than `before` to NULL; returns how many. Side effects: updates rows."""
+    """Set the question and answer text of rows older than `before` to NULL; returns how many. Side effects: updates
+    rows."""
     return session.execute(text(PURGE_QUESTIONS), {"before": before}).rowcount
 
 
