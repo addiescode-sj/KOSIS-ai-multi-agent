@@ -361,20 +361,21 @@ def agent_rewriter():
 
 def agent_key_fact():
     """12/3 QA: the judge that picks, among the numbers an answer cites, the one the question asks for (the card's 핵심
-    수치): AGENT_KEY_FACT off | on (default off) on the light judge KEY_FACT_MODEL / KEY_FACT_BASE_URL / KEY_FACT_API_KEY (the
-    8B, served as qwen3-8b on the GPU server's port 8004; thinking off; no KEY_FACT_API_KEY = STAGE2_API_KEY, the same vLLM
-    key). Its own names, not AGENT_MODEL: an older image read AGENT_MODEL for every step judgment. None when off, or
-    on without a model and base URL: the screen then shows the first cited number."""
+    수치): AGENT_KEY_FACT off | on (default off) on the light judge AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY (the 8B,
+    served as qwen3-8b on the GPU server's port 8004; thinking off; no AGENT_API_KEY = STAGE2_API_KEY, the same vLLM key).
+    AGENT_* is the light judge's one set of names for every step that moves to it (images before T3-95 read it for every
+    step judgment: drop it from the env before rolling back to one). None when off, or on without a model and base URL:
+    the screen then shows the first cited number."""
     if _choice("AGENT_KEY_FACT", "off", ("off", "on")) == "off":
         return None
-    model, base_url = _env("KEY_FACT_MODEL"), _env("KEY_FACT_BASE_URL")
+    model, base_url = _env("AGENT_MODEL"), _env("AGENT_BASE_URL")
     if not model or not base_url:
         return None
     from langchain_openai import ChatOpenAI
 
     from kosis_agent.graph.react import Judge
 
-    key = _env("KEY_FACT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # the 8B and the 27B share one vLLM key
+    key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # the 8B and the 27B share one vLLM key
     return Judge(ChatOpenAI(model=model, base_url=base_url, api_key=key, temperature=0, timeout=15, max_retries=1,
                             extra_body={"chat_template_kwargs": {"enable_thinking": False}}))
 
