@@ -68,8 +68,8 @@ GPU 서버 자체 확인:
 ssh kosis-inference 'nvidia-smi --query-gpu=memory.used,memory.total --format=csv; sudo docker ps --format "{{.Names}} {{.Status}}"; df -h /'
 ```
 
-- 정상이면 GPU 메모리는 약 37 / 45GiB다.
-- 컨테이너 3개(vllm, embedder, reranker)가 떠 있어야 한다.
+- 정상이면 GPU 메모리는 약 43 / 45GiB다(27B + 8B + 임베딩·리랭커, 12/03 확인).
+- 컨테이너 4개(vllm, vllm-small, embedder, reranker)가 떠 있어야 한다. 8B는 `curl -s -o /dev/null -w '%{http_code}\n' "http://$GPU_IP:8004/health"`가 200이면 정상.
 - 디스크는 80% 안팎이고, 여유가 15GB 아래로 내려가면 정리한다(9절).
 
 ## 3. 배포 (앱)

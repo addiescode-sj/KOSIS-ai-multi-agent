@@ -17,7 +17,8 @@ services:
       - RedHatAI/Qwen3.8-27B-INT4
       - --default-chat-template-kwargs={"enable_thinking":false}   # 2차 리랭커가 512토큰 제한이라 생각 모드 기본 끔 (요청에서 켤 수 있음)
       - --api-key=${VLLM_API_KEY}
-      - --gpu-memory-utilization=0.70                # 약 31.5GiB. 나머지는 임베딩·리랭커 서버(약 4~6.5GiB) + 여유
+      - --gpu-memory-utilization=0.50                # 12/01: 시작 때 빈 메모리 확인용. KV 크기는 아래 값이 정함
+      - --kv-cache-memory-bytes=3758096384           # 3.5GiB 고정 (12/01): 부팅 때 8B와 동시에 떠도 8B 메모리를 27B 몫으로 세지 않게
       - --max-model-len=32768
       - --max-num-seqs=32                            # 동시 요청 상한. 기본 256은 선형 어텐션 상태 공간(237개분) 초과로 시작 실패 (11/23)
       - --limit-mm-per-prompt={"image":0,"video":0}  # 텍스트만 사용
@@ -30,8 +31,51 @@ services:
     volumes:
       - /srv/hf-cache:/root/.cache/huggingface        # EBS에 저장 → 껐다 켜도 다시 받지 않음
     ipc: host
+    healthcheck:   # 11/28: vllm-small 이 27B 적재가 끝난 뒤 시작하도록
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15m
     deploy:
       resources:
         reservations:
           devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
   # 임베딩·1차 리랭커는 docker-compose.inference.yml (8002·8003). 예전 embed-rerank(8001)는 11/26 삭제
+
+  vllm-small:
+    # 11/28: Qwen3-8B-FP8 (ReAct 판단용 경량 모델). 27B와 같은 이미지·키·캐시, 포트 8004
+    # 메모리: 가중치 약 9.5GiB + KV 2GB(fp8, 8k 문맥 약 3~4개 동시) + 기타. 27B를 0.55로 줄여 만든 자리(약 13.7GiB)
+    image: vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HF_HUB_OFFLINE: "1"
+    command:
+      - --model=Qwen/Qwen3-8B-FP8
+      - --served-model-name
+      - qwen3-8b
+      - Qwen/Qwen3-8B-FP8
+      - --default-chat-template-kwargs={"enable_thinking":false}
+      - --api-key=${VLLM_API_KEY}
+      - --port=8004
+      - --gpu-memory-utilization=0.28               # 시작 때 빈 메모리 확인용(약 12.4GiB). KV 크기는 아래 값이 정함
+      - --kv-cache-memory-bytes=2G
+      - --kv-cache-dtype=fp8
+      - --max-model-len=8192
+      - --max-num-seqs=16
+      - --limit-mm-per-prompt={"image":0,"video":0}
+      - --reasoning-parser=qwen3
+      - --enable-auto-tool-choice
+      - --tool-call-parser=hermes                   # Qwen3(일반) 도구 호출 형식
+    ports:
+      - "8004:8004"
+    volumes:
+      - /srv/hf-cache:/root/.cache/huggingface
+    ipc: host
+    depends_on:
+      vllm: { condition: service_healthy }
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
