@@ -65,10 +65,18 @@ export function questionLabel(question: string): string {
   return label || question.trim();
 }
 
-// The answer text as the card shows it: the 출처 lines keep the table names, the raw links go (the source box
-// below links every table). Copy keeps the full text.
+// The answer text as the card shows it: the 출처 lines go, and so do raw links left in the text (the source box
+// below names and links every table, so the card does not say them twice). Copy keeps the full text.
+const SOURCE_LINE = /^\s*출처\s*:/;
 export function displayText(text: string): string {
-  return text.replace(/\s*\(https?:\/\/[^\s)]+\)/g, "").replace(/[ \t]*https?:\/\/\S+/g, "");
+  return text
+    .split("\n")
+    .filter((line) => !SOURCE_LINE.test(line))
+    .join("\n")
+    .replace(/\s*\(https?:\/\/[^\s)]+\)/g, "")
+    .replace(/[ \t]*https?:\/\/\S+/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd();
 }
 
 // The turn's finished result (its data-result part), if it has one yet.
