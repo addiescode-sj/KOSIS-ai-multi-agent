@@ -107,7 +107,8 @@ def test_composite_off_keeps_the_old_multi_path():
 
 # ---------------------------------------------------------------- coverage
 def answer_with_periods(periods: list[str | None], key: str = "101_A") -> StatAnswer:
-    facts = [Fact(id=f"f{i}", value=1.0, period=p, unit="명") for i, p in enumerate(periods)]
+    facts = [Fact(id=f"f{i}", value=1.0, source_ref=f"{key}|T1|{p}", period=p, unit="명")
+             for i, p in enumerate(periods)]
     return StatAnswer(outcome="answered", text="답", result=StatResult(facts=facts),
                       parts=[FactPart(fact_id=f.id) for f in facts], source=source(key))
 
