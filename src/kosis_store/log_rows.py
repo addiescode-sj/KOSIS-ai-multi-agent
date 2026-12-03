@@ -249,7 +249,7 @@ def rewrite_kind(result: dict | None) -> str | None:
     """How the agent read the turn's question, from the finished ChatResult (plans/T3-50.md, first match wins).
 
     - chart_only: answer_origin "chart". Its resolved_question is a copy of the earlier question, not a rewrite.
-    - multi: sub_results is set (the sub-questions are the rewrites; resolved_question holds the last one only).
+    - multi: sub_results is set (the sub-questions are the rewrites; resolved_question holds the whole question, T3-101).
     - carry_over: resolved_question differs from the question. reused_table is not read: a carry-over turn whose earlier
       table refused searches again with the rewritten question and ends with reused_table False.
     - reference: reused_table without a rewrite ("그 표에서 ...").

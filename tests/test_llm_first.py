@@ -102,3 +102,11 @@ def test_llm_outage_falls_back_to_the_rules():
     r = read("부산은?", FakeLLM(error=RuntimeError("down")))
     assert (r.use_previous_table, r.by) == (True, "rule") and "부산" in r.resolved_question
     assert read("부산은?", None).by == "rule"
+
+
+def test_reading_that_drops_the_asked_measure_is_dropped():
+    # T3-101: the asked measure (이혼) was replaced by the previous one (혼인): the code drops the reading
+    llm = FakeLLM(LLMReading(standalone_question="2024년 서울 혼인 건수 알려줘", use_previous_table=True))
+    r = read_turn("이혼 건수는?", active_table="T", active_question="2024년 서울 출생아 수와 혼인 건수 알려줘",
+                  parse=parse_query, mode="llm", llm=llm)
+    assert r.by != "llm" and r.resolved_question != "2024년 서울 혼인 건수 알려줘"

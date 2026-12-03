@@ -243,14 +243,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
-                 "search_query": None, "calc_question": None, "search_parts": None, "trace": []}
+                 "search_query": None, "calc_question": None, "search_parts": None, "multi_answered": False,
+                 "trace": []}
         pending = state.get("pending_clarify")
         if prefetch and not pending:  # 판단(Qwen)을 기다리는 동안 원문으로 검색 후보를 미리 찾는다. 안 쓰면 finalize에서 버린다
             ahead = {**config, "metadata": {**(config.get("metadata") or {}), PREFETCH: True}}
             search_steps.prefetch(question, config,
                                   lambda: call_tool(retrieve_candidates, {"question": question}, ahead).artifact)
         args = {"question": question, "previous_question": state.get("active_question"),
-                "previous_table": state.get("active_table"), "pending_question": pending}
+                "previous_table": state.get("active_table"), "pending_question": pending,
+                "previous_multi": bool(state.get("active_multi", False))}
         decided = call_tool(classify_question, args, config).artifact
         return {**fresh, **decided}
 
@@ -382,7 +384,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
-            stat = ask(state["question"], keys[0], config)
+            # 이어 묻기 원문("2020년은?")에는 연도·지표가 빠져 있으므로 understand가 정한 문장으로 묻는다 (T3-101)
+            stat = ask(state.get("resolved_question") or state["question"], keys[0], config)
             answer = stat.answer
             return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0],
                     "attempts": [{"key": keys[0], "outcome": answer.outcome,
@@ -414,7 +417,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             combined = call_tool(combine_values, args, config).artifact
         update = {**base, "sub_results": results, "combined": combined, "attempts": attempts}
         if last is not None:  # 다음 턴의 "그 표"는 마지막으로 답한 하위 질문의 표 (plans/T3-28.md 한계)
-            update.update(stat=last[0], table_key=last[1], resolved_question=last[2])
+            # T3-101: 다음 턴의 직전 질문은 마지막 하위 질문이 아니라 이번 턴 질문 전체(resolved_question을 덮지 않음).
+            # 마지막 하위 질문만 넘기면 앞 지표가 대화에서 사라진다(plans/T3-101.md 원인 1)
+            update.update(stat=last[0], table_key=last[1], multi_answered=True)
         return update
 
     def after_multi(state: AgentState) -> str:
@@ -510,7 +515,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             update = {"outcome": outcome, "messages": [AIMessage("\n\n".join(parts))]}
             if stat is not None:
                 update.update(active_table=state["table_key"], active_question=state["resolved_question"],
-                              active_chart=stat.chart)
+                              active_chart=stat.chart, active_multi=bool(state.get("multi_answered")))
             return update
         if state["chart_only"]:  # 차트만 다시 그린 턴: 대화 상태(표·질문·차트)는 그대로 둔다
             if state.get("chart") is None:
@@ -526,6 +531,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         return {"outcome": stat.answer.outcome, "active_table": state["table_key"],
                 "active_question": state.get("resolved_question") or state["question"],
                 "active_chart": stat.chart if stat.chart is not None else None,
+                "active_multi": bool(state.get("multi_answered")),
                 "messages": [AIMessage(state.get("answer_text") or stat.answer.text)]}
 
     graph = StateGraph(AgentState)

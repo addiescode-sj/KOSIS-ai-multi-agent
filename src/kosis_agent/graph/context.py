@@ -237,11 +237,15 @@ def verify_reading(reading: LLMReading, previous: str, question: str, parse: Cal
     - 낱말: 한글 낱말이 직전·이번 질문 어딘가에 있어야 함 (다른 지표·분류로 바꿔 말하지 않음).
       처음에는 실전 2가 읽은 지표·분류 낱말 집합을 비교했지만, "태어난 아이" → "출생아"처럼 같은 뜻을 바꿔 말해도
       걸리고 "남자는?"의 "남자"는 분류로 안 읽혀서, 낱말 자체를 비교하는 쪽으로 바꿨다(tests/test_workflow.py).
+    - 지표: 이번 질문을 실전 2 파서가 지표로 읽었으면 해석 문장에도 그 지표가 있어야 함 (이번 질문의 지표를 직전 지표로
+      바꿔 쓰지 않음, T3-101). 파서가 모르는 지표("관광객")는 이 검사로 못 막는다.
     """
     got, prev, cur = parse(reading.standalone_question), parse(previous), parse(question)
     if not set(got.regions) <= set(prev.regions) | set(cur.regions):
         return False
     if not _numbers(reading.standalone_question) <= _numbers(previous) | _numbers(question):
+        return False
+    if not set(cur.measures) <= set(got.measures):
         return False
     # 시도 이름은 위에서 시도 단위로 검사했으므로 낱말 비교에서는 뺀다("부산" → "부산광역시"처럼 공식 이름으로 풀어 써도 됨)
     text = reading.standalone_question
@@ -274,6 +278,13 @@ LLM_EXAMPLES = [
      {"standalone_question": "2022년 전국 합계출산율은?", "use_previous_table": True, "chart_type": None, "chart_only": False}),
     ("2015년부터 2020년까지 합계출산율 추이", "2018년 값만 숫자로 알려줘",
      {"standalone_question": "2018년 합계출산율 알려줘", "use_previous_table": True, "chart_type": None, "chart_only": False}),
+    # T3-101: 직전 질문에 지표가 둘(multi)이면, 이번 질문이 지표를 말하지 않을 때 둘 다, 하나를 말하면 그 하나만 남긴다
+    ("2022년 대전 출생아 수와 혼인 건수 알려줘", "2019년은?",
+     {"standalone_question": "2019년 대전 출생아 수와 혼인 건수 알려줘", "use_previous_table": False, "chart_type": None,
+      "chart_only": False}),
+    ("2022년 대전 출생아 수와 혼인 건수 알려줘", "혼인 건수만 2019년으로",
+     {"standalone_question": "2019년 대전 혼인 건수 알려줘", "use_previous_table": False, "chart_type": None,
+      "chart_only": False}),
 ]
 
 
@@ -309,6 +320,8 @@ def make_llm_reader(chat_model) -> LLMReader:
               "3. 지표만 바꾼 이어 묻기: 조건(연도·지역)은 이어받고 지표가 다르면 use_previous_table=false이고, "
               "standalone_question은 직전 조건을 채운 문장이다.\n"
               "4. 새 질문: 이번 질문이 혼자서 뜻이 통하는 다른 주제면 use_previous_table=false, standalone_question은 이번 질문 그대로.\n"
+              "직전 질문에 지표가 둘 이상이면: 이번 질문이 지표를 말하지 않으면 지표를 모두 남기고, 하나를 말하면 그 지표만 남긴다. "
+              "이번 질문이 말한 지표를 직전 질문의 다른 지표로 바꾸지 마라.\n"
               "쓰기 규칙: standalone_question은 직전 질문과 이번 질문에 있는 낱말·숫자만으로 만든다. 직전 질문 문장을 살리고 "
               "바뀐 조건 낱말만 바꾼다. 같은 뜻이라도 다른 낱말로 바꾸지 말고(예: '태어난 아이'를 '출생아'로 바꾸지 않음), "
               "질문에 없는 지역·지표·분류·숫자를 덧붙이지 마라. 연도를 계산하지 마라(이번 질문에 연도가 있으면 그대로 쓴다). "

@@ -20,7 +20,8 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
-from kosis_agent.graph.context import NEW_QUESTION_CHARS, LLMReader, Mode, chart_request, leftover, read_turn
+from kosis_agent.graph.context import (NEW_QUESTION_CHARS, LLMReader, Mode, chart_request, leftover, read_turn,
+                                       refers_to_previous_table)
 from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
 from kosis_agent.graph.multiquery import SplitReader, split_question
 from kosis_agent.graph.react import Judge, Steps, UnderstandStep, grounded, safe
@@ -52,8 +53,10 @@ def same_text(a: str, b: str) -> bool:
 
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
-             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None, split_on: bool = True) -> dict:
+             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None,
+             previous_multi: bool = False, split_on: bool = True) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
+    previous_multi = 직전 답이 표가 다른 하위 질문들이었나(T3-101). 그러면 previous_question은 원 질문 전체다.
     split_on=False(l3 계산 평가)면 질문을 나누지 않는다: 규칙 · 분해 LLM · 분해 검토를 모두 부르지 않는다."""
     note = None
     if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
@@ -92,6 +95,13 @@ def classify(question: str, previous_question: str | None, previous_table: str |
     if (reading.use_previous_table and not reading.chart_only
             and region_gap(reading.resolved_question, previous_table, parse, regions_of)):
         reading = reading.model_copy(update={"use_previous_table": False})  # 직전 표에 없는 시도: 새로 찾음
+    again = None
+    if previous_multi and not reading.chart_only and not refers_to_previous_table(question):
+        # T3-101: 직전 답이 표가 다른 하위 질문들이었으면 "직전 표"(마지막 하위 질문의 표)를 바로 쓰지 않는다.
+        # 해석 문장이 두 지표를 이으면 다시 나누고(multi), 하나면 그 문장으로 새로 찾는다. 지시어("그 표에서")는 직전 표를 쓴다
+        reading = reading.model_copy(update={"use_previous_table": False})
+        split = split_question(reading.resolved_question, parse, splitter)
+        again = split if len(split.sub_questions) > 1 else None
     wants_chart = reading.chart_only or reading.chart_type is not None or chart_request(question)[0]
     # 다시 쓴 문장으로 새로 찾는 턴(지표만 바꾼 이월, 직전 표에 없는 시도): candidates가 resolved_question으로 찾는다
     search_again = not reading.use_previous_table and not reading.chart_only and reading.resolved_question != question
@@ -101,6 +111,11 @@ def classify(question: str, previous_question: str | None, previous_table: str |
     base = {"resolved_question": reading.resolved_question, "interpreted_by": reading.by,
             "reused_table": reading.use_previous_table, "carried_over": carried, "chart_requested": wants_chart,
             "chart_type": reading.chart_type, "chart_only": reading.chart_only}
+    if again is not None:  # 직전 multi의 지표들을 이어 묻는 턴: 하위 질문마다 다시 찾는다
+        trace.append({"step": "context", "action": "multi_again", "by": reading.by,
+                      "thought": f"직전 multi의 지표를 이어 다시 나눔 ({len(again.sub_questions)}개)"})
+        return {**base, "intent": "search", "sub_questions": again.sub_questions, "combine_op": again.op,
+                "split_by": again.by, "trace": trace}
     if reading.use_previous_table:
         action = "chart_only" if reading.chart_only else "reuse"
         trace.append({"step": "context", "action": action, "by": reading.by, "thought": "직전 표를 다시 씀"})
@@ -200,13 +215,14 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
 
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
-                          pending_question: str | None = None) -> tuple[dict, dict]:
+                          pending_question: str | None = None, previous_multi: bool = False) -> tuple[dict, dict]:
         """사용자 질문을 분류한다: template(통계와 무관) · clarify(무엇을 찾는지 모름, missing = 빠진 지표·지역·기간) ·
         rewrite(다듬어야 검색 가능) · search. 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지, 하위 질문으로 나눌지도 정한다.
-        previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다."""
+        previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다.
+        previous_multi는 직전 답이 표가 다른 하위 질문들로 나뉘었는지다."""
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
                        interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-                       split_on=split)
+                       previous_multi=previous_multi, split_on=split)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")
