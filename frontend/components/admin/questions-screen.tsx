@@ -25,7 +25,7 @@ export function QuestionsScreen({ query }: { query: string }) {
   const params = new URLSearchParams(query);
   const { data, isPending } = useQuery(questionsQuery(query));
   return (
-    <AdminShell title="질문 검수" sub="질문마다 결과·실패 단계·고른 표·피드백 · 답 문장은 저장하지 않습니다">
+    <AdminShell title="질문 검수" sub="질문마다 결과·실패 단계·고른 표·피드백 · 답은 질문 상세에서">
       <div className={cn("space-y-4", isPending && "opacity-60")} aria-busy={isPending}>
         {data?.ok && <Filter list={data.data} />}
         {data?.ok && data.data.notice && <p role="status" className="rounded-xl bg-warning-wash px-4 py-3 text-sm text-warning">{data.data.notice}</p>}

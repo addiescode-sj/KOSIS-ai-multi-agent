@@ -89,6 +89,33 @@ export const Review = z.looseObject({
 });
 export type Review = z.infer<typeof Review>;
 
+// T3-99: what the turn answered (kosis_store.log_rows.answer_from_turn). Allowed keys only; absent on rows before T3-99.
+export const AnswerFact = z.looseObject({
+  id: z.string().optional(),
+  value: Num.nullable().optional(),
+  unit: z.string().nullable().optional(),
+  period: z.string().nullable().optional(),
+  dims: z.record(z.string(), z.string()).nullable().optional(),
+  derivation: z.string().nullable().optional(),
+});
+export type AnswerFact = z.infer<typeof AnswerFact>;
+export const AnswerDetail = z.looseObject({
+  origin: z.string().optional(),
+  table_key: z.string().optional(),
+  source: z.looseObject({ survey_nm: z.string().optional(), tbl_nm: z.string().optional() }).optional(),
+  facts: z.array(AnswerFact).optional(),
+  numbers_verified: z.boolean().optional(),
+  defaults: z.record(z.string(), z.string()).optional(),
+  chart: z.looseObject({
+    kind: z.string().nullable().optional(),
+    unit: z.string().nullable().optional(),
+    series: z.array(z.looseObject({ name: z.string().nullable().optional(), points: Num, periods: z.array(z.string().nullable()) })),
+  }).optional(),
+  review: z.record(z.string(), z.boolean().nullable()).optional(),
+  subs: z.array(z.looseObject({ table_key: z.string().nullable().optional(), outcome: z.string().nullable().optional(), reason: z.string().nullable().optional(), facts: z.array(AnswerFact).optional() })).optional(),
+});
+export type AnswerDetail = z.infer<typeof AnswerDetail>;
+
 export const QuestionDetail = z.looseObject({
   row: z.looseObject({
     request_id: z.string(),
@@ -110,6 +137,8 @@ export const QuestionDetail = z.looseObject({
     llm_calls: Num,
     input_tokens: Num,
     output_tokens: Num,
+    answer_text: z.string().nullish(),
+    answer_detail: AnswerDetail.nullish(),
   }),
   rewrites: z.array(z.looseObject({ seq: Num, kind: z.string(), text: z.string().nullable() })),
   feedback: z.looseObject({ value: z.enum(["up", "down"]), category: Code, reason: z.string().nullable(), updated_at: Time }).nullable(),

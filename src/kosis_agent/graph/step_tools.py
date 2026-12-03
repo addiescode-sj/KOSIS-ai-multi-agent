@@ -29,7 +29,7 @@ from kosis_rag.parse.schemas import ParsedQuery
 
 STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries")
 
-# T3-99: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
+# T3-103: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
 UNVERIFIED_TEXT = "※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요."
 # T3-100: 답이 질문의 요구를 다 덮지 못했을 때 붙이는 안내 (코드 고정 문장. 연도는 질문에 있던 것만 끼운다)
 MISSING_TABLES_TEXT = "※ 함께 물은 통계표 가운데 일부를 읽지 못해, 일부 값만 답했어요."
@@ -40,7 +40,7 @@ def missing_years_text(years: list[str]) -> str:
 
 
 def new_question_after_clarify(pending: str, reply: str, parse: Callable[[str], ParsedQuery]) -> bool:
-    """되묻기 다음 턴의 말이 원 질문과 합칠 답이 아니라 새 질문인가 (T3-99).
+    """되묻기 다음 턴의 말이 원 질문과 합칠 답이 아니라 새 질문인가 (T3-103).
 
     원 질문에 지표·지역·기간·분류가 하나도 없고(합쳐도 잃을 조건이 없음), 이번 말이 지표 + (지역 또는 기간)을
     갖춘 문장일 때만 True. 원 질문에 조건이 있으면("청년 통계 좀") 답("고용률, 서울, 2023년")과 합쳐야 하므로 False."""
@@ -58,15 +58,16 @@ def same_text(a: str, b: str) -> bool:
 
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
-             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None) -> dict:
-    """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함)."""
+             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None, split_on: bool = True) -> dict:
+    """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
+    split_on=False(l3 계산 평가)면 질문을 나누지 않는다: 규칙 · 분해 LLM · 분해 검토를 모두 부르지 않는다."""
     note = None
     if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
         if not new_question_after_clarify(pending_question, question, parse):
             source = f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"
             return {"intent": "rewrite", "rewrite_source": source,
                     "trace": [{"step": "understand", "action": "rewrite", "by": "rule", "thought": "되묻기에 대한 답"}]}
-        # T3-99: 원 질문에 잃을 조건이 없고 이번 말이 혼자 뜻이 통하는 질문이면 합치지 않고 새 질문으로 판단한다
+        # T3-103: 원 질문에 잃을 조건이 없고 이번 말이 혼자 뜻이 통하는 질문이면 합치지 않고 새 질문으로 판단한다
         note = {"step": "understand", "action": "new_question", "by": "rule", "thought": "되묻기 다음 턴의 새 질문 → 합치지 않음"}
     # ReAct가 매 턴 먼저 판단한다(규칙 판단 없음). LLM이 없거나 장애면 search(= ReAct 전 동작, 범위 밖은 gate가 거절)
     got = safe(lambda: judge.understand(question, previous_question)) if judge else None
@@ -116,6 +117,8 @@ def classify(question: str, previous_question: str | None, previous_table: str |
         return {**base, "intent": "search", "trace": trace}
     if decided.action == "rewrite":
         return {**base, "intent": "rewrite", "rewrite_source": f"질문: {question}", "trace": trace}
+    if not split_on:
+        return {**base, "intent": "search", "sub_questions": [], "combine_op": None, "split_by": None, "trace": trace}
     split = split_question(question, parse, splitter)
     subs = split.sub_questions if len(split.sub_questions) > 1 else []
     if subs and split.by == "rule" and steps == "b" and judge is not None:
@@ -132,7 +135,7 @@ def classify(question: str, previous_question: str | None, previous_table: str |
 def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Callable[[str], ParsedQuery],
             steps: Steps, original: str | None = None) -> dict:
     """재작성 한 번 + 충분성 판단. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장(또는 원문)을 쓴다.
-    original(T3-99, 검색 거절 뒤 재작성): 다시 쓴 문장이 이것과 같으면 충분성 판단 없이 sufficiency "same"을 돌려준다
+    original(T3-103, 검색 거절 뒤 재작성): 다시 쓴 문장이 이것과 같으면 충분성 판단 없이 sufficiency "same"을 돌려준다
     (같은 문장으로 다시 찾아도 같은 거절이 나온다)."""
     fallback = source.split("\n")[-1].split(": ", 1)[-1]  # LLM 없이: 되묻기 답이면 원 질문 + 답, 아니면 원문
     if "되묻기에 대한 답" in source:
@@ -159,7 +162,7 @@ def review(text: str, source: dict | None, numbers_verified: bool | None, chart_
     """답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가. 출처는 코드 citation만 붙인다."""
     src = Source.model_validate(source) if source else None
     checks: dict[str, Any] = {"numbers_verified": numbers_verified}
-    # T3-99: 코드 검증을 거치지 않은 숫자는 통과시키지 않고 안내를 붙인다. 실전 1이 숫자 출처를 밝힌 답만 본다:
+    # T3-103: 코드 검증을 거치지 않은 숫자는 통과시키지 않고 안내를 붙인다. 실전 1이 숫자 출처를 밝힌 답만 본다:
     # 모델이 쓴 숫자(numbers_origin "model"), 또는 코드 숫자인데 검증을 못 함. 출처를 모르면(None) 건드리지 않는다
     checks["numbers"] = not (numbers_origin == "model" or (numbers_origin == "code" and numbers_verified is False))
     if not checks["numbers"]:
@@ -202,9 +205,11 @@ def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], Parsed
 
 def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode,
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
-                    regions_of: RegionsOf | None, rewrite_llm: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
+                    regions_of: RegionsOf | None, rewrite_llm: bool = True,
+                    split: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
     """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다.
-    rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다."""
+    rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다.
+    split=False면 classify_question이 질문을 하위 질문으로 나누지 않는다."""
 
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
@@ -213,7 +218,8 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
         rewrite(다듬어야 검색 가능) · search. 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지, 하위 질문으로 나눌지도 정한다.
         previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다."""
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
-                       interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of)
+                       interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
+                       split_on=split)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")

@@ -161,6 +161,11 @@ def _seed(conn) -> dict[str, str]:
             VALUES (:id, :c, :turn, false, false, 'direct', :q, 4, :o, true, false, 1, 10, 5, 1, :at, 1000
                     {''.join(', :' + k for k in extra)})"""),
                      {"id": RID[n], "c": c, "turn": turn, "q": f"질문 {n}", "o": outcome, "at": at, **extra})
+    # T3-99: what question 1 answered (masked sentence + allowed keys)
+    conn.execute(text("UPDATE request_logs SET answer_text = :t, answer_detail = CAST(:d AS jsonb) WHERE request_id = :id"),
+                 {"id": RID[1], "t": "답 1: 14,010명 가임여자 1명당 명명",
+                  "d": '{"table_key": "K1", "facts": [{"id": "f1", "value": 14010, "unit": "명 가임여자 1명당 명", "period": "2024"}],'
+                       ' "chart": {"kind": "line", "unit": "명", "series": [{"name": "부산", "points": 2, "periods": ["2023", "202401"]}]}}'})
     for n, value, cat in ((1, "down", "wrong_number"), (3, "down", None), (2, "up", "easy")):
         conn.execute(text("INSERT INTO feedback (id, request_id, value, category, created_at, updated_at) "
                           "VALUES (:id, :r, :v, :c, :t, :t)"), {"id": uuid.uuid4(), "r": RID[n], "v": value, "c": cat,
@@ -341,6 +346,7 @@ def test_question_detail_is_audited(app_db):
     c = _client()
     r = c.get(f"/admin/classic/questions/{RID[1]}", headers=_as(tokens["me"]))
     assert r.status_code == 200 and "질문 1" in r.text and "질문 2" in r.text  # same conversation
+    assert "답 1: 14,010명" in r.text and "명 가임여자 1명당 명" in r.text and "2023, 202401" in r.text  # T3-99 답
     assert c.get("/admin/classic/questions/nothex", headers=_as(tokens["me"])).status_code == 404
     with owner.connect() as conn:
         assert conn.execute(text("SELECT target_id FROM admin.audit WHERE action = 'view_question'")).scalar() == RID[1]
@@ -464,6 +470,7 @@ def test_api_screens_are_for_operators_only(app_db):
     d = c.get(f"/admin/api/questions/{RID[1]}", headers=_as(tokens["me"])).json()
     assert d["row"]["question"] == "질문 1" and set(d["row"]) == set(main.QUESTION_FIELDS)  # no session or conversation id
     assert [t["request_id"] for t in d["conversation"]] == [RID[1], RID[2]] and d["feedback"]["value"] == "down"
+    assert d["row"]["answer_text"].startswith("답 1") and d["row"]["answer_detail"]["facts"][0]["value"] == 14010  # T3-99
     assert {p["name"] for p in d["people"]} == {"병석", "선주"}
     assert c.get("/admin/api/questions/nothex", headers=_as(tokens["me"])).status_code == 404
     with owner.connect() as conn:  # one read, one audit row
