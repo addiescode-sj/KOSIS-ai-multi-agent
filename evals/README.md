@@ -21,7 +21,7 @@
 | `l1-graph` | L1 | 실제 LangGraph 검색 그래프 | 데이터·벡터 DB·`RERANK_CKPT` | 0 |
 | `ablation` | L1 | 슬롯 필터 on/off별 검색 (dev) | 데이터·벡터 DB | 0 |
 | `l2-v1` · `l2-v2` | L2 | 질의 파서(규칙) | 데이터 | 0 |
-| `l3` | L3 | 에이전트 그래프 한 턴, 검색은 정답 표(oracle) → `summarize_stat` 실호출 → Parquet 대조 (T3-32). **해석기·멀티쿼리 분해 LLM도 같이 돈다**(hybrid, gpt-4o-mini): 실전 1만 보는 순수 oracle이 아니라 "정답 표를 준 에이전트 한 턴"이다. 실전 1만 떼어 보려면 `INTERPRETER=rules`로 돌린다 | 데이터·HCX 키 (+ `OPENAI_API_KEY`) | **HCX 90문항** (재시도 포함 약 135회로 추정) + 해석기 호출 |
+| `l3` | L3 | 에이전트 그래프 한 턴, 검색은 정답 표(oracle) → `summarize_stat` 실호출 → Parquet 대조 (T3-32). **해석기 LLM도 같이 돈다**(hybrid, gpt-4o-mini; 멀티쿼리 분해는 하지 않음): 실전 1만 보는 순수 oracle이 아니라 "정답 표를 준 에이전트 한 턴"이다. 실전 1만 떼어 보려면 `INTERPRETER=rules`로 돌린다 | 데이터·HCX 키 (+ `OPENAI_API_KEY`) | **HCX 90문항** (재시도 포함 약 135회로 추정) + 해석기 호출 |
 | `e2e` | L4 | 서비스 에이전트 그래프(`build_agent`) 한 턴: 검색 → `summarize_stat` (T3-32) | 데이터·벡터 DB·`RERANK_CKPT`·HCX 키 | **HCX 90문항 + 2차 리랭커** |
 | `agent` | 종합 | 멀티턴 시나리오 → 에이전트 → 툴 (§6) | `--agent`·시나리오 파일 | 에이전트가 부르는 LLM |
 | `ragas` | 심판 | 저장된 e2e run의 Faithfulness·Response Relevancy·Context Precision·Recall + 코드 ID P/R, 저점 → 그래프 노드, CI 게이트 기록 (§9) | e2e run 폴더·`OPENAI_API_KEY`·`--group ragas` | 심판 약 350회 (gpt-4.1-mini, 디스크 캐시) |
@@ -154,6 +154,7 @@ uv run python -m evals.run_eval --layer e2e --agent <module:function> --stage <�
 **T3-32부터 l3·e2e는 에이전트 그래프 한 턴이다.** 질문마다 새 대화(`thread_id = <qid>#0`)로 그래프를 돌리고, 끝난 그래프 상태에서
 실전 1 답(`state["stat"]`)·검색 후보(`state["search"]`)·실전 1에 넘긴 표(`table_key`)를 읽어 L3 채점기에 넣는다.
 - l3 그래프 = `evals.runners.multiturn_dev:build`에 골든 문항의 "질문 → 정답 표"를 검색으로 준 것. e2e 그래프 = `backend.app.main:build_agent`(서비스와 같은 검색 설정, 벡터 DB 필요). `--agent`로 바꾼다.
+- l3 기본 그래프는 **질문을 나누지 않는다**(`build_graph(split=False)`, 매니페스트 `l3_split: off`): 정답 표 검색이 골든 질문 문장 전체로 표를 찾으므로 나뉜 조각은 무관한 표를 받았다. 이 변경 전 l3 run과 비교할 때 이 차이를 함께 적는다. `--agent`를 준 l3·agent 층·e2e는 그대로 나눈다.
 - `--retriever` 프리셋은 e2e에 더 이상 쓰이지 않는다(검색 설정은 `.env`의 `STAGE2` 등). 검색기만 비교하려면 L1을 쓴다.
 - 검색 gate가 거절한 질문은 실전 1까지 가지 않는다. 그 거절(`out_of_scope`·`no_item`)을 실전 1 거절처럼 채점한다.
 - `--llm mock`은 실전 1 mock·stage 2 끔·해석기 규칙으로 바꿔 어떤 모델도 부르지 않는다(`.env`가 `STAGE2=hcx`여도).

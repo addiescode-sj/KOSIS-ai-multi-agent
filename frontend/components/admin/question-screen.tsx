@@ -11,13 +11,14 @@ import { questionQuery } from "@/lib/admin/queries";
 import type { QuestionDetail, Review } from "@/lib/admin/screens";
 
 import { AdminShell } from "./admin-shell";
+import { AnswerPanel } from "./answer-panel";
 import { useLabel, useOperator } from "./operator-context";
 import { Panel } from "./panel";
 import { ReadFailure } from "./read-failure";
 import { ReviewForm } from "./review-form";
 import { StepsPanel } from "./steps-panel";
 
-// `/admin/questions/[id]`: everything stored about one question (the answer text is not stored, 11/26), its
+// `/admin/questions/[id]`: everything stored about one question (the answer since T3-99), its
 // feedback and, for a thumbs-down, the review form. The operator app records each opening, so it is read once.
 export function QuestionScreen({ id }: { id: string }) {
   const { data, isPending } = useQuery(questionQuery(id));
@@ -51,8 +52,8 @@ function Body({ d }: { d: QuestionDetail }) {
         <p className="mt-3 text-xs text-mute">
           해석 {label("rewrite", r.rewrite_kind)} · 해석한 곳 {r.interpreted_by ?? "–"} · {r.is_member ? "회원" : "비회원"} · {kstTime(r.created_at, true)}
         </p>
-        <p className="mt-2 text-xs text-mute">답 문장은 저장하지 않습니다(11/26 팀 결정).</p>
       </Panel>
+      <AnswerPanel text={r.answer_text} detail={r.answer_detail} isInternal={r.is_internal} />
       <Panel title="결과">
         <Facts rows={[
           ["결과", label("outcome", r.outcome)],
