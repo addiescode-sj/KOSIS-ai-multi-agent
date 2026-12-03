@@ -610,9 +610,13 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return {"outcome": "answered", "messages": [AIMessage(text)]}
         if stat is None:  # 실전 1까지 가지 못함: 검색 거절, 또는 넘길 표 없음
             out: SearchOutput = state["search"]
+            # 질문은 다음 턴 이어 묻기("그럼 2020년부터는?")의 문맥으로 남기고, 표는 비운다: 거절 뒤에 더 오래된 성공 턴의
+            # 표·차트로 암묵적으로 되돌아가지 않게 한다. 그 표를 다시 쓰려면 새로 검색한다
+            forget = {"active_question": state.get("resolved_question") or state["question"], "active_table": None,
+                      "active_chart": None, "active_multi": False}
             if out.route == "refuse":
-                return {"outcome": "refused", "messages": [AIMessage(out.refusal_text or "")]}
-            return {"outcome": "failed", "messages": [AIMessage(NO_TABLE_TEXT)]}
+                return {**forget, "outcome": "refused", "messages": [AIMessage(out.refusal_text or "")]}
+            return {**forget, "outcome": "failed", "messages": [AIMessage(NO_TABLE_TEXT)]}
         return {"outcome": stat.answer.outcome, "active_table": state["table_key"],
                 "active_question": state.get("resolved_question") or state["question"],
                 "active_chart": stat.chart if stat.chart is not None else None,

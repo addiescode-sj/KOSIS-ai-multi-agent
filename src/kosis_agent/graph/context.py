@@ -84,6 +84,7 @@ def chart_request(question: str) -> tuple[bool, ChartType | None]:
 REGION_ALIASES = sorted({alias for name, aliases in SIDO.items() for alias in (name, *aliases)} | {"전국"},
                         key=len, reverse=True)
 YEAR = re.compile(r"(\d{4})\s*년(?:도)?")
+FOLLOW_ON = re.compile(r"\s*(그럼|그러면|그렇다면|그리고|그건|그거는|그때)(?![가-힣])")  # 직전 질문을 잇는 문두 접속어
 CORRECTION = re.compile(r"(?<![가-힣])(아니|아니고|말고|대신|다시|기준으로|기준)(?![가-힣])")
 # 지운 뒤 "남는 내용"을 셀 때 빼는 말 (내용 낱말이 아님)
 # - FILLER_WORDS: 맞장구·요청 표현. 어디에 있든 지운다.
@@ -342,9 +343,15 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
     llm(T3-95 기본): 매 턴 LLM이 먼저 해석하고 코드가 검사한다. LLM이 없거나 장애일 때만 규칙으로 대신한다."""
     wants_chart, kind = chart_request(question)
     fresh = Reading(resolved_question=question, chart_type=kind)
-    if not active_table:  # 규칙 1
+    if not active_question:  # 규칙 1
         return fresh
-    previous = active_question or ""
+    if not active_table:
+        # 직전 턴이 표 없이 끝남(검색 거절). 직전 질문의 조건은 이어받되 다시 쓸 표는 없다: 채운 문장으로 새로 찾는다
+        got = read_turn(question, active_table="-", active_question=active_question, parse=parse, mode=mode, llm=llm)
+        if got.chart_only:
+            return fresh
+        return got.model_copy(update={"use_previous_table": False})
+    previous = active_question
     if mode == "llm":
         return (_llm_first(question, previous, parse, llm, wants_chart, kind)
                 or _carried_search(question, previous, parse, kind) or fresh)
@@ -408,7 +415,12 @@ def _carried_search(question: str, previous: str, parse: Callable[[str], ParsedQ
                     kind: ChartType | None) -> Reading | None:
     """해석 결과가 없을 때(LLM 없음·장애·검사 탈락)의 대체 경로(T3-95). 지표 없는 짧은 이어 묻기("남자는?")를 원문으로
     새로 찾으면 엉뚱한 표로 답한다. 직전 질문을 앞에 붙인 문장으로 새로 찾는다. 해당하지 않으면 None."""
-    if not previous or parse(question).measures or len(leftover(question)) >= 2 * NEW_QUESTION_CHARS:
+    if not previous or parse(question).measures:
+        return None
+    # "그럼 2020년부터 지금까지 증감 추이는 어땠어?"처럼 지표 없이 이어 묻는 말로 시작하면 길어도 직전 지표를 이어받는다
+    # (관리자 사례 9df885ce…: 길이 기준에 걸려 원문만으로 찾고 엉뚱한 지표로 답함).
+    # ponytail: 문두 접속어 목록 휴리스틱. 놓치는 표현이 쌓이면 understand 판단(이어 묻기 여부)을 여기로 넘긴다
+    if len(leftover(question)) >= 2 * NEW_QUESTION_CHARS and not FOLLOW_ON.match(question):
         return None
     return Reading(resolved_question=f"{previous} {question}", chart_type=kind, by="rule")
 
