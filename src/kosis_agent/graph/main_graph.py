@@ -59,14 +59,15 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
+from kosis_agent.graph import coverage
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
 from kosis_agent.graph.followup import RegionsOf
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState
 from kosis_agent.graph.step_tools import make_rewrite_queries_tool, make_step_tools
-from kosis_agent.retrieval.search import (PREFETCH, make_retrieve_candidates_tool, make_search_tables_tool,
-                                          together_keys)
+from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
+                                          make_search_tables_tool, operand_keys, together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
@@ -149,7 +150,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 judge: Judge | None = None, steps: Steps = "b", prefetch: bool = False,
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
-                split: bool = True):
+                composite: bool = False, split: bool = True):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -167,6 +168,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         rewrite_mode = T3-72 검색용 · 계산용 문장(graph/queries.py): off(기본, 지금 동작) | search(검색만 대체) |
             calc(계산만 대체) | both. off가 아니면 rewrite_queries 툴을 턴당 한 번 부르고, 지금의 재작성 LLM · 충분성 판단 ·
             거절 뒤 재검색은 돌지 않는다(되묻기 답 합치기는 규칙으로 남는다). 하위 질문으로 나눈 턴(multi)에는 쓰지 않는다.
+        composite = T3-100 복합표 경로(기본 꺼짐). 켜면 (1) 규칙 분해 턴은 하위 질문마다 찾은 표가 서로 다른 2~3개일 때
+            원문과 table_keys로 실전 1 다중 표 경로를 먼저 한 번 묻고, (2) 단일 턴은 지표별 검색(search_parts, multi_search와
+            같은 후보 합치기)의 표를 지표마다 하나씩 골라 together로 넘기며, (3) review가 질문의 연도·표를 답이 다 덮었는지
+            검사한다(graph/coverage.py). 켜면 지표별 검색 문장을 만들므로 rewriter가 필요하다.
         rewriter = 그 문장을 만드는 판단 모델(react.Judge, 서비스는 REWRITE_MODEL = 27B). None이면 원문을 쓴다.
         split = 질문을 하위 질문으로 나눌지(기본 True = 지금 동작). False는 l3 계산 평가용이다: 골든 질문 문장으로 정답 표를
             찾는 검색이 나뉜 조각을 알아보지 못한다(evals/runners/multiturn_dev.py).
@@ -195,7 +200,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         rewrite_llm=rewrite_mode == "off", split=split)
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
-    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True) if multi_search
+    # T3-100 composite도 지표별 검색 문장과 후보 합치기를 쓴다(합친 후보 안에서 지표마다 표를 고름)
+    parts_on = multi_search or composite
+    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True) if parts_on
                        else make_rewrite_queries_tool(rewriter, parse))
 
     def queries(state: AgentState, config: RunnableConfig) -> dict:
@@ -206,7 +213,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
           이월 해석이 만든 resolved_question을 쓴다.
         꺼 둔 쪽(search만 · calc만)의 문장은 상태에 넣지 않는다.
         """
-        if (rewrite_mode == "off" and not multi_search) or state.get("queries_done"):
+        if (rewrite_mode == "off" and not parts_on) or state.get("queries_done"):
             return {}
         question = state["question"]
         resolved = state.get("resolved_question") or question
@@ -223,7 +230,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         action = "rewritten" if (search_query or calc_question) else "original"
         made = {"queries_done": True, "search_query": search_query, "calc_question": calc_question,
                 "trace": step(state, "queries", action, got["by"], thought)}
-        if multi_search:  # 새 질문에만: 이어 묻는 턴은 직전 표를 쓰거나 이월 문장으로 찾는다
+        if parts_on:  # 새 질문에만: 이어 묻는 턴은 직전 표를 쓰거나 이월 문장으로 찾는다
             search_parts = None if follows else got.get("search_parts")
             if got.get("parts_dropped"):
                 made["trace"] = [*made["trace"], {"step": "queries", "action": "parts_dropped", "by": "rule",
@@ -243,7 +250,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
-                 "search_query": None, "calc_question": None, "search_parts": None, "trace": []}
+                 "search_query": None, "calc_question": None, "search_parts": None, "operand_keys": None, "trace": []}
         pending = state.get("pending_clarify")
         if prefetch and not pending:  # 판단(Qwen)을 기다리는 동안 원문으로 검색 후보를 미리 찾는다. 안 쓰면 finalize에서 버린다
             ahead = {**config, "metadata": {**(config.get("metadata") or {}), PREFETCH: True}}
@@ -307,7 +314,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if not search_steps.use_prefetched(question, config):  # 미리 찾은 같은 질문이 있으면 툴을 다시 부르지 않는다
             call_tool(retrieve_candidates, {"question": question}, config)
         update: dict = {**made, "search_question": question}
-        if multi_search and (search_parts := state.get("search_parts")):
+        if parts_on and (search_parts := state.get("search_parts")):
             # T3-73: 지표마다 후보를 더 찾아 원래 질문 후보와 합친다. search_tables는 합친 후보를 원래 질문으로 고른다
             for part in search_parts:
                 if part != question:
@@ -328,7 +335,12 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         answerable = out.route == "found" and bool(candidate_keys(out))
         thought = (f"넘길 표 {candidate_keys(out)[:3]}" if answerable
                    else f"gate 거절: {out.refusal_reason or '넘길 표 없음'}")
-        return {"search": out, "degraded": degraded, "refusal_reason": out.refusal_reason,
+        # T3-100: 지표별 검색이 돈 턴이면 2차 리랭커 결과 안에서 지표마다 표를 하나씩 고른다(2차 리랭커를 더 부르지 않음)
+        parts = search_steps.part_keys(question, config)
+        operands = operand_keys(out, parts) if composite else []
+        if operands:
+            thought += f" · 지표별 표 {operands}"
+        return {"search": out, "degraded": degraded, "refusal_reason": out.refusal_reason, "operand_keys": operands or None,
                 "researched": bool(state.get("researched") or state.get("rewritten")),
                 "trace": step(state, "verify", "answerable" if answerable else "unanswerable", "rerank2", thought)}
 
@@ -387,7 +399,20 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0],
                     "attempts": [{"key": keys[0], "outcome": answer.outcome,
                                   "reason": answer.refusal.reason if answer.refusal else None}]}
-        results, attempts, last = [], [], None
+        attempts: list[dict] = []
+        if composite and None not in keys and 2 <= len(set(keys)) == len(keys) <= MAX_TOGETHER:
+            # T3-100: 하위 질문마다 찾은 표가 모두 다르면, 원문(공통 조건·계산 의도가 다 있음)과 그 표들을 실전 1 다중 표 경로에
+            # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
+            # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
+            whole = state.get("resolved_question") or state["question"]
+            stat = ask(whole, keys[0], config, keys=keys)
+            answer = stat.answer
+            attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
+                             "reason": answer.refusal.reason if answer.refusal else None})
+            if answer.outcome == "answered":
+                return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
+                        "attempts": attempts}
+        results, last = [], None
         for question, out, key in zip(subs, searches, keys):
             if key is None:
                 text = (out.refusal_text or NO_TABLE_TEXT) if out.route == "refuse" else NO_TABLE_TEXT
@@ -436,6 +461,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         # 멀티 답이 답함이 아니면 지금 경로(첫 표 하나)로 다시 묻는다: 한 표 경로보다 나빠지지 않게.
         # 시도 기록의 key는 "A+B"라서 next_table이 첫 표를 건너뛰지 않는다.
         together = [] if state["reused_table"] or attempts else together_keys(state.get("search"))
+        # T3-100: 2차 리랭커가 함께 읽을 표를 내지 않았으면 지표별 검색으로 고른 표(composite일 때만 상태에 있음)를 쓴다
+        if not together and not state["reused_table"] and not attempts:
+            together = state.get("operand_keys") or []
         if together:
             stat = ask(question, together[0], config, keys=together)
             answer = stat.answer
@@ -485,6 +513,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
                 "chart_drawn": state.get("chart") is not None,
                 "chart_available": state["stat"].chart is not None}
+        if composite:  # T3-100: 질문이 요구한 연도·표를 답이 다 덮었는가(코드). 덜 덮었으면 review가 그 사실을 밝힌다
+            last = (state.get("attempts") or [{}])[-1].get("key") or state["table_key"] or ""
+            asked = state.get("resolved_question") or state["question"]
+            args.update(coverage.check(asked, answer, [k for k in last.split("+") if k]))
         got = call_tool(review_answer, args, config).artifact
         return {"answer_text": got["text"], "review": got["review"],
                 "trace": step(state, "review", "pass" if got["ok"] else "fixed", "code", got["thought"])}
