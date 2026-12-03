@@ -163,7 +163,7 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
             <div key={m.id} className="flex justify-end">
               {/* T3-78: one heading per turn, so a screen reader can jump between questions and answers */}
               <h2 className="sr-only">{COPY.a11y.question(messages.slice(0, i + 1).filter((x) => x.role === "user").length)}</h2>
-              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-[0_8px_24px_rgba(34,87,232,0.3)]">
+              <p className="max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-[0_8px_24px_rgba(31,35,41,0.16)]">
                 {textOf(m)}
               </p>
             </div>

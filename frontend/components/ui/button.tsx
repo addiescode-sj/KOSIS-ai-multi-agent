@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       // Prototype variants (T3-11)
       variant: {
-        default: "bg-linear-to-b from-brand-600 to-brand-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_12px_rgba(34,87,232,0.25)] hover:shadow-glow-sm active:from-brand-700",
+        default: "bg-linear-to-b from-brand-600 to-brand-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_12px_rgba(31,35,41,0.18)] hover:shadow-glow-sm active:from-brand-700",
         secondary: "border border-line bg-surface text-ink hover:border-brand-fg hover:shadow-glow-sm",
         ghost: "text-sub hover:bg-brand-50 hover:text-ink",
         destructive: "bg-danger-fill text-white hover:bg-danger-fill-hover",
