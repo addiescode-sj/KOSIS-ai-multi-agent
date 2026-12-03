@@ -44,7 +44,7 @@ test("the headline is the first cited fact as phase 1 computed it, never on a re
 test("the headline is the fact the backend picked when the answer cites it, else the first cited fact", () => {
   const two = structuredClone(ANSWERED);
   const first = two.stat_answer.result.facts[0];
-  two.stat_answer.result.facts.push({ ...first, id: "share", value: 11.68, unit: "%", period: null as never, round: 2 });
+  two.stat_answer.result.facts.push({ ...first, id: "share", value: 11.68, unit: "%", period: null as never });
   two.stat_answer.parts.push({ kind: "fact", fact_id: "share" } as never);
   expect(headline(parse({ ...two, key_fact_id: "share" }))).toMatchObject({ raw: 11.68, unit: "%" });
   expect(headline(parse(two))).toMatchObject({ raw: 100 }); // nothing picked: the first cited number, as before
