@@ -40,10 +40,10 @@ spec:
             - { name: RERANK_URL, value: "http://gpu.example.invalid:8003" }
             - { name: COND_SCOPE, value: years }
             - { name: INTERPRETER_MODEL, value: stage2 }          # 이어 묻기·질문 나누기도 Qwen (STAGE2_* 서버)
-            # 핵심 수치 고르기(pick_key_fact)는 8B(GPU vllm-small, 8004). 키는 KEY_FACT_API_KEY 없으면 STAGE2_API_KEY
+            # 가벼운 판단 모델 AGENT_*(8B, GPU vllm-small 8004): 지금은 핵심 수치 고르기(pick_key_fact)만. 키는 AGENT_API_KEY 없으면 STAGE2_API_KEY
             - { name: AGENT_KEY_FACT, value: "on" }
-            - { name: KEY_FACT_MODEL, value: qwen3-8b }
-            - { name: KEY_FACT_BASE_URL, value: "http://gpu.example.invalid:8004/v1" }   # 실제 GPU 주소는 deploy/overlay (scripts/05-make-site.sh)
+            - { name: AGENT_MODEL, value: qwen3-8b }
+            - { name: AGENT_BASE_URL, value: "http://gpu.example.invalid:8004/v1" }   # 실제 GPU 주소는 deploy/overlay (scripts/05-make-site.sh)
           ports: [{ containerPort: 8000 }]
           startupProbe:
             httpGet: { path: /health, port: 8000 }
