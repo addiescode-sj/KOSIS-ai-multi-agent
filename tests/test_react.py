@@ -119,16 +119,33 @@ def test_a_follow_up_turn_is_judged_then_reuses_the_previous_table():
 
 def test_clarify_then_the_reply_is_rewritten_and_searched():
     judge = FakeJudge(understand=UnderstandStep(thought="무엇인지 모름", action="clarify", missing=["지표"]),
-                      rewrite=[RewriteStep(thought="답을 채움", question="서울 출생아 수")],
+                      rewrite=[RewriteStep(thought="답을 채움", question="출생아 수")],
                       sufficiency=[SufficiencyStep(thought="지표 분명", action="sufficient")])
     search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
     g = graph(search, stat, judge, checkpointer=new_checkpointer())
     first = ask(g, "그거 알려줘")
     assert first["outcome"] == "clarify" and first["pending_clarify"] == "그거 알려줘" and search.questions == []
     assert "지표" in first["messages"][-1].content and chat_result(first).route == "skip"
-    second = ask(g, "서울 출생아 수")
-    assert search.questions == ["서울 출생아 수"] and second["outcome"] == "answered"
+    second = ask(g, "출생아 수")
+    assert search.questions == ["출생아 수"] and second["outcome"] == "answered"
     assert second["pending_clarify"] is None and second["trace"][0]["thought"] == "되묻기에 대한 답"
+
+
+def test_a_standalone_question_after_a_bare_clarify_is_not_merged():
+    """T3-103: 원 질문에 조건이 없고 이번 말이 지표 + 지역·기간을 갖추면 새 질문이다. 원 질문에 조건이 있으면 합친다."""
+    from kosis_agent.graph.step_tools import new_question_after_clarify
+
+    assert new_question_after_clarify("통계 좀 보여줘", "2024년 서울 출생아 수", parse_query)
+    assert not new_question_after_clarify("통계 좀 보여줘", "출생아 수", parse_query)  # 지표만: 되묻기에 대한 답
+    assert not new_question_after_clarify("서울 통계 좀 보여줘", "2023년 고용률", parse_query)  # 원 조건(서울)을 잃지 않게
+    judge = FakeJudge(understand=UnderstandStep(thought="무엇인지 모름", action="clarify", missing=["지표"]),
+                      rewrite=[AssertionError("no merge")])
+    search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
+    g = graph(search, stat, judge, checkpointer=new_checkpointer())
+    ask(g, "통계 좀 보여줘")
+    second = ask(g, "2024년 서울 출생아 수")
+    assert search.questions == ["2024년 서울 출생아 수"] and second["outcome"] == "answered"
+    assert second["trace"][0]["action"] == "new_question" and "rewrite" not in judge.calls
 
 
 def test_an_insufficient_rewrite_is_retried_once_then_clarifies():
@@ -169,6 +186,53 @@ def test_a_second_refusal_ends_without_more_tools():
     search, stat = AlwaysRefuse([]), Stat({})
     out = graph(search, stat, judge).invoke({"messages": [("user", "서울 출생아 수 알려줘")]})
     assert len(search.questions) == 2 and stat.calls == [] and out["outcome"] == "refused"
+
+
+def test_a_rewrite_that_comes_back_unchanged_is_not_searched_again():
+    """T3-103: 거절 뒤 재작성이 원문 그대로(grounded 탈락 → 원문)면 같은 검색을 다시 돌지 않고 원래 거절로 끝낸다."""
+    judge = FakeJudge(rewrite=[RewriteStep(thought="표 이름으로", question="2024년 주민등록 인구 표")],
+                      sufficiency=[AssertionError("no sufficiency call")])
+    search, stat = AlwaysRefuse([]), Stat({})
+    out = graph(search, stat, judge).invoke({"messages": [("user", "서울 출생아 수 알려줘?")]})
+    assert len(search.questions) == 1 and stat.calls == [] and "sufficiency" not in judge.calls
+    assert out["outcome"] == "refused" and out["messages"][-1].content == "없어요." and out["pending_clarify"] is None
+    assert out["trace"][-1]["action"] == "same"
+
+
+def test_an_insufficient_rewrite_after_a_refusal_ends_refused_not_clarify():
+    """T3-103: 검색 거절 뒤 재작성이 불충분이어도 다시 쓰거나 되묻지 않고 검색 거절로 끝낸다."""
+    judge = FakeJudge(rewrite=[RewriteStep(thought="t", question="서울 출생아")],
+                      sufficiency=[SufficiencyStep(thought="지표 불분명", action="retry", missing=["지표"])])
+    search, stat = AlwaysRefuse([]), Stat({})
+    out = graph(search, stat, judge).invoke({"messages": [("user", "서울 출생아 수 알려줘")]})
+    assert judge.calls.count("rewrite") == 1 and len(search.questions) == 1
+    assert out["outcome"] == "refused" and out["pending_clarify"] is None
+
+
+def test_the_research_feedback_does_not_carry_candidate_table_names():
+    class Spy(FakeJudge):
+        def rewrite(self, source, feedback):
+            self.feedback = feedback
+            return super().rewrite(source, feedback)
+
+    judge = Spy(rewrite=[RewriteStep(thought="t", question="서울 출생아 수")],
+                sufficiency=[SufficiencyStep(thought="ok", action="sufficient")])
+    graph(RefuseThenFind("no_item", ["101_A"]), Stat({"101_A": answered("101_A")}), judge).invoke(
+        {"messages": [("user", "서울에서 태어난 아기 출생아 수")]})
+    assert judge.feedback == "검색 결과 맞는 표 없음(no_item)" and "표 A" not in judge.feedback
+
+
+def test_review_marks_numbers_the_model_wrote():
+    from kosis_agent.graph.step_tools import UNVERIFIED_TEXT, review
+    from kosis_ai.schemas import Source
+
+    src = Source(survey_nm="조사", tbl_nm="표 A", org_id="101", tbl_id="A").model_dump(mode="json")
+    model = review("100명 조사 표 A", src, False, False, False, numbers_origin="model")
+    assert UNVERIFIED_TEXT in model["text"] and not model["ok"] and model["review"]["numbers"] is False
+    code = review("100명 조사 표 A", src, True, False, False, numbers_origin="code")
+    assert code["ok"] and UNVERIFIED_TEXT not in code["text"]
+    unknown = review("100명 조사 표 A", src, False, False, False)  # 숫자 출처를 모르면 건드리지 않는다
+    assert unknown["ok"]
 
 
 def test_an_out_of_scope_refusal_is_not_searched_again():

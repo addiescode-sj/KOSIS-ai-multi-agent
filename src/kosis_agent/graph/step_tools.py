@@ -29,20 +29,44 @@ from kosis_rag.parse.schemas import ParsedQuery
 
 STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries")
 
+# T3-103: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
+UNVERIFIED_TEXT = "※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요."
+
+
+def new_question_after_clarify(pending: str, reply: str, parse: Callable[[str], ParsedQuery]) -> bool:
+    """되묻기 다음 턴의 말이 원 질문과 합칠 답이 아니라 새 질문인가 (T3-103).
+
+    원 질문에 지표·지역·기간·분류가 하나도 없고(합쳐도 잃을 조건이 없음), 이번 말이 지표 + (지역 또는 기간)을
+    갖춘 문장일 때만 True. 원 질문에 조건이 있으면("청년 통계 좀") 답("고용률, 서울, 2023년")과 합쳐야 하므로 False."""
+    before, now = parse(pending), parse(reply)
+    if before.measures or before.regions or before.period_start or before.period_end or before.dimensions:
+        return False
+    return bool(now.measures and (now.regions or now.period_start or now.period_end))
+
+
+def same_text(a: str, b: str) -> bool:
+    """공백·끝 문장부호만 다른 같은 문장인가."""
+    norm = lambda s: " ".join(s.split()).rstrip("?.!？。 ")  # noqa: E731
+    return norm(a) == norm(b)
+
 
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
              splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None, split_on: bool = True) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
     split_on=False(l3 계산 평가)면 질문을 나누지 않는다: 규칙 · 분해 LLM · 분해 검토를 모두 부르지 않는다."""
+    note = None
     if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
-        source = f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"
-        return {"intent": "rewrite", "rewrite_source": source,
-                "trace": [{"step": "understand", "action": "rewrite", "by": "rule", "thought": "되묻기에 대한 답"}]}
+        if not new_question_after_clarify(pending_question, question, parse):
+            source = f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"
+            return {"intent": "rewrite", "rewrite_source": source,
+                    "trace": [{"step": "understand", "action": "rewrite", "by": "rule", "thought": "되묻기에 대한 답"}]}
+        # T3-103: 원 질문에 잃을 조건이 없고 이번 말이 혼자 뜻이 통하는 질문이면 합치지 않고 새 질문으로 판단한다
+        note = {"step": "understand", "action": "new_question", "by": "rule", "thought": "되묻기 다음 턴의 새 질문 → 합치지 않음"}
     # ReAct가 매 턴 먼저 판단한다(규칙 판단 없음). LLM이 없거나 장애면 search(= ReAct 전 동작, 범위 밖은 gate가 거절)
     got = safe(lambda: judge.understand(question, previous_question)) if judge else None
     decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
-    trace = [{"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
+    trace = [*([note] if note else []), {"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
     if decided.action == "clarify" and (not decided.missing or parse(question).measures
                                         or len(leftover(question)) >= NEW_QUESTION_CHARS):
         # 되묻기는 무엇을 세는지 전혀 알 수 없는 짧은 말("통계 좀 보여줘", "그거 어때?")에만 남긴다. 빠진 슬롯을 말하지
@@ -103,8 +127,10 @@ def classify(question: str, previous_question: str | None, previous_table: str |
 
 
 def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Callable[[str], ParsedQuery],
-            steps: Steps) -> dict:
-    """재작성 한 번 + 충분성 판단. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장(또는 원문)을 쓴다."""
+            steps: Steps, original: str | None = None) -> dict:
+    """재작성 한 번 + 충분성 판단. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장(또는 원문)을 쓴다.
+    original(T3-103, 검색 거절 뒤 재작성): 다시 쓴 문장이 이것과 같으면 충분성 판단 없이 sufficiency "same"을 돌려준다
+    (같은 문장으로 다시 찾아도 같은 거절이 나온다)."""
     fallback = source.split("\n")[-1].split(": ", 1)[-1]  # LLM 없이: 되묻기 답이면 원 질문 + 답, 아니면 원문
     if "되묻기에 대한 답" in source:
         fallback = " ".join(line.split(": ", 1)[-1] for line in source.split("\n"))
@@ -113,6 +139,9 @@ def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Ca
         question, by, thought = got.question, "llm", got.thought
     else:
         question, by, thought = fallback, "rule", "원문(·되묻기 답)을 그대로 이어 씀"
+    if original is not None and same_text(question, original):
+        return {"question": question, "by": by, "thought": thought, "sufficiency": "same", "sufficiency_by": "rule",
+                "sufficiency_thought": "다시 쓴 문장이 원문과 같음 → 다시 찾지 않음", "missing": []}
     verdict = safe(lambda: judge.sufficiency(question)) if (judge and steps == "b") else None
     sufficient = verdict is None or verdict.action == "sufficient"
     return {"question": question, "by": by, "thought": thought,
@@ -122,18 +151,23 @@ def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Ca
 
 
 def review(text: str, source: dict | None, numbers_verified: bool | None, chart_drawn: bool,
-           chart_available: bool) -> dict:
+           chart_available: bool, numbers_origin: str | None = None) -> dict:
     """답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가. 출처는 코드 citation만 붙인다."""
     src = Source.model_validate(source) if source else None
     checks: dict[str, Any] = {"numbers_verified": numbers_verified}
+    # T3-103: 코드 검증을 거치지 않은 숫자는 통과시키지 않고 안내를 붙인다. 실전 1이 숫자 출처를 밝힌 답만 본다:
+    # 모델이 쓴 숫자(numbers_origin "model"), 또는 코드 숫자인데 검증을 못 함. 출처를 모르면(None) 건드리지 않는다
+    checks["numbers"] = not (numbers_origin == "model" or (numbers_origin == "code" and numbers_verified is False))
+    if not checks["numbers"]:
+        text = f"{text}\n\n{UNVERIFIED_TEXT}"
     cited = src is not None and src.survey_nm in text and src.tbl_nm in text
     checks["source"] = cited
     if src is not None and not cited:
         text = f"{text}\n\n출처: {src.citation()}"
     # 시각화할 수 없는 경우(차트 데이터 없음)는 통과로 본다. 요청했는데 못 그렸으면 chart_note가 이유를 말한다.
     checks["chart"] = chart_drawn or not chart_available
-    ok = checks["source"] and checks["chart"]
-    thought = "" if ok else ", ".join(k for k in ("source", "chart") if not checks[k]) + " 보완"
+    ok = checks["source"] and checks["chart"] and checks["numbers"]
+    thought = "" if ok else ", ".join(k for k in ("source", "chart", "numbers") if not checks[k]) + " 보완"
     return {"text": text, "review": checks, "ok": ok, "thought": thought}
 
 
@@ -176,18 +210,22 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")
-    def rewrite_question(source: str, feedback: str | None = None) -> tuple[dict, dict]:
+    def rewrite_question(source: str, feedback: str | None = None, original: str | None = None) -> tuple[dict, dict]:
         """검색에 쓸 한 문장 질문으로 다시 쓰고, 그 문장으로 표를 찾을 수 있는지(sufficient | retry) 판단한다.
-        다시 쓴 문장에는 source에 있는 숫자·시도·낱말만 쓴다. feedback은 이전 시도가 부족했던 이유다."""
-        out = rewrite(source, feedback, judge=judge if rewrite_llm else None, parse=parse, steps=steps)
+        다시 쓴 문장에는 source에 있는 숫자·시도·낱말만 쓴다. feedback은 이전 시도가 부족했던 이유다.
+        original은 검색 거절 뒤 재작성일 때의 원문이다: 다시 쓴 문장이 그것과 같으면 판단하지 않고 same을 돌려준다."""
+        out = rewrite(source, feedback, judge=judge if rewrite_llm else None, parse=parse, steps=steps,
+                      original=original)
         return out, out
 
     @tool("review_answer", response_format="content_and_artifact")
     def review_answer(text: str, source: dict | None = None, numbers_verified: bool | None = None,
-                      chart_drawn: bool = False, chart_available: bool = False) -> tuple[dict, dict]:
+                      chart_drawn: bool = False, chart_available: bool = False,
+                      numbers_origin: str | None = None) -> tuple[dict, dict]:
         """답 문장을 검수한다: 출처 줄(KOSIS / 조사명 / 통계표명)이 없으면 코드가 붙이고, 숫자 검증 결과와 차트가
-        그려졌는지 기록한다. 숫자나 문장을 새로 만들지 않는다."""
-        out = review(text, source, numbers_verified, chart_drawn, chart_available)
+        그려졌는지 기록한다. 숫자나 문장을 새로 만들지 않는다. numbers_origin(code | model | none)이 model이거나
+        코드 숫자인데 검증을 못 했으면 그 사실을 알리는 고정 문장을 붙인다."""
+        out = review(text, source, numbers_verified, chart_drawn, chart_available, numbers_origin)
         return out, out
 
     return classify_question, rewrite_question, review_answer

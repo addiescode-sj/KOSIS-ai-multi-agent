@@ -95,7 +95,7 @@ def test_a_multi_query_turn_retrieves_candidates_before_each_search():
     (record,) = _run(build_graph(search, STAT_LLM, summarize=stat), "2024년 경기도 출생아 수와 외국인주민 수 알려줘")
     names = [c["name"] for c in record["calls"]]
     assert names == ["classify_question", "retrieve_candidates", "search_tables", "retrieve_candidates",
-                     "search_tables", "summarize_stat", "summarize_stat"]
+                     "search_tables", "summarize_stat", "review_answer", "summarize_stat", "review_answer"]  # T3-103
     assert record["calls"][0]["result"]["sub_questions"] == search.questions  # the split is in the tool record
 
 
