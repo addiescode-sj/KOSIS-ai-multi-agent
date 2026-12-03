@@ -147,7 +147,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 interpreter: Mode = "hybrid", llm: LLMReader | None = None, splitter: SplitReader | None = None,
                 judge: Judge | None = None, steps: Steps = "b", prefetch: bool = False,
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
-                rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False):
+                rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
+                split: bool = True):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -166,6 +167,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             calc(계산만 대체) | both. off가 아니면 rewrite_queries 툴을 턴당 한 번 부르고, 지금의 재작성 LLM · 충분성 판단 ·
             거절 뒤 재검색은 돌지 않는다(되묻기 답 합치기는 규칙으로 남는다). 하위 질문으로 나눈 턴(multi)에는 쓰지 않는다.
         rewriter = 그 문장을 만드는 판단 모델(react.Judge, 서비스는 REWRITE_MODEL = 27B). None이면 원문을 쓴다.
+        split = 질문을 하위 질문으로 나눌지(기본 True = 지금 동작). False는 l3 계산 평가용이다: 골든 질문 문장으로 정답 표를
+            찾는 검색이 나뉜 조각을 알아보지 못한다(evals/runners/multiturn_dev.py).
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -188,7 +191,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         raise ValueError(f"rewrite_mode must be off, search, calc or both, not {rewrite_mode!r}")
     classify_question, rewrite_question, review_answer = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off")
+        rewrite_llm=rewrite_mode == "off", split=split)
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
     rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True) if multi_search

@@ -9,7 +9,21 @@
   <p class="question">{{ r.question or ('(평가·팀 요청)' if r.is_internal else '(보관 기간 지남)') }}</p>
   {% for w in d.rewrites %}<p class="rewrite">다시 쓴 질문 {{ loop.index }}: {{ w.text or '(보관 기간 지남)' }}</p>{% endfor %}
   <small>해석 {{ r.rewrite_kind | label('rewrite') }} · 해석한 곳 {{ r.interpreted_by or '–' }} · {{ '회원' if r.is_member else '비회원' }} · {{ r.created_at | kst('%Y-%m-%d %H:%M:%S') }}</small>
-  <p class="empty">답 문장은 저장하지 않습니다(11/26 팀 결정).</p>
+</section>
+<section class="card-box wide">
+  {% set a = r.answer_detail or {} %}
+  <h3>답</h3>
+  {% if r.answer_text %}<p style="white-space: pre-wrap">{{ r.answer_text }}</p>
+  {% else %}<p class="empty">{{ '(평가·팀 요청이라 남기지 않음)' if r.is_internal else ('(보관 기간 지남)' if r.answer_detail else '(답 기록 없음 · T3-99 이전 질문이거나 답이 나오기 전에 끝남)') }}</p>{% endif %}
+  {% if a.source %}<small>표 {{ a.source.survey_nm }} / {{ a.source.tbl_nm }} <code>{{ a.table_key }}</code></small>{% endif %}
+  {% if a.facts %}
+  <table><tr><th>값 이름</th><th>값</th><th>단위</th><th>계산식</th></tr>
+  {% for f in a.facts %}<tr><td>{{ f.period or '' }} {{ (f.dims or {}).values() | join(' · ') }}</td><td>{{ f.value if f.value is not none else '–' }}</td><td>{{ f.unit or '–' }}</td><td><code>{{ f.derivation or '' }}</code></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% for s in a.subs or [] %}<p><small>나눠 물은 질문 {{ loop.index }} · {{ s.outcome }} {{ s.reason or '' }} <code>{{ s.table_key or '' }}</code> · 값 {{ (s.facts or []) | length }}개</small></p>{% endfor %}
+  {% if a.chart %}<p><small>차트 {{ a.chart.kind }} · 단위 {{ a.chart.unit or '–' }}</small></p>
+  <ul>{% for s in a.chart.series %}<li>{{ s.name or '계열' }} · 점 {{ s.points }}개 · 기간 <code>{{ s.periods | join(', ') }}</code></li>{% endfor %}</ul>{% endif %}
 </section>
 <section class="card-box">
   <h3>결과</h3>

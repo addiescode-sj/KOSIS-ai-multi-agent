@@ -71,6 +71,7 @@ STAGED = {
 STAGE2_FIELDS = ("stage2_picked_n", "stage2_reason", "stage2_error", "stage2_calls")  # None when no stage 2 ran
 
 
+SERVICE = "service"  # T3-77: the service's own search settings and servers (build)
 GRAPH = "graph:"  # graph:<STAGED name> = the same settings run through the LangGraph search (T2-10)
 
 
@@ -126,6 +127,17 @@ def build(name: str, items: list[RetrievalItem], k: int) -> Runnable:
         from kosis_rag.legacy.pipeline import build_search
 
         return build_search(_resources(name))
+    if name == SERVICE:
+        # T3-77: the search the service runs, opened as the service opens it (backend open_search over agent_config():
+        # EMBED_URL / RERANK_URL inference servers when set, STAGE2* and STAGE2_PROMPT from .env), so nothing is loaded
+        # on this machine when the servers are set. Ranked pool as graph:<preset> returns it.
+        from backend.app.config import agent_config
+        from backend.app.search_open import open_search
+        from kosis_rag.graph.search import run_search
+
+        module = open_search(agent_config())
+        graph = module.graph(module.k(None))  # the service's graph: stage 2 sees ANSWER_K candidates
+        return RunnableLambda(lambda question, config: run_search(graph, question, config).docs, name=name)
     if name.startswith(GRAPH) and name[len(GRAPH):] in STAGED:
         # The graph's whole ranked pool (state.docs, the preset's pool of 50), uncut, with the run config (callbacks)
         # passed through. The graph ends at gate (T2-41 S5), so no model is called after it. Not SearchModule's
@@ -137,7 +149,7 @@ def build(name: str, items: list[RetrievalItem], k: int) -> Runnable:
     retrievers = bm25_retrievers(load_records(), k)
     if name not in retrievers:
         known = [*retrievers, *STAGED, *(GRAPH + n for n in STAGED)]
-        raise ValueError(f"unknown retriever {name!r}; known: oracle, dense, {', '.join(known)}")
+        raise ValueError(f"unknown retriever {name!r}; known: oracle, dense, service, {', '.join(known)}")
     return retrievers[name]
 
 

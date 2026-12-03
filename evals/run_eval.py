@@ -122,7 +122,8 @@ def stat_policy_record(env) -> dict | None:
     unset, else the switches and the planning model's name / server."""
     names = ("STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL", "STAT_PLAN_BASE_URL",
              "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS")
+             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE",
+             "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE")
     record = {name.lower(): env.get(name) for name in names if env.get(name)}
     if today := (env.get("STAT_TODAY") or "").strip().lower():
         # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
@@ -275,6 +276,8 @@ def main(argv: list[str] | None = None) -> Path:
         "agent_multi_search": ((os.environ.get("AGENT_MULTI_SEARCH") or "off").strip().lower()
                                if args.layer in ("agent", "e2e") else None),  # T3-73
         "stat_policy": stat_policy_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,  # T1-34, T3-79: l3
+        # the default l3 graph does not split questions (multiturn_dev.build); a regrade runs no graph
+        "l3_split": "off" if args.layer == "l3" and not args.agent and not args.from_run else None,
         "slot_source": "gold,pred" if args.layer == "l012" else args.slot_source if slotted else None,
         "slots": args.slots if slotted else None,
         "from_run": str(args.from_run) if args.from_run else None,

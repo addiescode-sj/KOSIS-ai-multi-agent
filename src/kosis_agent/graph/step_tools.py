@@ -34,9 +34,10 @@ STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
              splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None,
-             previous_multi: bool = False) -> dict:
+             previous_multi: bool = False, split_on: bool = True) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
-    previous_multi = 직전 답이 표가 다른 하위 질문들이었나(T3-101). 그러면 previous_question은 원 질문 전체다."""
+    previous_multi = 직전 답이 표가 다른 하위 질문들이었나(T3-101). 그러면 previous_question은 원 질문 전체다.
+    split_on=False(l3 계산 평가)면 질문을 나누지 않는다: 규칙 · 분해 LLM · 분해 검토를 모두 부르지 않는다."""
     if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
         source = f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"
         return {"intent": "rewrite", "rewrite_source": source,
@@ -101,6 +102,8 @@ def classify(question: str, previous_question: str | None, previous_table: str |
         return {**base, "intent": "search", "trace": trace}
     if decided.action == "rewrite":
         return {**base, "intent": "rewrite", "rewrite_source": f"질문: {question}", "trace": trace}
+    if not split_on:
+        return {**base, "intent": "search", "sub_questions": [], "combine_op": None, "split_by": None, "trace": trace}
     split = split_question(question, parse, splitter)
     subs = split.sub_questions if len(split.sub_questions) > 1 else []
     if subs and split.by == "rule" and steps == "b" and judge is not None:
@@ -170,9 +173,11 @@ def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], Parsed
 
 def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode,
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
-                    regions_of: RegionsOf | None, rewrite_llm: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
+                    regions_of: RegionsOf | None, rewrite_llm: bool = True,
+                    split: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
     """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다.
-    rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다."""
+    rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다.
+    split=False면 classify_question이 질문을 하위 질문으로 나누지 않는다."""
 
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
@@ -183,7 +188,7 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
         previous_multi는 직전 답이 표가 다른 하위 질문들로 나뉘었는지다."""
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
                        interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-                       previous_multi=previous_multi)
+                       previous_multi=previous_multi, split_on=split)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")
