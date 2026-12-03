@@ -123,3 +123,12 @@ def test_a_refusal_is_not_rewritten_and_searched_again_when_rewriting_is_on():
 def test_an_unknown_mode_is_an_error():
     with pytest.raises(ValueError):
         build_graph(Search(["101_A"]), STAT_LLM, summarize=Stat({}), rewrite_mode="always")
+
+def test_a_decomposed_turn_whose_parts_find_one_table_asks_the_calculation_sentence():
+    """T3-102 표 계획이 decompose로 나눴는데 하위 질문이 모두 같은 표를 찾으면 한 번에 묻는다: 그때도 계산용 재작성
+    문장을 쓴다(단일 경로 statistics와 같음). 전에는 원문으로 물어 재작성이 빠졌다(12/3, "2008년에 비해 … 늘었어")."""
+    two = "2024년 출생아 수는? 그리고 2024년 사망자 수는?"
+    calc = "2024년 출생아 수와 2024년 사망자 수는 각각 몇 명인가요?"
+    rewriter = Rewriter(QueriesStep(thought="t", search_query="", calc_query=calc))
+    out, search, stat = run("calc", rewriter, question=two)
+    assert out["route"] == "decompose" and stat.calls == [(calc, "101_A")]

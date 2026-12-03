@@ -37,7 +37,7 @@ STAGES = {
     "chart": "chart", "make_chart": "chart",
     "context": "agent", "multi": "agent", "finalize": "agent",
     "understand": "agent", "rewrite": "agent", "rewrite_after_search": "agent", "review": "agent",
-    "plan": "agent", "plan_tables": "agent",  # T3-102: the table plan is an agent judgement on the search candidates
+    "plan": "agent", "plan_tables": "agent", "pick_key_fact": "agent",  # T3-102: the table plan is an agent judgement on the search candidates
 }
 
 
@@ -399,6 +399,14 @@ def _plan(args: dict, out: dict) -> tuple[dict, list[str]]:
     texts += [f"plan: {out['thought']}"] if out.get("thought") else []
     return detail, texts
 
+def _key_fact(args: dict, out: dict) -> tuple[dict, list[str]]:
+    """12/3 QA key number: which cited fact the light judge picked (an id, no value) and how many it chose from."""
+    answer = args.get("answer") if isinstance(args.get("answer"), dict) else {}
+    cited = [p for p in answer.get("parts") or [] if isinstance(p, dict) and p.get("kind") == "fact"]
+    texts = [f"key_fact: {out['thought']}"] if out.get("thought") else []
+    return {**_pick(out, "fact_id", "by"), "n_cited": len(cited)}, texts
+
+
 # tool name -> (arguments, result) -> (detail of allowed keys, reasoning texts). A tool not listed keeps the skeleton only.
 # The names are the agent's tools (tests/test_log_schema.py checks they still exist). Question and answer text are never
 # read: they are in request_logs already, and a copy here would escape nothing but the 90-day purge of that column.
@@ -407,7 +415,7 @@ def _plan(args: dict, out: dict) -> tuple[dict, list[str]]:
 TOOL_DETAIL = {
     "classify_question": _classify, "rewrite_question": _rewrite, "retrieve_candidates": _retrieve,
     "search_tables": _search, "summarize_stat": _stat, "make_chart": _chart, "combine_values": _combine,
-    "review_answer": _review, "rewrite_queries": _rewrite_queries, "plan_tables": _plan,
+    "review_answer": _review, "rewrite_queries": _rewrite_queries, "plan_tables": _plan, "pick_key_fact": _key_fact,
 }
 INPUT_TOOLS = ("retrieve_candidates", "search_tables", "summarize_stat")
 # T3-97: the output of each decision step (the agent's result of that step), masked, as one "@@output@@ {json}" line
@@ -425,6 +433,7 @@ OUTPUT_KEYS = {
     "search_tables": ("route", "refusal_reason", "picked", "candidates"),
     "review_answer": ("review", "ok", "thought"),
     "plan_tables": ("route", "plan_keys", "sub_questions", "combine_op", "split_by", "by", "thought", "tables"),
+    "pick_key_fact": ("fact_id", "by", "thought"),
 }
 OUTPUT_ITEM_KEYS = {"picked": _TABLE, "candidates": _TABLE, "trace": ("step", "action", "by", "thought")}
 OUTPUT_LINE = "@@output@@ "

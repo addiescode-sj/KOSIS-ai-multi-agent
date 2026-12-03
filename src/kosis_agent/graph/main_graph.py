@@ -74,7 +74,7 @@ from kosis_agent.graph.followup import RegionsOf
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState
-from kosis_agent.graph.step_tools import make_rewrite_queries_tool, make_step_tools
+from kosis_agent.graph.step_tools import make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
                                           make_search_tables_tool, operand_keys, together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
@@ -169,7 +169,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 judge: Judge | None = None, steps: Steps = "b", prefetch: bool = False,
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
-                composite: bool = False, split: bool = True):
+                composite: bool = False, split: bool = True, key_judge: Judge | None = None):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -217,6 +217,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
         rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split)
+    pick_key_fact = make_pick_key_fact_tool(key_judge)  # 12/3 QA: key_judge(가벼운 8B)가 없으면 부르지 않는다
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
     # T3-100 composite도 지표별 검색 문장과 후보 합치기를 쓴다(합친 후보 안에서 지표마다 표를 고름)
@@ -269,6 +270,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
+                 "key_fact_id": None,
                  "search_query": None, "calc_question": None, "search_parts": None, "operand_keys": None, "route": None,
                  "plan_keys": None, "multi_answered": False,
                  "trace": []}
@@ -437,8 +439,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
-            # 이어 묻기 원문("2020년은?")에는 연도·지표가 빠져 있으므로 understand가 정한 문장으로 묻는다 (T3-101)
-            stat = ask(state.get("resolved_question") or state["question"], keys[0], config)
+            # 이어 묻기 원문("2020년은?")에는 연도·지표가 빠져 있으므로 understand가 정한 문장으로 묻는다 (T3-101).
+            # 계산용 재작성 문장(T3-72, AGENT_REWRITE calc·both)이 있으면 단일 경로(statistics)처럼 그 문장으로 묻는다
+            stat = ask(state.get("calc_question") or state.get("resolved_question") or state["question"], keys[0], config)
             answer = stat.answer
             return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0],
                     "attempts": [{"key": keys[0], "outcome": answer.outcome,
@@ -448,7 +451,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # T3-100: 하위 질문마다 찾은 표가 모두 다르면, 원문(공통 조건·계산 의도가 다 있음)과 그 표들을 실전 1 다중 표 경로에
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
             # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
-            whole = state.get("resolved_question") or state["question"]
+            whole = state.get("calc_question") or state.get("resolved_question") or state["question"]  # T3-72 계산용 문장 우선
             stat = ask(whole, keys[0], config, keys=keys)
             answer = stat.answer
             attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
@@ -576,8 +579,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             asked = state.get("resolved_question") or state["question"]
             args.update(coverage.check(asked, answer, [k for k in last.split("+") if k]))
         got = call_tool(review_answer, args, config).artifact
-        return {"answer_text": got["text"], "review": got["review"],
+        made = {"answer_text": got["text"], "review": got["review"],
                 "trace": step(state, "review", "pass" if got["ok"] else "fixed", "code", got["thought"])}
+        if key_judge is not None and answer.outcome == "answered":  # 12/3 QA: 화면의 핵심 수치(질문이 묻는 값 하나)
+            asked = state.get("resolved_question") or state["question"]
+            key = call_tool(pick_key_fact, {"question": asked, "answer": answer.model_dump(mode="json")}, config).artifact
+            made["key_fact_id"] = key["fact_id"]
+            made["trace"] = [*made["trace"], {"step": "key_fact", "action": key["fact_id"] or "first", "by": key["by"],
+                                              "thought": key["thought"]}]
+        return made
 
     def finalize_node(state: AgentState, config: RunnableConfig) -> dict:
         """outcome과 답 메시지를 정한다. 답한 표는 다음 턴의 "그 표"(active_table)가 되고, 해석된 질문과 차트 데이터는

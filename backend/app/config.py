@@ -359,6 +359,26 @@ def agent_rewriter():
     return Judge(ChatOpenAI(model=model, api_key=key, base_url=base_url, temperature=0, timeout=30, max_retries=1))
 
 
+def agent_key_fact():
+    """12/3 QA: the judge that picks, among the numbers an answer cites, the one the question asks for (the card's 핵심
+    수치): AGENT_KEY_FACT off | on (default off) on the light judge KEY_FACT_MODEL / KEY_FACT_BASE_URL / KEY_FACT_API_KEY (the
+    8B, served as qwen3-8b on the GPU server's port 8004; thinking off; no KEY_FACT_API_KEY = STAGE2_API_KEY, the same vLLM
+    key). Its own names, not AGENT_MODEL: an older image read AGENT_MODEL for every step judgment. None when off, or
+    on without a model and base URL: the screen then shows the first cited number."""
+    if _choice("AGENT_KEY_FACT", "off", ("off", "on")) == "off":
+        return None
+    model, base_url = _env("KEY_FACT_MODEL"), _env("KEY_FACT_BASE_URL")
+    if not model or not base_url:
+        return None
+    from langchain_openai import ChatOpenAI
+
+    from kosis_agent.graph.react import Judge
+
+    key = _env("KEY_FACT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # the 8B and the 27B share one vLLM key
+    return Judge(ChatOpenAI(model=model, base_url=base_url, api_key=key, temperature=0, timeout=15, max_retries=1,
+                            extra_body={"chat_template_kwargs": {"enable_thinking": False}}))
+
+
 def agent_judge():
     """T3-03 step judge on the stage 2 server's model (T3-95: the 27B Qwen, STAGE2_MODEL / STAGE2_BASE_URL /
     STAGE2_API_KEY, thinking off). AGENT_MODEL / AGENT_BASE_URL (the light 8B judge) are no longer read.

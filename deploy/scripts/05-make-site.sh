@@ -27,6 +27,8 @@ patches:
       - { op: replace, path: $E/2/value, value: "http://$GPU_IP:8002" }
       - { op: test,    path: $E/3/name,  value: RERANK_URL }
       - { op: replace, path: $E/3/value, value: "http://$GPU_IP:8003" }
+      - { op: test,    path: $E/8/name,  value: KEY_FACT_BASE_URL }
+      - { op: replace, path: $E/8/value, value: "http://$GPU_IP:8004/v1" }
   - target: { kind: Deployment, name: kosis-admin }
     patch: |
       - { op: test,    path: $E/0/name,  value: ADMIN_PUBLIC_ORIGIN }

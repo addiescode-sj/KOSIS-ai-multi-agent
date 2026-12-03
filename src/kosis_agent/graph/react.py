@@ -73,11 +73,23 @@ class RewriteStep(BaseModel):
     question: str = Field(description="검색에 쓸 한 문장 질문. 주어진 문장에 있는 낱말·숫자·지역만 쓴다")
 
 
+class YearBasis(BaseModel):
+    """질문에 없던 연도를 재작성이 새로 쓴 근거(12/3, T3-104): 기준 연도가 있는 말(base)과 그것을 옮긴 질문의 말(phrase).
+    해석은 모델이 하고, 코드(queries.broken)는 base의 연도가 원문 · 직전 질문에 있는지와 phrase가 이번 질문에 그대로
+    있는지만 본다("한 살 어린", "3년 뒤", "그 이듬해" 같은 표현을 규칙으로 다 덮지 않는다)."""
+    year: int = Field(description="새로 쓴 연도(네 자리)")
+    base: str = Field(description="기준이 된 말. 원문이나 직전 질문에 있는 연도를 담은 그대로의 말(예: 2005년생)")
+    phrase: str = Field(description="그 연도로 옮긴 이번 질문의 말 그대로(예: 한 살 어린)")
+
+
 class QueriesStep(BaseModel):
     """T3-72: 한 번의 호출이 검색용·계산용 문장을 같이 낸다. null은 "원문이 이미 충분하다"는 뜻이다."""
     thought: str = Field(description="지표 · 지역 · 기간 · 조건을 차례로 뽑고, 상대 시점이 있으면 연도 계산을 적은 한 줄")
     search_query: str | None = Field(default=None, description="통계표 검색에 쓸 한 문장. 원문 그대로면 null")
     calc_query: str | None = Field(default=None, description="계산 규칙이 읽을 한 문장. 원문 그대로면 null")
+    years: list[YearBasis] = Field(
+        default_factory=list,
+        description="두 문장에 질문에 없던 연도를 새로 썼을 때만: 연도마다 근거 하나. 없으면 []")
 
     @field_validator("search_query", "calc_query", mode="before")
     @classmethod
@@ -86,6 +98,20 @@ class QueriesStep(BaseModel):
         if isinstance(value, str) and value.strip().lower() in ("", "null", "none"):
             return None
         return value
+
+    @field_validator("years", mode="before")
+    @classmethod
+    def _years(cls, value):
+        """근거 목록에서 형식이 맞는 것만 남긴다(하나가 틀려도 판단 전체를 버리지 않는다. 남지 않은 연도는 검사가 버린다)."""
+        if not isinstance(value, list):
+            return []
+        kept = []
+        for item in value:
+            try:
+                kept.append(YearBasis.model_validate(item))
+            except ValidationError:
+                continue
+        return kept
 
 
 class QueriesPartsStep(QueriesStep):
@@ -134,6 +160,11 @@ class PlanStep(BaseModel):
     @classmethod
     def _tables(cls, v):
         return [] if v is None else v
+
+
+class KeyFactStep(BaseModel):
+    thought: str = Field(description="판단 근거 한 줄")
+    fact: int = Field(description="질문이 묻는 값의 번호(목록의 [번호])")
 
 
 def parse_step(text: str, model: type[BaseModel]) -> BaseModel:
@@ -221,6 +252,13 @@ class Judge:
             f"N년 전 → {y}에서 N을 뺀 연도. 두 자리 연도는 네 자리로 쓴다(95년 → 1995년, 05년 → 2005년).\n"
             "- \"작년 대비\", \"전년 대비\"처럼 비교 기준으로 쓰인 말과 \"최근\", \"요즘\", \"지금까지\", \"현재까지\"는 "
             "연도로 바꾸지 않고 그대로 둔다(끝 시점은 표의 최신 시점이다).\n"
+            "- 질문에 숫자로 쓴 연도(X) 하나와 비교 말만 있고 다른 쪽 시점이 없으면(\"2008년에 비해 늘었어\", \"2010년 대비\", "
+            "\"2000년보다\") 다른 쪽은 표의 최신 시점이다. 연도를 지어 넣지 말고 두 문장 모두 \"X년 이후\"로 쓴다. "
+            "\"작년 대비\" 같은 상대 시점 비교는 이 규칙이 아니다(위 규칙대로 그대로 둔다).\n"
+            "- 질문의 말이 원문이나 직전 질문의 연도를 기준으로 시점을 옮기면(\"한 살 어린\", \"3년 뒤\", \"그 이듬해\") 그 연도를 "
+            "계산해 쓰고, years에 연도마다 {\"year\": 새 연도, \"base\": 기준 연도가 든 말 그대로, \"phrase\": 옮긴 질문의 말 그대로}를 "
+            "적는다. 나이로 옮기면 출생연도는 반대로 움직인다(N살 어리면 N년 늦게, N살 많으면 N년 일찍 태어남). "
+            "오늘 기준 상대 시점(올해·작년·N년 전)과 두 자리 연도는 years에 적지 않는다. 새 연도가 없으면 years는 [].\n"
             "- 지역 이름은 질문에 쓰인 그대로 둔다. 오타는 고친다. 고칠 것이 없으면 그 문장은 null로 둔다.\n"
             "search_query (표 검색용): 조사 없이 낱말을 나열한 한 문장, 명사로 끝낸다. 순서는 "
             "\"연도 + 지역(또는 시도별·시군구별) + 조건 + 지표\". 인사말 · 부탁하는 말 · 군말은 뺀다. "
@@ -244,9 +282,17 @@ class Judge:
             "{\"thought\": \"지표 둘: 혼인 건수, 이혼 건수. 지역 서울, 기간 2022년, 연산 혼인÷이혼\", "
             "\"search_query\": \"2022년 서울 혼인 건수 이혼 건수\", "
             "\"calc_query\": \"2022년 서울 혼인 건수는 이혼 건수의 몇 배인가요?\"}\n"
+            "질문: 2010년에 비해 부산 사망자 수 얼마나 늘었어?\n"
+            "{\"thought\": \"지표 사망자 수, 지역 부산, 기간 2010년과 표의 최신 시점(끝 연도는 말하지 않음), 증감\", "
+            "\"search_query\": \"2010년 이후 부산 사망자 수\", "
+            "\"calc_query\": \"2010년 이후 부산 사망자 수는 얼마나 늘었나요?\"}\n"
             "직전 질문: 2020년 서울 65세 이상 인구\n질문: 부산은?\n"
             "{\"thought\": \"이어 묻는 말. 지역만 부산으로 바뀜. 지표 인구, 기간 2020년, 조건 65세 이상은 직전 질문에서\", "
             "\"search_query\": \"2020년 부산 65세 이상 인구\", \"calc_query\": \"2020년 부산 65세 이상 인구는 몇 명인가요?\"}\n"
+            "직전 질문: 2015년 대구 혼인 건수\n질문: 그 2년 뒤는?\n"
+            "{\"thought\": \"이어 묻는 말. 기간만 2015년에서 2년 뒤=2017년. 지표 혼인 건수, 지역 대구는 직전 질문에서\", "
+            "\"search_query\": \"2017년 대구 혼인 건수\", \"calc_query\": \"2017년 대구 혼인 건수는 몇 건인가요?\", "
+            "\"years\": [{\"year\": 2017, \"base\": \"2015년\", \"phrase\": \"2년 뒤\"}]}\n"
             "질문: 2015년 경기도 여자 미혼 인구\n"
             "{\"thought\": \"이미 검색·계산에 쓸 수 있는 문장\", \"search_query\": null, \"calc_query\": null}")
         # 직전 질문이 없을 때도 "없음"을 적는다. 빼면 27B가 마지막 예시 질문을 직전 질문으로 읽었다(관리자 사례 9df885ce…)
@@ -275,6 +321,22 @@ class Judge:
                 "{\"thought\": \"따로 답할 질문 둘\", \"route\": \"decompose\", \"tables\": []}")
         shown = "\n\n".join(f"[{i}] {card}" for i, card in enumerate(cards, 1))
         return self._ask(PlanStep, task, f"질문: {question}\n\n후보 통계표:\n{shown}")
+
+    def key_fact(self, question: str, cards: list[str]) -> KeyFactStep:
+        """12/3 핵심 수치(QA): 답이 인용한 숫자들(번호 순 카드) 가운데 질문이 묻는 값 하나의 번호를 고른다.
+        숫자를 쓰거나 고치지 않는다. 결과는 화면의 핵심 수치로만 쓰인다(답 문장·계산은 그대로)."""
+        task = ("질문과 답이 인용한 숫자 목록(번호, 그 숫자를 설명하는 말, 값)을 보고, 사용자가 이 질문으로 알고 싶은 값 하나의 "
+                "번호를 fact에 쓴다.\n"
+                "- 합계·차이·비중·증감·몇 배처럼 계산한 값을 물으면 그 계산 결과를 고른다.\n"
+                "- \"어디가 더 많아\", \"가장 높은 곳\"처럼 어느 쪽인지를 물으면 고른 쪽(가장 크거나 작은 쪽)의 값을 고른다. "
+                "차이나 2등 값이 아니다.\n"
+                "- 한 시점의 값을 묻고 비교는 덧붙인 것이면 그 시점의 값을 고른다.\n"
+                "예: 질문 \"2006년 출생아 수는 2005년보다 얼마나 늘었어?\", [1] 2005년 438,707명 [2] 2006년 451,759명 "
+                "[3] 차이 13,052명 → {\"thought\": \"증가량을 물음\", \"fact\": 3}\n"
+                "예: 질문 \"남자와 여자 중 어디가 더 많아?\", [1] 남자 49명 [2] 여자 38명 [3] 차이 11명 → "
+                "{\"thought\": \"더 많은 쪽인 남자의 값\", \"fact\": 1}")
+        shown = "\n".join(f"[{i}] {card}" for i, card in enumerate(cards, 1))
+        return self._ask(KeyFactStep, task, f"질문: {question}\n\n답이 인용한 숫자:\n{shown}")
 
 
 def safe(call: Callable[[], BaseModel]) -> BaseModel | None:
