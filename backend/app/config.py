@@ -37,6 +37,18 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     table (off | values | full, default off)
     STAT_ASK_KIND                                   T3-87: an ordinal in a category's name asks for no ranking, and a rate asked and
                                                     not computed goes to the model's plan (off | label | full, default off)
+    STAT_MULTI_MODE                                 T3-99 D3: plan (default) | per_table: phase 1 answers a several-table
+                                                    question table by table and code computes the linking formula
+    STAT_ASK_SHAPE                                  T3-99: phase 1 rules read "X의 비율" as X's share and "A와 B 중
+                                                    어디가 더 ~" as a comparison (off | on, default off)
+    STAT_SINGLE_MODE                                T3-99 D3 one table: plan (default) | chain: phase 1 reads the values a
+                                                    one-table question needs one by one and code computes the linking formula
+    STAT_MULTI_NAMES                                T3-99 D1: phase 1 multi-table plan sees each table's names nearest to the
+                                                    question, and a code a table lacks comes back with its nearest names (off | on)
+    STAT_CONF_GATE                                  T3-100 G0: phase 1 doubts a rules' plan that leaves out a word only labels
+                                                    hold, or reads a rate of one group of ages as a multiple (off | on, default off)
+    STAT_PLAN_SHAPE                                 T3-95: phase 1 checks the shape of a plan's answer against the question
+                                                    (ranking category, comparison, difference, share; off | on, default off)
     STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
@@ -213,13 +225,19 @@ def stat_policy() -> PlanPolicy | None:
     policy = PlanPolicy(confidence=_choice("STAT_CONFIDENCE", "off", ("off", "note", "model", "model_wide")),
                         fallback=_choice("STAT_FALLBACK", "chatbot", ("chatbot", "refuse")),
                         plan_layout=_choice("STAT_PLAN_LAYOUT", "v1", ("v1", "v2", "v3", "v4")), plan_llm=stat_plan_llm(),
-                        group_sum=_choice("STAT_GROUP_SUM", "off", switch),
+                        group_sum=_choice("STAT_GROUP_SUM", "off", ("off", "on", "chain")),
                         fill_log=_choice("STAT_FILL_LOG", "off", switch), today=stat_today(),
                         rank_totals=_choice("STAT_RANK_TOTALS", "off", switch),
                         cond_fill=_choice("STAT_COND_FILL", "off", ("off", "values", "full")),
                         ask_kind=_choice("STAT_ASK_KIND", "off", ("off", "label", "full")),
                         json_plan=_choice("STAT_JSON_PLAN", "off", ("off", "shadow", "fallback", "first")),
-                        json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")))
+                        json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")),
+                        plan_shape=_choice("STAT_PLAN_SHAPE", "off", switch),
+                        conf_gate=_choice("STAT_CONF_GATE", "off", switch),
+                        multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
+                        multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
+                        single_mode=_choice("STAT_SINGLE_MODE", "plan", ("plan", "chain")),
+                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch))
     return None if policy == PlanPolicy() else policy
 
 
