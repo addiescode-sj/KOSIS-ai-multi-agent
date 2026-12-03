@@ -151,7 +151,8 @@ BUSY = {409: {"description": "회원 대화의 앞 질문에 답하는 중", "mo
 def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
     """The graph and the tools its nodes call, over one phase 2 SearchModule (loaded once). checkpointer None = an
     in-memory one (evaluation); the service passes get_checkpointer()."""
-    from backend.app.config import (agent_composite, agent_config, agent_judge, agent_multi_search, agent_prefetch,
+    from backend.app.config import (agent_composite, agent_config, agent_judge, agent_key_fact, agent_multi_search,
+                                    agent_prefetch,
                                     agent_rewrite, agent_rewriter, agent_steps, interpreter_llm, splitter_llm,
                                     stat_policy)
     from backend.app.search_open import open_search
@@ -165,7 +166,7 @@ def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
                         splitter=splitter_llm(cfg), judge=agent_judge(), steps=agent_steps(),
                         prefetch=agent_prefetch(), rewriter=agent_rewriter(), rewrite_mode=agent_rewrite(),
                         stat_policy=policy, multi_search=agent_multi_search(),
-                        composite=agent_composite())
+                        composite=agent_composite(), key_judge=agent_key_fact())
     tools = [make_search_tables_tool(search),
              make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval, policy=policy),
              make_chart_tool()]

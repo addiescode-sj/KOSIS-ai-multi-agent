@@ -41,6 +41,16 @@ test("the headline is the first cited fact as phase 1 computed it, never on a re
   expect(headline(parse(symbol))).toBeNull(); // a symbol cell has no number to show
 });
 
+test("the headline is the fact the backend picked when the answer cites it, else the first cited fact", () => {
+  const two = structuredClone(ANSWERED);
+  const first = two.stat_answer.result.facts[0];
+  two.stat_answer.result.facts.push({ ...first, id: "share", value: 11.68, unit: "%", period: null as never });
+  two.stat_answer.parts.push({ kind: "fact", fact_id: "share" } as never);
+  expect(headline(parse({ ...two, key_fact_id: "share" }))).toMatchObject({ raw: 11.68, unit: "%" });
+  expect(headline(parse(two))).toMatchObject({ raw: 100 }); // nothing picked: the first cited number, as before
+  expect(headline(parse({ ...two, key_fact_id: "not-cited" }))).toMatchObject({ raw: 100 });
+});
+
 test("display keeps a derived fact's rounding and a source cell's digits", () => {
   expect(formatValue({ value: 230028, round: null })).toBe("230,028");
   expect(formatValue({ value: 0.72, round: null })).toBe("0.72");

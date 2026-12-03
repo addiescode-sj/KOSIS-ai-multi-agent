@@ -50,14 +50,36 @@ def relative_years(source: str, today: date) -> set[int]:
     return out
 
 
+def _bare(text: str) -> str:
+    return re.sub(r"\s+", "", text or "")
+
+
+def grounded(years, source: str, previous: str | None) -> list:
+    """재작성이 근거(react.YearBasis)를 밝힌 새 연도 가운데 근거가 확인되는 것(12/3, T3-104).
+
+    해석("한 살 어린" → 2006)은 모델이 한다. 코드는 근거만 본다: base가 원문이나 직전 질문에 그대로 있고 그 안의 연도가
+    하나 이상이며, phrase가 이번 질문(source)에 그대로 있을 것. 계산 자체(2005 → 2006)는 확인하지 않는다."""
+    texts = (_bare(source), _bare(previous or ""))
+    out = []
+    for basis in years or ():
+        base, phrase = _bare(getattr(basis, "base", "")), _bare(getattr(basis, "phrase", ""))
+        if not base or not phrase or not YEAR.search(base):
+            continue
+        if any(base in t for t in texts) and phrase in texts[0]:
+            out.append(basis)
+    return out
+
+
 def _consumed(source: str) -> set[str]:
     """연도로 바뀌면서 사라져도 되는 원문 숫자: 'N년 전'의 N, 두 자리 연도."""
     return set(_YEARS_AGO.findall(source)) | set(_TWO_DIGIT.findall(source))
 
 
 def broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], today: date, kind: Kind,
-           previous: str | None = None) -> str | None:
+           previous: str | None = None, years=None) -> str | None:
     """재작성 문장 text가 원문 source의 조건을 지키지 못한 이유(코드 이름). 지켰으면 None.
+
+    years = 재작성이 밝힌 새 연도의 근거(react.YearBasis 목록). 근거가 확인된 연도는 새로 나와도 되고, 그 근거 말의 숫자("2년 뒤"의 2)는 사라져도 된다(grounded).
 
     previous = 직전 질문(멀티턴). 이어 묻는 말은 직전 질문의 연도 · 숫자 · 지역을 가져올 수 있으므로 "새로 나와도 되는 것"에
     직전 질문의 것을 더한다. "빠지면 안 되는 것"은 이번 질문(source)의 것만 본다(이번 질문이 직전 조건을 바꿀 수 있다).
@@ -73,12 +95,15 @@ def broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], today
     if not text or "\n" in text or len(text) > 2 * (len(source) + len(before)) + 10:
         return "form"
     allowed = relative_years(source, today) | relative_years(before, today) | set(map(int, YEAR.findall(before)))
+    bases = grounded(years, source, previous)
+    allowed |= {int(b.year) for b in bases}
     src_years, new_years = set(map(int, YEAR.findall(source))), set(map(int, YEAR.findall(text)))
     if not src_years <= new_years or not new_years - src_years <= allowed:
         return "year"
     src_nums, new_nums = set(re.findall(r"\d+", source)), set(re.findall(r"\d+", text))
     may_add = {str(y) for y in allowed} | set(re.findall(r"\d+", before))
-    if not src_nums - _consumed(source) <= new_nums or not new_nums - src_nums <= may_add:
+    consumed = _consumed(source) | {n for b in bases for n in re.findall(r"\d+", b.phrase)}  # "2년 뒤"의 2
+    if not src_nums - consumed <= new_nums or not new_nums - src_nums <= may_add:
         return "number"
     src_regions, new_regions = set(parse(source).regions), set(parse(text).regions)
     if not src_regions <= new_regions or not new_regions - src_regions <= (set(parse(before).regions) if before else set()):
@@ -97,7 +122,7 @@ MAX_PARTS = 3  # 실전 1이 한 번에 읽는 표 수 상한과 같다 (retriev
 
 
 def part_broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], today: date,
-                previous: str | None = None) -> str | None:
+                previous: str | None = None, years=None) -> str | None:
     """지표별 검색 문장 text가 원문 source에 없는 조건을 만들어 냈는가(이유 코드). 괜찮으면 None.
 
     지표별 문장은 원문의 일부만 담으므로 "빠지면 안 된다"는 검사는 하지 않고 "새로 생기면 안 된다"만 본다
@@ -108,6 +133,7 @@ def part_broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], 
     if not text or "\n" in text or len(text) > len(source) + len(before) + 10:
         return "form"
     allowed = relative_years(source, today) | relative_years(before, today) | set(map(int, YEAR.findall(before)))
+    allowed |= {int(b.year) for b in grounded(years, source, previous)}
     if not set(map(int, YEAR.findall(text))) - set(map(int, YEAR.findall(source))) <= allowed:
         return "year"
     may_add = {str(y) for y in allowed} | set(re.findall(r"\d+", before))
@@ -161,9 +187,11 @@ def rewrite_queries(question: str, *, judge: Judge | None, parse: Callable[[str]
                 "by": "none", "thought": "", **more}
     if parts:
         kept, why = checked_parts(getattr(got, "search_parts", None), question, parse=parse, today=today,
-                                  previous=previous)
+                                  previous=previous, years=getattr(got, "years", None))
         more = {"search_parts": kept, "parts_dropped": why}
-    search, search_why = _checked(got.search_query, question, parse=parse, today=today, kind="search", previous=previous)
-    calc, calc_why = _checked(got.calc_query, question, parse=parse, today=today, kind="calc", previous=previous)
+    search, search_why = _checked(got.search_query, question, parse=parse, today=today, kind="search", previous=previous,
+                                  years=getattr(got, "years", None))
+    calc, calc_why = _checked(got.calc_query, question, parse=parse, today=today, kind="calc", previous=previous,
+                              years=getattr(got, "years", None))
     return {"search_query": search, "calc_query": calc, "search_dropped": search_why, "calc_dropped": calc_why,
             "by": "llm", "thought": got.thought, **more}

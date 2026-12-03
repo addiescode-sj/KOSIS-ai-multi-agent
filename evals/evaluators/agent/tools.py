@@ -27,7 +27,8 @@ def _norm(value: Any) -> Any:
 
 
 STEP_TOOLS = frozenset({"classify_question", "rewrite_question", "retrieve_candidates", "review_answer",
-                        "rewrite_queries", "plan_tables"})  # rewrite_queries: T3-72 · plan_tables: T3-102
+                        "rewrite_queries", "plan_tables", "pick_key_fact"})
+# rewrite_queries: T3-72 · plan_tables: T3-102 · pick_key_fact: 12/3 핵심 수치(화면에만 쓰임, 숫자를 만들지 않음)
 OPTIONAL_TOOLS = STEP_TOOLS | {"search_tables"}
 
 

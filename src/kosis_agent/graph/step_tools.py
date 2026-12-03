@@ -31,7 +31,7 @@ from kosis_ai.schemas import Source
 from kosis_rag.parse.schemas import ParsedQuery
 
 STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries",
-                   "plan_tables")
+                   "plan_tables", "pick_key_fact")
 
 # T3-103: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
 UNVERIFIED_TEXT = "※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요."
@@ -222,6 +222,62 @@ def review(text: str, source: dict | None, numbers_verified: bool | None, chart_
     ok = checks["source"] and checks["chart"] and checks["numbers"] and checks["coverage"]
     thought = "" if ok else ", ".join(k for k in ("source", "chart", "numbers", "coverage") if not checks[k]) + " 보완"
     return {"text": text, "review": checks, "ok": ok, "thought": thought}
+
+
+def _shown(value: float, unit: str | None) -> str:
+    text = f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}".rstrip("0").rstrip(".")
+    return f"{text}{unit or ''}"
+
+
+def key_fact_cards(answer: dict) -> list[tuple[str, str]]:
+    """(fact id, 카드) — 답 문장이 인용한 숫자 fact를 나온 순서대로. 카드는 그 숫자 앞의 답 문장 조각(무엇의 값인지)과
+    값 · 단위, 계산한 값이면 '(계산)'. 값이 없는 칸(기호)은 뺀다. 숫자는 실전 1 fact 그대로이고 새로 만들지 않는다."""
+    facts = {f["id"]: f for f in (answer.get("result") or {}).get("facts") or []}
+    out, before = [], ""
+    for part in answer.get("parts") or []:
+        if part.get("kind") == "text":
+            before = part.get("text") or ""
+            continue
+        fact = facts.get(part.get("fact_id"))
+        if fact is None or fact.get("value") is None or any(fid == fact["id"] for fid, _ in out):
+            before = ""
+            continue
+        said = before.strip().strip(",.·:(").strip()
+        said = said.rsplit("\n", 1)[-1].strip()
+        card = " ".join(x for x in (said, _shown(fact["value"], fact.get("unit")),
+                                    "(계산)" if fact.get("derivation") else "") if x)
+        out.append((fact["id"], card))
+        before = ""
+    return out
+
+
+def key_fact(question: str, answer: dict, *, judge: Judge | None) -> dict:
+    """핵심 수치로 보일 fact 하나(12/3 QA). 숫자가 하나면 그것, 둘 이상이면 판단 모델(가벼운 8B)이 번호를 고른다.
+    판단이 없거나 실패하거나 번호가 목록 밖이면 None(화면은 이전처럼 첫 숫자를 보인다)."""
+    cards = key_fact_cards(answer)
+    if not cards:
+        return {"fact_id": None, "by": "none", "thought": "인용한 숫자 없음"}
+    if len(cards) == 1:
+        return {"fact_id": cards[0][0], "by": "rule", "thought": "숫자 하나"}
+    got = safe(lambda: judge.key_fact(question, [c for _, c in cards])) if judge else None
+    if got is None:
+        return {"fact_id": None, "by": "none", "thought": "판단 없음 → 첫 숫자"}
+    if not 1 <= got.fact <= len(cards):
+        return {"fact_id": None, "by": "llm", "thought": f"번호 {got.fact}가 목록 밖 → 첫 숫자"}
+    return {"fact_id": cards[got.fact - 1][0], "by": "llm", "thought": got.thought}
+
+
+def make_pick_key_fact_tool(judge: Judge | None) -> BaseTool:
+    """pick_key_fact 툴(12/3 QA): 답이 인용한 숫자 가운데 질문이 묻는 값 하나. 결과와 artifact는 같은 dict다."""
+
+    @tool("pick_key_fact", response_format="content_and_artifact")
+    def pick_key_fact(question: str, answer: dict) -> tuple[dict, dict]:
+        """실전 1 답(answer: StatAnswer JSON)이 인용한 숫자 가운데 사용자가 이 질문으로 알고 싶은 값 하나의 fact id를
+        고른다(화면의 핵심 수치). 숫자·문장을 새로 만들거나 고치지 않는다. 고르지 못하면 fact_id는 None."""
+        out = key_fact(question, answer, judge=judge)
+        return out, out
+
+    return pick_key_fact
 
 
 def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], ParsedQuery],

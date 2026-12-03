@@ -17,8 +17,8 @@ from kosis_rag.parse.node import parse_query
 TODAY = date(2026, 11, 29)
 
 
-def check(text, source, kind="search", previous=None):
-    return broken(text, source, parse=parse_query, today=TODAY, kind=kind, previous=previous)
+def check(text, source, kind="search", previous=None, years=None):
+    return broken(text, source, parse=parse_query, today=TODAY, kind=kind, previous=previous, years=years)
 
 
 class FakeJudge:
@@ -53,6 +53,65 @@ def test_a_year_not_explained_by_the_question_is_dropped():
 def test_a_relative_word_used_as_a_comparison_base_is_not_converted():
     assert relative_years("2020년 서울 출생아 수 전년 대비 증감", TODAY) == set()
     assert check("2020년 서울 출생아 수 2025년 대비 증감", "2020년 서울 출생아 수 작년 대비 증감") == "year"
+
+
+def test_an_open_comparison_is_written_as_since_the_year_not_with_a_made_up_end_year():
+    """'X년에 비해 늘었어'의 다른 쪽은 표의 최신 시점이다. 재작성은 'X년 이후'로 쓰고(통과), 오늘 연도를 끝으로
+    지어 넣으면 버린다. 실전 2는 'X년 이후'를 시작 X · 끝 없음으로 읽는다(원문은 시작 = 끝 = X로 읽음)."""
+    source = "2010년에 비해 부산 사망자 수 얼마나 늘었어?"
+    assert check("2010년 이후 부산 사망자 수", source) is None
+    assert check("2010년 이후 부산 사망자 수는 얼마나 늘었나요?", source, kind="calc") is None
+    assert check("2010년 2026년 부산 사망자 수", source) == "year"
+    since, said = parse_query("2010년 이후 부산 사망자 수"), parse_query(source)
+    assert (since.period_start, since.period_end) == ("2010", None)
+    assert (said.period_start, said.period_end) == ("2010", "2010")
+
+
+def test_a_year_moved_from_the_previous_question_passes_only_with_a_basis_found_in_the_text():
+    """'한 살 어린'처럼 직전 연도를 옮긴 연도는 모델이 근거(base · phrase)를 밝히고 그 근거가 문장에 있을 때만 통과한다.
+    표현을 규칙으로 읽지 않고, 근거가 없거나 지어낸 근거면 지금처럼 버린다."""
+    from kosis_agent.graph.react import YearBasis
+
+    previous, source = "2005년생 출생아 수는 몇 명이야?", "그럼 한 살 어린 애들은 몇 명 태어났어?"
+    text = "2006년생 출생아 수"
+    good = [YearBasis(year=2006, base="2005년생", phrase="한 살 어린")]
+    assert check(text, source, previous=previous) == "year"  # 근거 없음
+    assert check(text, source, previous=previous, years=good) is None
+    assert check("2006년생 출생아 수는 몇 명인가요?", source, kind="calc", previous=previous, years=good) is None
+    made_up = [YearBasis(year=2006, base="2001년생", phrase="한 살 어린")]  # 기준 연도가 어디에도 없음
+    off_question = [YearBasis(year=2006, base="2005년생", phrase="두 살 많은")]  # 질문에 없는 말
+    no_year = [YearBasis(year=2006, base="애들", phrase="한 살 어린")]  # 기준에 연도가 없음
+    for years in (made_up, off_question, no_year):
+        assert check(text, source, previous=previous, years=years) == "year"
+    assert check("2006년생 2030년 출생아 수", source, previous=previous, years=good) == "year"  # 근거 없는 연도가 또 있음
+
+
+def test_the_rewrite_passes_the_stated_bases_to_the_check():
+    from kosis_agent.graph.react import YearBasis
+
+    step = QueriesStep(thought="", search_query="2017년 대구 혼인 건수", calc_query=None,
+                       years=[{"year": 2017, "base": "2015년", "phrase": "2년 뒤"}, {"year": "x"}])
+    assert step.years == [YearBasis(year=2017, base="2015년", phrase="2년 뒤")]  # 형식이 틀린 근거만 빠진다
+    got = rewrite_queries("그 2년 뒤는?", judge=FakeJudge(step), parse=parse_query, today=TODAY,
+                          previous="2015년 대구 혼인 건수")
+    assert got["search_query"] == "2017년 대구 혼인 건수" and got["search_dropped"] is None
+
+
+def test_the_rewrite_prompt_says_an_open_comparison_becomes_since_the_year():
+    """판단 모델에게 주는 규칙과 예가 프롬프트에 있다(Qwen 응답 자체는 온라인 확인: plans/T3-104.md)."""
+    from kosis_agent.graph import react
+
+    class Capture(react.Judge):
+        def __init__(self):
+            self.task = None
+
+        def _ask(self, model, task, human):
+            self.task = task
+            return model(thought="", search_query=None, calc_query=None)
+
+    judge = Capture()
+    judge.rewrite_queries("2010년에 비해 부산 사망자 수 얼마나 늘었어?", TODAY)
+    assert "X년 이후" in judge.task and "2010년 이후 부산 사망자 수" in judge.task
 
 
 def test_the_year_before_last_is_not_read_as_last_year_compared():
