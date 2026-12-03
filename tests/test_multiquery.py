@@ -172,6 +172,21 @@ def test_a_sum_request_calls_combine_values():
     assert chat_result(state).answer.endswith("두 값의 계산 결과(합): 1,234명")
 
 
+def test_each_answered_part_is_reviewed_for_its_source_line_and_numbers():
+    """T3-103: multi answers go through the same code review as one-table answers (source line, unverified numbers)."""
+    from kosis_agent.graph.step_tools import UNVERIFIED_TEXT
+
+    bare = answered("101_DT_BIRTH").answer.model_copy(update={"text": "101_DT_BIRTH: 100명"})
+    model = StatAnswer(outcome="answered", text=answered("110_TX_FOREIGN").answer.text, result=StatResult(),
+                       parts=[{"kind": "text", "text": "100명"}], source=source("110_TX_FOREIGN"), numbers_origin="model")
+    search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH"})
+    stat = Stat({"101_DT_BIRTH": StatOutput(answer=bare), "110_TX_FOREIGN": StatOutput(answer=model)})
+    state = run(search, stat, "2024년 경기도 출생아 수와 외국인주민 수 알려줘")
+    birth, foreign = state["sub_results"]
+    assert birth["text"].endswith(f"출처: {source('101_DT_BIRTH').citation()}")
+    assert UNVERIFIED_TEXT in foreign["text"] and UNVERIFIED_TEXT not in birth["text"]
+
+
 # ---------------------------------------------------------------- T3-101: follow-ups of a multi-query turn
 FIRST = "2024년 경기도 출생아 수와 외국인주민 수 알려줘"
 

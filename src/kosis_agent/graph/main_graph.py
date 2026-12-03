@@ -9,7 +9,8 @@
                 ├─(multi: 하위 질문 둘 이상)→ multi ─(같은 표)→ chart → review → finalize
                 │                                    └─(표가 다름)────────────────────────→ finalize
                 ├─(reuse: 지시어·이월)→ statistics
-                └─(search)→ candidates → search ─(gate 거절 no_item · 재작성 전 · 판단 켜짐)→ rewrite → candidates (1회)
+                └─(search)→ candidates → search ─(gate 거절 no_item · 재작성 전 · 판단 켜짐)→ rewrite → candidates (1회.
+                               │    다시 쓴 문장이 원문과 같거나 불충분이면 → finalize(원래 거절), T3-103)
                                ├─(gate 거절 · 넘길 표 없음 = 답할 수 없음)→ finalize (툴 추가 호출 없음)
                                └─(답할 수 있음)→ statistics ─(답함)→ chart → review → finalize
                                                    ├─(표 불일치 · 예산 남음)→ statistics
@@ -270,6 +271,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         """Action Input = 검색에 쓸 한 문장(rewrite_question 툴, T3-70). 원문·이전 문장 낱말만(grounded).
         옵션 B면 툴이 충분성도 판단한다."""
         args = {"source": state["rewrite_source"], "feedback": state.get("rewrite_feedback")}
+        if state.get("researched"):  # T3-103: 검색 거절 뒤 재작성이 원문 그대로면 같은 검색을 다시 돌지 않는다
+            args["original"] = state["question"]
         got = call_tool(rewrite_question, args, config).artifact
         trace = step(state, "rewrite", "rewrite", got["by"], got["thought"])
         update = {"resolved_question": got["question"], "rewritten": True, "rewrite_tries": state.get("rewrite_tries", 0) + 1}
@@ -277,12 +280,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                       "thought": got["sufficiency_thought"]})
         if got["sufficiency"] == "sufficient":
             return {**update, "intent": "search", "trace": trace}
+        if got["sufficiency"] == "same":  # after_rewrite가 finalize로 보내고, finalize는 원래 검색의 거절로 끝낸다
+            return {**update, "intent": "rewrite", "trace": trace}
         return {**update, "intent": "rewrite", "missing": got["missing"],
                 "rewrite_feedback": f"불충분: {got['sufficiency_thought']}", "trace": trace}
 
     def after_rewrite(state: AgentState) -> str:
         if state["intent"] == "search":
             return "candidates"
+        if state.get("researched"):  # T3-103: 검색 거절 뒤 재작성은 한 번뿐. 원문 그대로·불충분이면 거절로 끝낸다
+            return "finalize"
         return "rewrite" if state["rewrite_tries"] < MAX_REWRITES else "finalize"
 
     def candidates_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -337,11 +344,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         return "finalize"  # 답할 수 없음: 툴을 더 부르지 않고 끝낸다
 
     def research_node(state: AgentState) -> dict:
-        """검색 거절 Observation을 재작성 입력으로 넘긴다(재작성 → 재검색 1회)."""
+        """검색 거절 Observation을 재작성 입력으로 넘긴다(재작성 → 재검색 1회).
+        후보 표 이름은 넣지 않는다(T3-103: 재작성은 원문 낱말만 쓸 수 있고, 표 이름을 주면 형제 표로 끌린다, KOS-192)."""
         out = state["search"]
-        names = ", ".join(t.table_name for t in out.candidates[:3]) or "없음"
         return {"rewrite_source": f"질문: {state['question']}", "rewrite_tries": 0, "researched": True,
-                "rewrite_feedback": f"검색 결과 맞는 표 없음({out.refusal_reason}). 가까운 후보: {names}"}
+                "rewrite_feedback": f"검색 결과 맞는 표 없음({out.refusal_reason})"}
 
     def next_table(state: AgentState) -> str | None:
         """다음에 실전 1에 넘길 표 키. 지시어 턴은 직전 표 하나만 쓴다(사용자가 가리킨 표를 몰래 바꾸지 않음)."""
@@ -394,8 +401,14 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             answer = stat.answer
             reason = answer.refusal.reason if answer.refusal else None
             attempts.append({"key": key, "outcome": answer.outcome, "reason": reason})
+            text = answer.text
+            if answer.outcome == "answered":  # T3-103: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
+                args = {"text": text, "source": answer.source.model_dump(mode="json") if answer.source else None,
+                        "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
+                        "chart_drawn": False, "chart_available": False}
+                text = call_tool(review_answer, args, config).artifact["text"]
             results.append({"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
-                            "text": answer.text, "answer": answer.model_dump(mode="json")})
+                            "text": text, "answer": answer.model_dump(mode="json")})
             if answer.outcome == "answered":
                 last = (stat, key, question)
         combined = None
@@ -474,7 +487,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         """코드 검수(review_answer 툴, T3-70): 답이 chatTemplate(실전 1 답 + 출처 줄)을 따르는가, 요청한 차트가 그려졌는가."""
         answer = state["stat"].answer
         args = {"text": answer.text, "source": answer.source.model_dump(mode="json") if answer.source else None,
-                "numbers_verified": answer.numbers_verified, "chart_drawn": state.get("chart") is not None,
+                "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
+                "chart_drawn": state.get("chart") is not None,
                 "chart_available": state["stat"].chart is not None}
         got = call_tool(review_answer, args, config).artifact
         return {"answer_text": got["text"], "review": got["review"],
@@ -487,7 +501,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         search_steps.settle(config)
         if state.get("intent") == "template":
             return {"outcome": "refused", "messages": [AIMessage(TEMPLATES[state["template"]])]}
-        if state.get("intent") in ("clarify", "rewrite"):  # 이해 단계 되묻기 · 재작성 2회 불충분
+        # 이해 단계 되묻기 · 재작성 2회 불충분. 검색 거절 뒤 재작성(researched)은 되묻기가 아니라 아래 검색 거절로 끝낸다(T3-103)
+        if state.get("intent") in ("clarify", "rewrite") and not state.get("researched"):
             return {"outcome": "clarify", "pending_clarify": state["question"],
                     "messages": [AIMessage(clarify_text(state.get("missing") or []))]}
         stat: StatOutput | None = state.get("stat")
