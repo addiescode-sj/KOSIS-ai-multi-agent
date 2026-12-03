@@ -49,6 +49,24 @@ def together_keys(out: SearchOutput | None) -> list[str]:
     return keys
 
 
+def operand_keys(out: SearchOutput | None, part_lists: list[list[str]]) -> list[str]:
+    """지표(피연산자)마다 표 하나씩, 2~3개면 그 목록, 아니면 [] (T3-100).
+
+    part_lists = 지표별 검색의 후보 키 목록(search_steps.merge가 기록). 2차 리랭커 결과의 순서(picked → candidates) 안에서
+    지표마다 그 지표 목록에 든 가장 앞선 표를 고른다. 표 키는 실전 2 결과 안에서만 나온다(표 ID 보존 원칙).
+    한 지표라도 고르지 못하면 [](덜 찾은 표로 다중 표 계산을 시도하지 않음)."""
+    if out is None or out.route != "found" or not 2 <= len(part_lists) <= MAX_TOGETHER:
+        return []
+    ranked = list(dict.fromkeys(c.key for c in [*out.picked, *out.candidates]))
+    chosen: list[str] = []
+    for part in part_lists:
+        key = next((k for k in ranked if k in part and k not in chosen), None)
+        if key is None:
+            return []
+        chosen.append(key)
+    return chosen
+
+
 def stream_search(search: Any, question: str) -> SearchOutput:
     """실전 2 검색 그래프 전체를 한 번 돈다. 노드가 끝날 때마다 (노드 이름, trace 항목)을 stream writer로 내보낸다."""
     writer = stream_writer()

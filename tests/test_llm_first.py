@@ -40,7 +40,7 @@ def test_relative_year_is_computed_by_code_before_the_llm():
 def test_measure_change_searches_again_with_the_carried_sentence():
     llm = FakeLLM(LLMReading(standalone_question="2024년 서울 사망자 수 알려줘", use_previous_table=False))
     out = classify("사망자 수는?", PREV, "T", None, judge=None, parse=parse_query, interpreter="llm", llm=llm,
-                   splitter=None, steps="b", regions_of=None)
+                   regions_of=None)
     assert (out["reused_table"], out["resolved_question"]) == (False, "2024년 서울 사망자 수 알려줘")
     assert out["trace"][-1]["action"] == "search_again" and out["trace"][-1]["by"] == "llm"
 
@@ -87,14 +87,14 @@ def test_clarify_with_a_measure_word_goes_to_search():
             return UnderstandStep(thought="범위 모름", action="clarify", missing=["지역", "기간"])
 
     out = classify("인구", None, None, None, judge=Judge(), parse=parse_query, interpreter="llm", llm=None,
-                   splitter=None, steps="a", regions_of=None)
+                   regions_of=None)
     assert out["intent"] == "search" and out["trace"][-1]["thought"] == "지표 낱말이 있는 clarify → 검색"
     out = classify("통계 좀 보여줘", None, None, None, judge=Judge(), parse=parse_query, interpreter="llm", llm=None,
-                   splitter=None, steps="a", regions_of=None)
+                   regions_of=None)
     assert out["intent"] == "clarify"
     # a spelled-out question without a measure word searches too (the gate refuses when no table fits)
     out = classify("해외로 나가서 안 돌아오는 사람이 얼마나 돼?", None, None, None, judge=Judge(), parse=parse_query,
-                   interpreter="llm", llm=None, splitter=None, steps="a", regions_of=None)
+                   interpreter="llm", llm=None, regions_of=None)
     assert out["intent"] == "search" and out["trace"][-1]["thought"] == "풀어 쓴 질문의 clarify → 검색"
 
 

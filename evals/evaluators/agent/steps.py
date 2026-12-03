@@ -26,6 +26,11 @@ def classify_result(calls: list[dict]) -> dict | None:
     return next((_result(c) for c in reversed(calls) if c.get("name") == "classify_question"), None)
 
 
+def plan_result(calls: list[dict]) -> dict | None:
+    """The turn's (last) plan_tables result (T3-102), or None."""
+    return next((_result(c) for c in reversed(calls) if c.get("name") == "plan_tables"), None)
+
+
 def wasted_candidates(calls: list[dict]) -> int:
     """retrieve_candidates calls whose question no search_tables call of the turn picked from."""
     searched = {(c.get("args") or {}).get("question") for c in calls if c.get("name") == "search_tables"}
@@ -36,7 +41,8 @@ def step_record(calls: list[dict]) -> dict:
     counts = Counter(c["name"] for c in calls if c.get("name") in STEP_TOOLS)
     decided = classify_result(calls)
     return {"step_calls": dict(counts), "wasted_candidates": wasted_candidates(calls),
-            "classify_intent": decided.get("intent") if decided else None}
+            "classify_intent": decided.get("intent") if decided else None,
+            "plan_route": (plan_result(calls) or {}).get("route")}
 
 
 def step_labels(labels: TurnLabels | None, calls: list[dict], question: str, had_table: bool) -> TurnLabels | None:
@@ -49,5 +55,6 @@ def step_labels(labels: TurnLabels | None, calls: list[dict], question: str, had
                          chart_only=bool(decided.get("chart_only")),
                          resolved=decided.get("resolved_question") or question, question=question,
                          by=decided.get("interpreted_by") or "none")
-    return labels.model_copy(update={"reading": reading, "sub_questions": list(decided.get("sub_questions") or []),
-                                     "op": decided.get("combine_op")})
+    planned = plan_result(calls) or decided  # T3-102: the split is on plan_tables (older runs: on classify_question)
+    return labels.model_copy(update={"reading": reading, "sub_questions": list(planned.get("sub_questions") or []),
+                                     "op": planned.get("combine_op")})

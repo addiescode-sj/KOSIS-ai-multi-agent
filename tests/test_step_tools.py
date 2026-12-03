@@ -94,9 +94,10 @@ def test_a_multi_query_turn_retrieves_candidates_before_each_search():
     stat = Stat({"110_TX_FOREIGN": answered("110_TX_FOREIGN"), "101_DT_BIRTH": answered("101_DT_BIRTH")})
     (record,) = _run(build_graph(search, STAT_LLM, summarize=stat), "2024년 경기도 출생아 수와 외국인주민 수 알려줘")
     names = [c["name"] for c in record["calls"]]
-    assert names == ["classify_question", "retrieve_candidates", "search_tables", "retrieve_candidates",
-                     "search_tables", "summarize_stat", "review_answer", "summarize_stat", "review_answer"]  # T3-103
-    assert record["calls"][0]["result"]["sub_questions"] == search.questions  # the split is in the tool record
+    assert names == ["classify_question", "retrieve_candidates", "plan_tables", "retrieve_candidates", "search_tables",
+                     "retrieve_candidates", "search_tables", "summarize_stat", "review_answer", "summarize_stat",
+                     "review_answer"]  # T3-103 · T3-102: the plan step decides the split after the first candidates
+    assert record["calls"][2]["result"]["sub_questions"] == search.questions  # the split is in the plan tool record
 
 
 def test_labels_read_from_the_classify_record_match_the_state_labels():

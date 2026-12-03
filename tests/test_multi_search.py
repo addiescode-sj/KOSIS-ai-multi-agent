@@ -62,7 +62,7 @@ def test_rewrite_queries_adds_parts_only_when_asked():
 
 def steps_with(**lists):
     steps = SearchSteps.__new__(SearchSteps)
-    steps.split, steps._lock, steps._pending = True, threading.Lock(), OrderedDict()
+    steps.split, steps._lock, steps._pending, steps._parts = True, threading.Lock(), OrderedDict(), OrderedDict()
     for question, keys in lists.items():
         docs = [Document(page_content=k, metadata={"key": k}) for k in keys]
         steps._keep(question, None, SearchState(question=question, docs=docs))

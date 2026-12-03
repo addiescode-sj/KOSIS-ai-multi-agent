@@ -331,6 +331,17 @@ def agent_multi_search() -> bool:
     return mode == "on"
 
 
+def agent_composite() -> bool:
+    """T3-100: AGENT_COMPOSITE on | off (default off). on = a question that needs two or three tables (rule split, or
+    one search sentence per indicator) asks phase 1's multi-table path once with the original question, and review
+    checks the answer covers the asked years and tables. Uses the per-indicator search sentences, so it needs the
+    rewrite model (REWRITE_* or STAGE2_*) like AGENT_MULTI_SEARCH."""
+    mode = (_env("AGENT_COMPOSITE") or "off").strip().lower()
+    if mode not in ("off", "on"):
+        raise ValueError(f"AGENT_COMPOSITE must be off or on, not {mode!r}")
+    return mode == "on"
+
+
 def agent_rewriter():
     """T3-72: the model that writes the search / calculation sentences, on an OpenAI-compatible server:
     REWRITE_MODEL / REWRITE_BASE_URL / REWRITE_API_KEY, each defaulting to the stage 2 re-ranker's STAGE2_* (the 27B
@@ -338,7 +349,7 @@ def agent_rewriter():
     base URL: every stage then keeps the original sentence."""
     model = _env("REWRITE_MODEL") or _env("STAGE2_MODEL")
     base_url = _env("REWRITE_BASE_URL") or _env("STAGE2_BASE_URL")
-    if not model or not base_url or (agent_rewrite() == "off" and not agent_multi_search()):
+    if not model or not base_url or (agent_rewrite() == "off" and not agent_multi_search() and not agent_composite()):
         return None
     from langchain_openai import ChatOpenAI
 
