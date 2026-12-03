@@ -134,7 +134,7 @@ def test_clarify_then_the_reply_is_rewritten_and_searched():
 
 
 def test_a_standalone_question_after_a_bare_clarify_is_not_merged():
-    """T3-99: 원 질문에 조건이 없고 이번 말이 지표 + 지역·기간을 갖추면 새 질문이다. 원 질문에 조건이 있으면 합친다."""
+    """T3-103: 원 질문에 조건이 없고 이번 말이 지표 + 지역·기간을 갖추면 새 질문이다. 원 질문에 조건이 있으면 합친다."""
     from kosis_agent.graph.step_tools import new_question_after_clarify
 
     assert new_question_after_clarify("통계 좀 보여줘", "2024년 서울 출생아 수", parse_query)
@@ -191,7 +191,7 @@ def test_a_second_refusal_ends_without_more_tools():
 
 
 def test_a_rewrite_that_comes_back_unchanged_is_not_searched_again():
-    """T3-99: 거절 뒤 재작성이 원문 그대로(grounded 탈락 → 원문)면 같은 검색을 다시 돌지 않고 원래 거절로 끝낸다."""
+    """T3-103: 거절 뒤 재작성이 원문 그대로(grounded 탈락 → 원문)면 같은 검색을 다시 돌지 않고 원래 거절로 끝낸다."""
     judge = FakeJudge(rewrite=[RewriteStep(thought="표 이름으로", question="2024년 주민등록 인구 표")],
                       sufficiency=[AssertionError("no sufficiency call")])
     search, stat = AlwaysRefuse([]), Stat({})
@@ -202,7 +202,7 @@ def test_a_rewrite_that_comes_back_unchanged_is_not_searched_again():
 
 
 def test_an_insufficient_rewrite_after_a_refusal_ends_refused_not_clarify():
-    """T3-99: 검색 거절 뒤 재작성이 불충분이어도 다시 쓰거나 되묻지 않고 검색 거절로 끝낸다."""
+    """T3-103: 검색 거절 뒤 재작성이 불충분이어도 다시 쓰거나 되묻지 않고 검색 거절로 끝낸다."""
     judge = FakeJudge(rewrite=[RewriteStep(thought="t", question="서울 출생아")],
                       sufficiency=[SufficiencyStep(thought="지표 불분명", action="retry", missing=["지표"])])
     search, stat = AlwaysRefuse([]), Stat({})

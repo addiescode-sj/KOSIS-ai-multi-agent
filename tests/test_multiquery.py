@@ -173,7 +173,7 @@ def test_a_sum_request_calls_combine_values():
 
 
 def test_each_answered_part_is_reviewed_for_its_source_line_and_numbers():
-    """T3-99: multi answers go through the same code review as one-table answers (source line, unverified numbers)."""
+    """T3-103: multi answers go through the same code review as one-table answers (source line, unverified numbers)."""
     from kosis_agent.graph.step_tools import UNVERIFIED_TEXT
 
     bare = answered("101_DT_BIRTH").answer.model_copy(update={"text": "101_DT_BIRTH: 100명"})

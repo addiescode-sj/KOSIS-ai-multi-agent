@@ -41,6 +41,14 @@ def test_plan_routes_and_falls_back():
     assert (broken["route"], broken["by"]) == ("decompose", "rule")
 
 
+def test_plan_does_not_decompose_when_split_is_off():
+    """l3 calculation eval (build_graph split=False): no decomposition, rule or 27B; multi_table still allowed."""
+    for judge in (Planner(PlanStep(thought="t", route="decompose")), None):
+        assert plan(TWO, TOP, judge=judge, parse=parse_query, splitter=None, split_on=False)["route"] == "single"
+    multi = plan("q", TOP, judge=Planner(PlanStep(thought="t", route="multi_table", tables=[1, 2])), parse=parse_query,
+                 splitter=None, split_on=False)
+    assert multi["route"] == "multi_table"
+
 class TogetherSearch:
     """Phase 2 stand-in: 출생 → 101_A (stage 2 reads 101_A + 101_B together), 사망 → 101_C alone."""
 

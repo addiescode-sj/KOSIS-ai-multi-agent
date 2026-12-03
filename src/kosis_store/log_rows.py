@@ -174,8 +174,75 @@ def row_from_turn(spans: Iterable, result: dict | None, *, aborted: bool = False
         "output_tokens": sum(s.get("output_tokens", 0) for s in llm),
         "rewrite_kind": rewrite_kind(result),
         "interpreted_by": r.get("interpreted_by") if result is not None else None,
+        **answer_from_turn(result, is_internal=is_internal),
         "log_version": LOG_VERSION,
     }
+
+
+# ---------------------------------------------------------------- what the turn answered (T3-99)
+ANSWER_TEXT_MAX = 8000  # characters of the masked answer kept; a longer one is cut (answers run a few hundred)
+ANSWER_FACTS_MAX = 30  # facts kept per answer (a ranking answer can carry dozens)
+CHART_PERIODS_MAX = 60  # period codes kept per chart series (enough to see annual and monthly codes side by side)
+FACT_KEYS = ("id", "value", "unit", "period", "dims", "derivation", "measure_kind")
+
+
+def _answer_facts(answer: dict | None) -> list[dict]:
+    """The facts a StatAnswer (model_dump) computed, allowed keys only. A fact's note and raw cell text are left out."""
+    facts = ((answer or {}).get("result") or {}).get("facts") or []
+    return [{k: f.get(k) for k in FACT_KEYS if f.get(k) is not None} for f in facts[:ANSWER_FACTS_MAX]]
+
+
+def _answer_source(answer: dict | None) -> dict | None:
+    src = (answer or {}).get("source")
+    return {k: src.get(k) for k in ("org_id", "tbl_id", "survey_nm", "tbl_nm")} if src else None
+
+
+def _answer_chart(chart: dict | None) -> dict | None:
+    """The chart's shape, not its drawing data: kind, unit and per series the point count and period codes.
+    The title and the drawn values are left out: the shape is enough to see a wrong unit or mixed periods."""
+    if not chart:
+        return None
+    series = []
+    for s in chart.get("series") or []:
+        points = s.get("points") or []
+        series.append({"name": s.get("name"), "points": len(points),
+                       "periods": [p.get("period") or p.get("label") for p in points][:CHART_PERIODS_MAX]})
+    return {"kind": chart.get("kind"), "unit": chart.get("unit"), "series": series}
+
+
+def answer_from_turn(result: dict | None, *, is_internal: bool = False) -> dict:
+    """The answer_text and answer_detail values of one turn (plans/T3-99.md option B).
+
+    answer_text: the answer, refusal or clarifying sentence the user saw (ChatResult.answer, source line included),
+    with the chart note on the next line, masked. answer_detail: allowed keys only, no free text: where the answer came
+    from, the table, the facts code computed (value, unit, period, classification), the chart's kind, unit and period
+    codes, the review checks (booleans) and, for a multi-query turn, each sub-answer's table and facts without its
+    sub-question. Both are None for harness and team traffic (a fact's value can equal a golden answer) and for a turn
+    that ended before it had a result. Side effects: none.
+    """
+    if is_internal or result is None:
+        return {"answer_text": None, "answer_detail": None}
+    text = result.get("answer") or ""
+    if note := result.get("chart_note"):
+        text = f"{text}\n{note}" if text else note
+    stat = result.get("stat_answer") or {}
+    review = result.get("review") or {}
+    detail = {
+        "origin": result.get("answer_origin"),
+        "outcome": result.get("outcome"),
+        "table_key": result.get("table_key"),
+        "source": _answer_source(stat),
+        "facts": _answer_facts(stat),
+        "numbers_verified": stat.get("numbers_verified") if stat else None,
+        "defaults": stat.get("default_applied") or None if stat else None,
+        "chart": _answer_chart(result.get("chart")),
+        "review": {k: v for k, v in review.items() if isinstance(v, bool) or v is None} or None,
+        "subs": [{"table_key": sub.get("table_key"), "outcome": sub.get("outcome"), "reason": sub.get("reason"),
+                  "facts": _answer_facts(sub.get("answer"))} for sub in result["sub_results"]]
+        if result.get("sub_results") is not None else None,
+    }
+    return {"answer_text": mask(text)[:ANSWER_TEXT_MAX] if text else None,
+            "answer_detail": {k: v for k, v in detail.items() if v not in (None, [], {})}}
 
 
 # ---------------------------------------------------------------- rewritten questions (T3-50)

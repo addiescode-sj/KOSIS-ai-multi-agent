@@ -87,4 +87,10 @@ def build(known: dict[str, str] | None = None):
         from backend.app.config import splitter_llm
 
         kwargs.update(splitter=splitter_llm(agent_config()))
+    if "stat_policy" in params:  # T1-34: the plan policy the service passes (STAT_CONFIDENCE ...); None = as before
+        from backend.app.config import stat_policy
+
+        kwargs.update(stat_policy=stat_policy())
+    if known is not None and "split" in params:  # l3: a part of a split golden question finds the distractor table
+        kwargs.update(split=False)
     return build_graph(GoldenLookupSearch(known=known), stat_llm(), checkpointer=new_checkpointer(), **kwargs)

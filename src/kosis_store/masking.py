@@ -1,6 +1,7 @@
 """Masking of personal data in free text before it is stored (plans/T3-48.md, docs/log-schema.md 3).
 
-Free text reaches the log in four columns only: request_logs.question, request_rewrites.text (the question the agent
+Free text reaches the log in five columns only: request_logs.question, request_logs.answer_text (the answer
+the user saw, T3-99), request_rewrites.text (the question the agent
 rewrote, T3-50), request_spans.text (a step's reasoning, T3-72) and ui_events.reason. All go through mask() first.
 The patterns are the ones a statistics question can carry by mistake: an e-mail address, a phone number, a resident
 registration number, a card number. Numbers a statistics question needs (years like 2023, ranges like 2015~2023,

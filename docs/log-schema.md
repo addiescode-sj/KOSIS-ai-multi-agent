@@ -139,10 +139,10 @@ CREATE INDEX ix_request_logs_session_id ON request_logs (session_id);  -- T3-52:
 
 ## 3. 개인정보·보관 규칙
 
-- **원문이 들어가는 곳은 다섯 열뿐이다:** `request_logs.question`, 에이전트가 다시 쓴 질문 `request_rewrites.text`(T3-50, 15장), 단계의 판단 이유 `request_spans.text`(T3-72, 17장), 화면 피드백 이벤트의 `ui_events.reason`(T3-48), `feedback.reason`(KOS-158). 모두 저장 전에 가린다(`kosis_store.masking.mask`).
-- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 통째로 옮기지 않는다. T3-72부터 툴마다 정한 허용 키만 `request_spans.detail`로 옮긴다(판단 결과·표 키·플래그, 17장). **T3-97부터 판단 단계 5종(질문 이해·나누기, 다시 쓰기, 검색용·계산용 문장, 표 고르기, 답 검토)의 결과는 툴마다 정한 허용 키만 문자열을 가린 채 `request_spans.text` 마지막 줄(`@@output@@ {json}`)에 둔다(17.2). 답을 만드는 단계(계산·합치기·차트)의 결과, 답 문장(`review_answer.text`), 거절 문장, 입력 질문은 넣지 않는다.** 검색 후보 표 키와 검색 점수는 공개 KOSIS 표 ID와 검색 모듈의 점수라 허용한다. 예외 메시지, 실전 1의 `unresolved`, 통계 값, 질문·답 문장은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다.
-- **보관:** 90일이 지나면 원문 열만 NULL로 바꾼다. 행과 나머지 열은 남는다(`purge_questions`·`purge_rewrites`·`purge_span_texts`·`purge_feedback_reasons`, 한 번에 `purge_texts`; 정제 배치는 `cleanup.purge_raw_text`; 다시 돌려도 결과가 같다). 실행 주기는 정제 배치(KOS-167)가 정한다.
-- **하네스·팀 트래픽:** `is_internal=true`, 원문은 저장하지 않는다(제약). 골든 문항·정답·문항 ID는 어느 열에도 넣지 않는다.
+- **원문이 들어가는 곳은 여섯 열뿐이다:** `request_logs.question`, 사용자가 본 답 문장 `request_logs.answer_text`(T3-99, 18장), 에이전트가 다시 쓴 질문 `request_rewrites.text`(T3-50, 15장), 단계의 판단 이유 `request_spans.text`(T3-72, 17장), 화면 피드백 이벤트의 `ui_events.reason`(T3-48), `feedback.reason`(KOS-158). 모두 저장 전에 가린다(`kosis_store.masking.mask`).
+- **단계는 허용 키만 읽는다:** `name`, `kind`, `stage`, `ms`, `status`, `error_type`, `input_tokens`, `output_tokens`, `model` (`clean_spans`). 로그 버전 3부터 행에 저장하지 않지만, 메트릭 속성도 같은 원칙을 따른다(10장). 툴 인자·결과(`gen_ai.tool.call.arguments`·`.result`)는 질문과 답 원문이 들어 있어 통째로 옮기지 않는다. T3-72부터 툴마다 정한 허용 키만 `request_spans.detail`로 옮긴다(판단 결과·표 키·플래그, 17장). **T3-97부터 판단 단계 5종(질문 이해·나누기, 다시 쓰기, 검색용·계산용 문장, 표 고르기, 답 검토)의 결과는 툴마다 정한 허용 키만 문자열을 가린 채 `request_spans.text` 마지막 줄(`@@output@@ {json}`)에 둔다(17.2). 답을 만드는 단계(계산·합치기·차트)의 결과, 답 문장(`review_answer.text`), 거절 문장, 입력 질문은 넣지 않는다.** 검색 후보 표 키와 검색 점수는 공개 KOSIS 표 ID와 검색 모듈의 점수라 허용한다. 예외 메시지, 실전 1의 `unresolved`, 통계 값, 질문·답 문장은 넣지 않는다. 질문 조각이 섞일 수 있고, 섞이면 90일 삭제가 닿지 않는다. **T3-99(12/2)부터 턴의 답은 단계가 아니라 `request_logs`의 두 열에만 둔다:** 답 문장은 `answer_text`(가림, 90일 삭제), 답의 구조(표·계산한 값·단위·기간·차트 계열·검토 결과)는 허용 키만 `answer_detail`에 둔다(18장). 11/26 "숫자·답 문장은 저장하지 않는다" 결정을 이것으로 바꾼다.
+- **보관:** 90일이 지나면 원문 열만 NULL로 바꾼다. 행과 나머지 열은 남는다(`purge_questions`가 `answer_text`도 함께 지움·`purge_rewrites`·`purge_span_texts`·`purge_feedback_reasons`, 한 번에 `purge_texts`; 정제 배치는 `cleanup.purge_raw_text`; 다시 돌려도 결과가 같다). 실행 주기는 정제 배치(KOS-167)가 정한다.
+- **하네스·팀 트래픽:** `is_internal=true`, 원문은 저장하지 않는다(제약). 답 두 열도 비운다(값이 골든 정답과 같을 수 있음, 같은 CHECK). 골든 문항·정답·문항 ID는 어느 열에도 넣지 않는다.
 - IP, 기기 식별자, 이름·연락처는 저장하지 않는다. `session_id`는 브라우저가 만든 임의 값이다.
 - Jaeger로 나가는 span 속성은 이 규칙 밖이다. 사용자 요청을 추적으로 내보낼 때도 같은 허용 목록을 쓰도록 KOS-170에서 맞춘다.
 
@@ -671,3 +671,17 @@ WHERE s.name = 'execute_tool search_tables' AND (s.detail->>'stage2_failed')::bo
 SELECT request_id FROM request_spans
 WHERE name = 'execute_tool classify_question' AND detail->'steps'->0->>'by' = 'none';
 ```
+
+## 18. 턴의 답 기록 (T3-99, 12/2)
+
+운영자가 질문 상세에서 "무엇을 어떻게 답했는지" 보도록 `request_logs`에 열 두 개를 더한다(`plans/T3-99.md` 옵션 B, 마이그레이션 `0011_request_logs_answer`). 11/26 "답 문장 저장 안 함" 결정을 바꾼다. 12/2 운영 QA 3차에서 단위 오류·값 변화·차트 기간 섞임을 운영자 화면만으로 확인할 수 없었던 것이 이유다.
+
+| 열 | 값 | 지우는 때 |
+|---|---|---|
+| `answer_text` | `ChatResult.answer`(답·거절·되묻기 문장, 출처 줄 포함)와 `chart_note`(다음 줄)를 `mask()`한 값, 8000자까지 | 90일 뒤 `purge_questions`가 `question`과 함께 NULL |
+| `answer_detail` | 허용 키만(JSONB): `origin`, `outcome`, `table_key`, `source`(기관·표 ID·조사명·표 이름), `facts`(30개까지, `id`·`value`·`unit`·`period`·`dims`·`derivation`·`measure_kind`), `numbers_verified`, `defaults`(기본값으로 채운 조건), `chart`(종류·단위·계열마다 이름·점 수·기간 코드 60개까지), `review`(불리언만), `subs`(하위 답마다 표·결과·사유·값, **하위 질문 문장 없음**) | 남긴다. 자유 문장이 없다 |
+
+- 비어 있는 때: 하네스·팀 트래픽(`is_internal`, CHECK `ck_request_logs_internal_no_text`가 세 열을 함께 막음), 결과가 나오기 전에 끝난 턴(오류·이탈), T3-99 이전 행.
+- 넣지 않는 것: 사실의 `note`·`raw`, 차트 제목과 그리는 값 전체(구조만 둔다), 후보 표 목록, 이해 단계 trace(질문 사본), `question`·`resolved_question`·`search_question`·`calc_question`(이미 `question`·`request_rewrites`·`request_spans`에 있음).
+- 운영자 앱: `GET /admin/api/questions/{id}`의 `row`에 두 열이 더해지고, 질문 상세 "답" 패널이 문장·값 표·차트 계열을 보여 준다. 값은 저장한 그대로 보여 주어 단위·기간이 잘못된 답이 그대로 드러난다.
+- 로그 버전은 3 그대로다: 열을 더하기만 했고, 화면 이벤트가 보내는 `log_version`을 바꾸면 옛 화면의 이벤트가 거절된다.

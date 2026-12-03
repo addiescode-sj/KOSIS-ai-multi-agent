@@ -2,7 +2,8 @@
 
 T3-32 (option C): each golden question is one turn of the agent graph (evals.runners.multiturn_dev:build with the
 items' own question -> table map as its search; --agent swaps the graph), live-traced like the service. Its phase 1
-call is the summarize_stat tool the service calls. --from-run re-grades a past run's answers with no model call."""
+call is the summarize_stat tool the service calls. --from-run re-grades a past run's answers with no model call.
+The default graph does not split the question (build_graph split=False): the oracle search knows whole questions."""
 
 from __future__ import annotations
 

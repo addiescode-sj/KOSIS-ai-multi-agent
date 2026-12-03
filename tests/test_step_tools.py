@@ -96,7 +96,7 @@ def test_a_multi_query_turn_retrieves_candidates_before_each_search():
     names = [c["name"] for c in record["calls"]]
     assert names == ["classify_question", "retrieve_candidates", "plan_tables", "retrieve_candidates", "search_tables",
                      "retrieve_candidates", "search_tables", "summarize_stat", "review_answer", "summarize_stat",
-                     "review_answer"]  # T3-99 · T3-102: the plan step decides the split after the first candidates
+                     "review_answer"]  # T3-103 · T3-102: the plan step decides the split after the first candidates
     assert record["calls"][2]["result"]["sub_questions"] == search.questions  # the split is in the plan tool record
 
 
