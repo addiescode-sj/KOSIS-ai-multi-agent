@@ -1,15 +1,19 @@
 """메인 그래프 (T3-03 옵션 B: 단계별 ReAct 판단). 단계 경계마다 Thought → Action을 한 번 정하고(graph/react.py),
 조건부 경로는 그 Action 값만 읽는다. Observation은 실제 툴 결과다.
 
-    START → understand ─(template: 인사·통계 무관)──────────────────────────────────────→ finalize
-                ├─(clarify: 무엇을 찾는지 모름 → 다음 턴 답을 받아 rewrite)───────────────→ finalize
-                ├─(rewrite: 되묻기 답 · 다듬어야 검색 가능)→ rewrite ⟲(불충분 · 1회) ─(2회 불충분)→ finalize(clarify)
-                │                                              └─(충분)→ search
-                ├─(chart_only: "그 표로 막대그래프")→ chart ─────────────────────────────────→ finalize
-                ├─(multi: 하위 질문 둘 이상)→ multi ─(같은 표)→ chart → review → finalize
-                │                                    └─(표가 다름)────────────────────────→ finalize
-                ├─(reuse: 지시어·이월)→ statistics
-                └─(search)→ candidates → search ─(gate 거절 no_item · 재작성 전 · 판단 켜짐)→ rewrite → candidates (1회.
+    START → understand ─(즉답 template: 인사·통계 무관)─────────────────────────────────→ finalize
+                ├─(되묻기 clarify: 무엇을 찾는지 모름 → 다음 턴 답을 받아 rewrite)─────────→ finalize
+                └─(검색 search) 아래 갈래 중 하나 (T3-102: 질의 이해는 표 개수를 정하지 않는다)
+                   ├─(rewrite: 되묻기 답 · 다듬어야 검색 가능)→ rewrite ⟲(불충분 · 1회) ─(2회 불충분)→ finalize(clarify)
+                   │                                              └─(충분)→ candidates
+                   ├─(chart_only: "그 표로 막대그래프")→ chart ──────────────────────────────→ finalize
+                   ├─(reuse: 지시어·이월)→ statistics
+                   └→ candidates ─(새 질문 턴)→ plan(1차 리랭커 상위 5개 표 + 질문, T3-102)
+                         │                       ├─(decompose: 따로 답할 질문 둘 이상)→ multi ─(같은 표)→ chart → review → finalize
+                         │                       │                                           └─(표가 다름)─────────→ finalize
+                         │                       └─(single · multi_table: 표 2~3개를 함께)→ search
+                         └─(이월·다시 찾기·재검색 턴)→ search
+                      search ─(gate 거절 no_item · 재작성 전 · 판단 켜짐)→ rewrite → candidates (1회.
                                │    다시 쓴 문장이 원문과 같거나 불충분이면 → finalize(원래 거절), T3-99)
                                ├─(gate 거절 · 넘길 표 없음 = 답할 수 없음)→ finalize (툴 추가 호출 없음)
                                └─(답할 수 있음)→ statistics ─(답함)→ chart → review → finalize
@@ -21,19 +25,23 @@
 
 노드별 역할:
 - understand 이번 턴 상태를 비우고 질의를 이해한다(classify_question 툴, T3-70). 매 턴 Qwen이 먼저 판단한다(Judge.understand).
-             search·rewrite면 그다음 직전 표 재사용(read_turn 이월·지시어)과 분해(split_question)를 본다. 되묻기 다음 턴이면 rewrite로 보낸다(pending_clarify).
-             옵션 B면 규칙이 나눈 멀티쿼리를 Qwen이 한 번 검토한다(Judge.split: 같은 지표 비교면 합침).
+             갈래는 즉답 · 되묻기 · 검색 셋이다(T3-102). 검색이면 직전 표 재사용(read_turn 이월·지시어)을 본다. 되묻기 다음
+             턴이면 rewrite로 보낸다(pending_clarify). 표가 몇 개 필요한지(분해·다중 표)는 plan이 정한다.
              T3-60: read_turn 전에 후속 질문 규칙(graph/followup.py)을 본다. 지표만 바꾼 이월("이혼은?")과 직전 표에 없는
              시도("서울은?")는 다시 쓴 문장으로 새로 찾고, 시도를 더한 비교("부산이랑 비교해줘")는 직전 표에 묻는다.
              prefetch가 켜져 있으면 판단(Qwen)을 시작할 때 원문으로 candidates 몫을 옆 스레드에서 미리 돌린다.
 - rewrite    rewrite_question 툴(T3-70): 검색에 쓸 한 문장으로 다시 쓴다(Judge.rewrite, 원문·이전 문장 낱말만 → grounded). 옵션 B면 Qwen이 충분성을
              판단해(Judge.sufficiency) 불충분하면 1회 더 쓴다. 판단 LLM이 없으면 되묻기 답을 원 질문 뒤에 붙인 문장을 쓴다.
+- plan       plan_tables 툴(T3-102): 1차 리랭커 상위 5개 표 카드와 질문으로 single | multi_table | decompose를 정한다(27B).
+             multi_table이면 후보 안에서 고른 표 2~3개를 statistics가 실전 1 다중 표로 먼저 묻는다. decompose의 하위 질문은
+             분해기(split_question)가 만든다. 판단 LLM이 없으면 규칙 분해로 정한다.
 - candidates 실전 2 검색의 후보 몫(parse → 목록들 → fuse → rerank1, LLM 없음, T3-60): retrieve_candidates 툴(T3-70).
              새 질문은 사용자 원문으로, 재작성·이월 턴만 다시 쓴 문장으로 찾는다. 같은 원문을 미리 찾아 뒀으면 그것을 쓴다.
 - search     search_tables 툴: candidates가 찾아 둔 후보에 2차 리랭커 → gate(retrieval/search_steps.py). 2차 리랭커·gate
              결과(route·picked)가 "답할 수 있음/없음" 검수다(LLM 추가 호출 없음).
 - statistics summarize_stat 툴(실전 1). 숫자와 답 문장은 실전 1이 만든다.
-- multi      멀티쿼리 턴(T3-28). 하위 질문마다 retrieve_candidates → search_tables(단일 턴과 같은 두 단계, T3-70).
+- multi      멀티쿼리 턴(T3-28, plan이 decompose일 때). 하위 질문마다 retrieve_candidates → search_tables(단일 턴과 같은 두
+             단계, T3-70). 하위 질문의 2차 결과에 together가 있으면 그 표들로 먼저 묻는다(T3-102).
 - chart      사용자가 차트를 요청했으면 make_chart 툴로 요청한 종류를 그리고, 아니면 실전 1이 준 ChartSpec을
              그대로 보낸다(dict 변환뿐이라 툴로 감싸지 않음. 차트는 summarize_stat 안 실전 1 chart 노드가 만든다. 요청하지 않은
              차트를 make_chart로 그리면 결과를 만드는 툴의 불필요한 호출 = extra_call). Vega-Lite는 없다(KOS-202).
@@ -43,7 +51,7 @@
 
 노드는 실전 1·2를 직접 부르지 않고 LangChain 툴을 거친다(`execute_tool <name>` span = agent 계층 채점 근거).
 판단 단계도 툴이다(T3-70, graph/step_tools.py): classify_question(understand) · rewrite_question(rewrite) ·
-retrieve_candidates(candidates·미리 검색) · review_answer(review). 채점은 이들과 search_tables를 "선택" 툴로 보고 감점하지
+retrieve_candidates(candidates·미리 검색) · plan_tables(plan, T3-102) · review_answer(review). 채점은 이들과 search_tables를 "선택" 툴로 보고 감점하지
 않는다. 결과를 만드는 툴(summarize_stat·make_chart·combine_values)을 골든에 없는데 부른 경우만 extra_call이다
 (evals/evaluators/agent/tools.py, docs/pipeline-tracing-map.md 5장).
 """
@@ -79,6 +87,7 @@ from kosis_rag.parse.node import parse_query
 from kosis_rag.parse.schemas import ParsedQuery
 from kosis_rag.schemas.io import SearchOutput
 from kosis_rag.shared.fields import table_regions
+from kosis_rag.shared.tabletext import card_text
 
 # summarize_stat의 조건 인자로 넘기는 ParsedQuery 필드 (= evals/schemas.ARG_FIELDS 중 summarize_stat에 해당하는 것)
 CONDITION_FIELDS = ("period_start", "period_end", "regions", "dimensions")
@@ -97,6 +106,9 @@ RewriteMode = Literal["off", "search", "calc", "both"]  # T3-72: 어느 단계�
 MAX_REWRITES = 2  # 재작성 1회 + 재시도 1회 (Decision: 모든 재시도 최대 1회)
 
 # 검색은 found인데 실전 1에 넘길 표가 하나도 없을 때의 답 (코드 고정 문장)
+# T3-102: 표 계획이 보는 1차 리랭커 상위 후보 수
+PLAN_TOP = 5
+
 NO_TABLE_TEXT = "질문에 맞는 통계표를 고르지 못했어요. 지표·지역·기간을 조금 더 구체적으로 물어봐 주세요."
 
 
@@ -135,6 +147,12 @@ def default_regions_of(search: Any) -> RegionsOf | None:
     (followup.region_gap). 표 목록이 없는 가짜 검색(테스트)이면 None(확인하지 않음 = 기존 동작)."""
     records = getattr(getattr(search, "resources", None), "records", None)
     return (lambda key: table_regions(records[key])) if records else None
+
+
+def default_describe(search: Any) -> Callable[[str], str] | None:
+    """표 키 → 표 계획(plan_tables)이 읽는 표 카드(실전 2 2차 리랭커가 읽는 것과 같은 card_text). 표 목록이 없는 가짜 검색이면 None."""
+    records = getattr(getattr(search, "resources", None), "records", None)
+    return (lambda key: card_text(records[key]) if key in records else key) if records else None
 
 
 def step(state: AgentState, name: str, action: str, by: str, thought: str = "") -> list[dict]:
@@ -193,9 +211,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     judge = judge if steps != "off" else None
     if rewrite_mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"rewrite_mode must be off, search, calc or both, not {rewrite_mode!r}")
-    classify_question, rewrite_question, review_answer = make_step_tools(
+    classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off")
+        rewrite_llm=rewrite_mode == "off", describe=default_describe(search))
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
     # T3-100 composite도 지표별 검색 문장과 후보 합치기를 쓴다(합친 후보 안에서 지표마다 표를 고름)
@@ -248,7 +266,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
-                 "search_query": None, "calc_question": None, "search_parts": None, "operand_keys": None, "trace": []}
+                 "search_query": None, "calc_question": None, "search_parts": None, "operand_keys": None, "route": None, "plan_keys": None,
+                 "trace": []}
         pending = state.get("pending_clarify")
         if prefetch and not pending:  # 판단(Qwen)을 기다리는 동안 원문으로 검색 후보를 미리 찾는다. 안 쓰면 finalize에서 버린다
             ahead = {**config, "metadata": {**(config.get("metadata") or {}), PREFETCH: True}}
@@ -266,8 +285,6 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return "rewrite"
         if state["chart_only"]:
             return "chart"
-        if state.get("sub_questions"):
-            return "multi"
         return "statistics" if state["reused_table"] else "candidates"
 
     def rewrite_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -323,6 +340,27 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if fallback:  # 이제부터 직전 표가 아니라 새 검색 후보에서 고른다
             update.update(reused_table=False, fallback_searched=True)
         return update
+
+    def after_candidates(state: AgentState) -> str:
+        """T3-102: 새 질문 검색 턴은 표 계획을 한 번 거친다. 이월·다시 찾기 턴과 거절 뒤 재검색은 계획 없이 single이다."""
+        if state.get("route") is None and not state.get("carried_over"):
+            return "plan"
+        return "search"
+
+    def plan_node(state: AgentState, config: RunnableConfig) -> dict:
+        """표 계획(plan_tables 툴, T3-102): 1차 리랭커 상위 PLAN_TOP개 표 + 질문 → single | multi_table | decompose.
+        판단과 분해는 검색 문장이 아니라 사용자 문장(재작성 턴이면 다시 쓴 문장)으로 한다(검색용 낱말 나열은 나누지 않음)."""
+        question = state["resolved_question"] if state.get("rewritten") else state["question"]
+        tables = search_steps.peek(state["search_question"], config, PLAN_TOP)
+        got = call_tool(plan_tables, {"question": question, "tables": tables}, config).artifact
+        thought = got["thought"] + (f" · 표 {got['plan_keys']}" if got["plan_keys"] else "") + \
+            (f" · 하위 질문 {len(got['sub_questions'])}개" if got["sub_questions"] else "")
+        return {"route": got["route"], "plan_keys": got["plan_keys"], "sub_questions": got["sub_questions"],
+                "combine_op": got["combine_op"], "split_by": got["split_by"],
+                "trace": step(state, "plan", got["route"], got["by"], thought)}
+
+    def after_plan(state: AgentState) -> str:
+        return "multi" if state["route"] == "decompose" else "search"
 
     def search_node(state: AgentState, config: RunnableConfig) -> dict:
         """표를 고른다: search_tables 툴(2차 리랭커 → gate). 2차 리랭커·gate 결과가 "답할 수 있음/없음" 검수다.
@@ -417,10 +455,20 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 results.append({"question": question, "table_key": None, "outcome": "refused",
                                 "reason": out.refusal_reason, "text": text, "answer": None})
                 continue
-            stat = ask(question, key, config)
-            answer = stat.answer
+            stat = None
+            if together := together_keys(out):  # T3-102: 하위 질문 하나도 2차 리랭커가 함께 읽을 표를 냈으면 먼저 그 표들로
+                stat = ask(question, together[0], config, keys=together)
+                answer = stat.answer
+                attempts.append({"key": "+".join(together), "outcome": answer.outcome,
+                                 "reason": answer.refusal.reason if answer.refusal else None})
+                if answer.outcome != "answered":  # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙)
+                    stat = None
+            if stat is None:
+                stat = ask(question, key, config)
+                answer = stat.answer
+                attempts.append({"key": key, "outcome": answer.outcome,
+                                 "reason": answer.refusal.reason if answer.refusal else None})
             reason = answer.refusal.reason if answer.refusal else None
-            attempts.append({"key": key, "outcome": answer.outcome, "reason": reason})
             text = answer.text
             if answer.outcome == "answered":  # T3-99: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
                 args = {"text": text, "source": answer.source.model_dump(mode="json") if answer.source else None,
@@ -458,9 +506,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         # T3-61: 새 검색의 첫 시도이고 2차가 "함께 읽어야 할 표"를 냈으면 그 표들을 한 번에 묻는다.
         # 멀티 답이 답함이 아니면 지금 경로(첫 표 하나)로 다시 묻는다: 한 표 경로보다 나빠지지 않게.
         # 시도 기록의 key는 "A+B"라서 next_table이 첫 표를 건너뛰지 않는다.
-        together = [] if state["reused_table"] or attempts else together_keys(state.get("search"))
+        first = not state["reused_table"] and not attempts
+        # T3-102: 표 계획이 multi_table로 고른 표가 먼저, 없으면 2차 리랭커의 together(T3-61)
+        together = (state.get("plan_keys") or together_keys(state.get("search"))) if first else []
         # T3-100: 2차 리랭커가 함께 읽을 표를 내지 않았으면 지표별 검색으로 고른 표(composite일 때만 상태에 있음)를 쓴다
-        if not together and not state["reused_table"] and not attempts:
+        if not together and first:
             together = state.get("operand_keys") or []
         if together:
             stat = ask(question, together[0], config, keys=together)
@@ -511,7 +561,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
                 "chart_drawn": state.get("chart") is not None,
                 "chart_available": state["stat"].chart is not None}
-        if composite:  # T3-100: 질문이 요구한 연도·표를 답이 다 덮었는가(코드). 덜 덮었으면 review가 그 사실을 밝힌다
+        if composite or state.get("route") == "multi_table":  # T3-100: 질문이 요구한 연도·표를 답이 다 덮었는가(코드). 덜 덮었으면 review가 밝힌다
             last = (state.get("attempts") or [{}])[-1].get("key") or state["table_key"] or ""
             asked = state.get("resolved_question") or state["question"]
             args.update(coverage.check(asked, answer, [k for k in last.split("+") if k]))
@@ -562,6 +612,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     graph.add_node("understand", understand_node)
     graph.add_node("rewrite", rewrite_node)
     graph.add_node("candidates", candidates_node)
+    graph.add_node("plan", plan_node)
     graph.add_node("search", search_node)
     graph.add_node("rewrite_after_search", research_node)
     graph.add_node("statistics", statistics_node)
@@ -571,9 +622,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     graph.add_node("finalize", finalize_node)
     graph.add_edge(START, "understand")
     graph.add_conditional_edges("understand", after_understand,
-                                ["finalize", "rewrite", "chart", "multi", "statistics", "candidates"])
+                                ["finalize", "rewrite", "chart", "statistics", "candidates"])
     graph.add_conditional_edges("rewrite", after_rewrite, ["candidates", "rewrite", "finalize"])
-    graph.add_edge("candidates", "search")
+    graph.add_conditional_edges("candidates", after_candidates, ["plan", "search"])
+    graph.add_conditional_edges("plan", after_plan, ["multi", "search"])
     graph.add_conditional_edges("search", after_search, ["statistics", "rewrite_after_search", "finalize"])
     graph.add_edge("rewrite_after_search", "rewrite")
     graph.add_conditional_edges("multi", after_multi, ["chart", "finalize"])

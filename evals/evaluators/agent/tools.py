@@ -27,7 +27,7 @@ def _norm(value: Any) -> Any:
 
 
 STEP_TOOLS = frozenset({"classify_question", "rewrite_question", "retrieve_candidates", "review_answer",
-                        "rewrite_queries"})  # rewrite_queries: T3-72
+                        "rewrite_queries", "plan_tables"})  # rewrite_queries: T3-72 · plan_tables: T3-102
 OPTIONAL_TOOLS = STEP_TOOLS | {"search_tables"}
 
 
@@ -49,18 +49,26 @@ def final_calls(calls: list[dict]) -> list[dict]:
     an attempt the agent moved on from; the later call stands for it (A refused -> B refused -> C answered leaves C).
     So a turn that answers from an alternate table is graded only on its final table and answer: lost_state when that
     table is not the expected one, wrong_numbers when the answer is wrong, never extra_call / false_refusal for the
-    attempts. A repeated summarize_stat on the same table is not an attempt and still counts as a call.
+    attempts. A repeated summarize_stat on the same table(s) is not an attempt and still counts as a call; a multi-table
+    try (table_keys) and a one-table call on its first table are different tables (T3-102).
     Step tool calls are dropped first (action_calls, T3-70)."""
     out: list[dict] = []
     for call in action_calls(calls):
         prev = out[-1] if out else None
         if (prev is not None and prev["name"] == call["name"] == "summarize_stat" and _gave_up(prev)
-                and (prev.get("args") or {}).get("table_key") != (call.get("args") or {}).get("table_key")):
+                and _tables(prev) != _tables(call)):
             out[-1] = call
         else:
             out.append(call)
     return out
 
+
+
+def _tables(call: dict) -> tuple:
+    """The tables a summarize_stat call read: (table_key, table_keys). A refused multi-table try (table_keys, T3-61)
+    followed by the same first table alone is another attempt, not a repeat (T3-102)."""
+    args = call.get("args") or {}
+    return args.get("table_key"), tuple(args.get("table_keys") or ())
 
 
 def _subsequence(want: list[str], got: list[str]) -> bool:

@@ -4,8 +4,9 @@ T3-03까지는 이 단계들이 "툴로 만들면 agent 채점이 extra_call로 
 `execute_tool <name>` span(인자·결과)으로 남는다. 채점은 이 툴들을 "선택" 툴로 본다(evals/evaluators/agent/tools.py):
 불러도 감점하지 않고, 결과를 만드는 툴(summarize_stat·make_chart·combine_values)을 필요 없이 부른 경우만 extra_call이다.
 
-- classify_question  질문 분류: understand 판단(Qwen) · 후속 질문 규칙·이월 해석(read_turn, LLM 단계 포함) · 분해(split_question,
-                     LLM 단계 포함) · 분해 검토(Judge.split). 결과는 이번 턴 상태에 그대로 넣을 필드들이다.
+- classify_question  질문 분류(T3-102: 되묻기 · 즉답 · 검색): understand 판단(Qwen) · 후속 질문 규칙·이월 해석(read_turn, LLM 단계
+                     포함). 표 개수는 정하지 않는다. 결과는 이번 턴 상태에 그대로 넣을 필드들이다.
+- plan_tables        표 계획(T3-102): 1차 리랭커 상위 표 + 질문 → 단일표 · 다중표 · 질의 분해(Judge.plan, 분해는 split_question).
 - rewrite_question   검색 문장 재작성(Judge.rewrite, grounded) + 충분성 판단(Judge.sufficiency).
 - review_answer      코드 검수: 출처 줄(코드 citation)을 붙이고 숫자 검증·차트 여부를 기록한다. LLM 없음.
 
@@ -24,10 +25,12 @@ from kosis_agent.graph.context import NEW_QUESTION_CHARS, LLMReader, Mode, chart
 from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
 from kosis_agent.graph.multiquery import SplitReader, split_question
 from kosis_agent.graph.react import Judge, Steps, UnderstandStep, grounded, safe
+from kosis_agent.retrieval.search import MAX_TOGETHER
 from kosis_ai.schemas import Source
 from kosis_rag.parse.schemas import ParsedQuery
 
-STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries")
+STEP_TOOL_NAMES = ("classify_question", "rewrite_question", "retrieve_candidates", "review_answer", "rewrite_queries",
+                   "plan_tables")
 
 # T3-99: 실전 1이 코드 검증을 거치지 않은 숫자로 답했을 때 붙이는 안내 (코드 고정 문장, 숫자 없음)
 UNVERIFIED_TEXT = "※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요."
@@ -58,7 +61,7 @@ def same_text(a: str, b: str) -> bool:
 
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
-             splitter: SplitReader | None, steps: Steps, regions_of: RegionsOf | None) -> dict:
+             regions_of: RegionsOf | None) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함)."""
     note = None
     if pending_question:  # 되묻기 다음 턴: 원 질문 + 이번 답으로 다시 쓴다
@@ -116,17 +119,39 @@ def classify(question: str, previous_question: str | None, previous_table: str |
         return {**base, "intent": "search", "trace": trace}
     if decided.action == "rewrite":
         return {**base, "intent": "rewrite", "rewrite_source": f"질문: {question}", "trace": trace}
-    split = split_question(question, parse, splitter)
-    subs = split.sub_questions if len(split.sub_questions) > 1 else []
-    if subs and split.by == "rule" and steps == "b" and judge is not None:
-        # 규칙 분해 오류는 대부분 같은 표 비교를 과분해한 것(plans/T3-46.md: rag → rewrite 14)이라 한 번 검토한다
-        review = safe(lambda: judge.split(question, subs))
-        if review is not None:
-            trace.append({"step": "split", "action": review.action, "by": "llm", "thought": review.thought})
-            if review.action == "merge":
-                subs = []
-    return {**base, "intent": "search", "sub_questions": subs, "combine_op": split.op if subs else None,
-            "split_by": split.by if subs else None, "trace": trace}
+    # T3-102: 표가 몇 개 필요한가(단일표 · 다중표 · 질의 분해)는 여기서 정하지 않는다. 1차 리랭커 뒤 plan_tables가 정한다
+    return {**base, "intent": "search", "trace": trace}
+
+
+def plan(question: str, tables: list[str], *, judge: Judge | None, parse: Callable[[str], ParsedQuery],
+         splitter: SplitReader | None, describe: Callable[[str], str] | None = None) -> dict:
+    """T3-102 표 계획: 질문 + 1차 리랭커 상위 표(tables, 키 순서 = 후보 순위) → route 하나.
+
+    - single: 표 하나(지금 단일 경로). multi_table: plan_keys(후보 안에서 27B가 번호로 고른 표 2~3개)를 실전 1에 함께 넘긴다.
+      decompose: 하위 질문은 분해기(split_question: 규칙, 애매하면 LLM + 검증)가 만든다. LLM이 하위 질문 문장을 새로 쓰지 않는다.
+    - 27B가 없거나 장애면, 또는 후보가 없으면 지금 동작: 분해기가 둘 이상으로 나누면 decompose, 아니면 single.
+    - 27B 판단이 쓸 수 없는 값이면(번호가 후보 밖·중복, 2~3개 아님, 분해기가 못 나눔) single로 간다.
+    결과 dict는 plan 노드가 이번 턴 상태에 그대로 넣는 필드다(trace 항목 하나 포함)."""
+    describe = describe or (lambda key: key)
+    got = safe(lambda: judge.plan(question, [describe(k) for k in tables])) if judge and tables else None
+    route, by, thought, keys, subs, op, split_by = "single", "llm" if got else "rule", got.thought if got else "", [], [], None, None
+    want = got.route if got else None
+    if want in (None, "decompose"):
+        split = split_question(question, parse, splitter)
+        if len(split.sub_questions) > 1:
+            route, subs, op, split_by = "decompose", split.sub_questions, split.op, split.by
+        elif want == "decompose":
+            thought += " · 분해기가 나누지 못함 → single"
+    elif want == "multi_table":
+        chosen = list(dict.fromkeys(tables[n - 1] for n in got.tables if isinstance(n, int) and 1 <= n <= len(tables)))
+        if 2 <= len(chosen) == len(got.tables) <= MAX_TOGETHER:
+            route, keys = "multi_table", chosen
+        else:
+            thought += f" · 표 번호 {got.tables}를 쓸 수 없음 → single"
+    if not got:
+        thought = f"판단 없음 → 규칙 분해 {'하위 질문 ' + str(len(subs)) + '개' if subs else '없음'}"
+    return {"route": route, "plan_keys": keys or None, "sub_questions": subs, "combine_op": op, "split_by": split_by,
+            "by": by, "thought": thought.strip(" ·"), "tables": tables}
 
 
 def rewrite(source: str, feedback: str | None, *, judge: Judge | None, parse: Callable[[str], ParsedQuery],
@@ -202,18 +227,22 @@ def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], Parsed
 
 def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode,
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
-                    regions_of: RegionsOf | None, rewrite_llm: bool = True) -> tuple[BaseTool, BaseTool, BaseTool]:
-    """(classify_question, rewrite_question, review_answer). 결과(content)와 artifact는 같은 dict다.
+                    regions_of: RegionsOf | None, rewrite_llm: bool = True,
+                    describe: Callable[[str], str] | None = None) -> tuple[BaseTool, BaseTool, BaseTool, BaseTool]:
+    """(classify_question, rewrite_question, review_answer, plan_tables). 결과(content)와 artifact는 같은 dict다.
+    describe = 표 키 → 표 계획 판단이 읽는 표 카드(None이면 키 그대로).
+    표 계획의 27B 판단은 steps b에서만 쓴다(지금까지의 분해 검토 자리). 그 밖에는 규칙 분해로 정한다.
     rewrite_llm=False(T3-72 재작성이 켜진 그래프)면 rewrite_question은 LLM 없이 되묻기 답 합치기(규칙)만 한다."""
 
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
                           pending_question: str | None = None) -> tuple[dict, dict]:
-        """사용자 질문을 분류한다: template(통계와 무관) · clarify(무엇을 찾는지 모름, missing = 빠진 지표·지역·기간) ·
-        rewrite(다듬어야 검색 가능) · search. 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지, 하위 질문으로 나눌지도 정한다.
+        """사용자 질문을 분류한다: template(즉답: 통계와 무관) · clarify(되묻기: 무엇을 찾는지 모름, missing = 빠진 지표·지역·기간) ·
+        search(검색. 다듬어야 검색 가능하면 rewrite). 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지도 정한다.
+        표가 몇 개 필요한지(나눌지)는 정하지 않는다(plan_tables).
         previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다."""
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
-                       interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of)
+                       interpreter=interpreter, llm=llm, regions_of=regions_of)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")
@@ -238,4 +267,14 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
                      missing_tables)
         return out, out
 
-    return classify_question, rewrite_question, review_answer
+    planner = judge if steps == "b" else None
+
+    @tool("plan_tables", response_format="content_and_artifact")
+    def plan_tables(question: str, tables: list[str]) -> tuple[dict, dict]:
+        """검색 1차 리랭커가 고른 상위 후보 표(tables, 순위 순)와 질문을 보고 답에 필요한 표 계획을 정한다:
+        single(표 하나) · multi_table(질문 하나에 서로 다른 표 2~3개를 함께 읽음, plan_keys = 후보 안의 그 표들) ·
+        decompose(따로 답할 하위 질문 둘 이상, sub_questions). 숫자·표 키를 새로 만들지 않는다."""
+        out = plan(question, tables, judge=planner, parse=parse, splitter=splitter, describe=describe)
+        return out, out
+
+    return classify_question, rewrite_question, review_answer, plan_tables

@@ -327,7 +327,8 @@ PURGE_SPAN_TEXTS = "UPDATE request_spans SET text = NULL WHERE text IS NOT NULL 
 # ---------------------------------------------------------------- analysis of how questions were read (T3-98)
 # How the agent cut and rewrote questions, and how each step went, over the common filter. Reads request_spans.detail
 # (allowed keys only, T3-72 + T3-98) joined to `turns`: no question text, no statistic. Harness turns follow the filter.
-_CLASSIFY = "s.name = 'execute_tool classify_question'"
+# T3-102: the split moved from classify_question to plan_tables; older rows keep it on classify_question
+_CLASSIFY = "s.name IN ('execute_tool classify_question', 'execute_tool plan_tables')"
 _QUERIES = "s.name = 'execute_tool rewrite_queries'"
 _INPUT_STEPS = ("'execute_tool retrieve_candidates'", "'execute_tool search_tables'", "'execute_tool summarize_stat'")
 ANALYSIS = {
@@ -446,7 +447,7 @@ def turn_steps(session: Session, request_id: str) -> dict | None:
     steps = [_split_output(dict(r)) for r in session.execute(text(_STEP_ROWS), {"rid": request_id}).mappings()]
     rewrites = [dict(r) for r in session.execute(text(_REWRITES), {"rid": request_id}).mappings()]
     tool = lambda name: [s for s in steps if s["name"] == f"execute_tool {name}"]  # noqa: E731
-    classify = (tool("classify_question") or [{}])[0]
+    classify = (tool("plan_tables") or tool("classify_question") or [{}])[0]  # T3-102: the split is on plan_tables
     queries = (tool("rewrite_queries") or [{}])[0]
     cdetail, qdetail = classify.get("detail") or {}, queries.get("detail") or {}
     searches = [{"input_question": (_lines(s.get("text"), "input_question:") or [None])[0],

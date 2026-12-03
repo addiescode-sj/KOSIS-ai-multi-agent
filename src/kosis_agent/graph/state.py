@@ -79,6 +79,8 @@ class AgentState(MessagesState):
     calc_question: str | None  # 검사를 통과한 계산용 문장. None이면 실전 1에 resolved_question을 넘긴다
     search_parts: list[str] | None  # T3-73: 검사를 통과한 지표별 검색 문장(2~3개). None이면 한 번만 검색한다
     operand_keys: list[str] | None  # T3-100: 지표(피연산자)마다 고른 표 2~3개(composite일 때만). 실전 1 다중 표 경로에 함께 넘긴다
+    route: str | None  # T3-102 표 계획: single | multi_table | decompose (계획을 거치지 않은 턴은 None = single)
+    plan_keys: list[str] | None  # T3-102: multi_table일 때 표 계획이 1차 리랭커 상위 후보에서 고른 표 2~3개
     refusal_reason: str | None  # 이번 턴 거절 이유 (gate 이유 또는 템플릿 종류). 직전 턴 검색 결과와 섞이지 않게 따로 둔다
     trace: list[dict]  # 단계별 {"step", "action", "by", "thought"} (턴마다 비움)
 

@@ -5,7 +5,7 @@
 - Action       : 단계마다 코드가 정한 집합 중 하나. LLM이 집합 밖 값을 내면 그 판단을 버린다.
                    understand  template | clarify | rewrite | search
                    sufficiency sufficient | retry
-                   split       keep | merge
+                   plan        single | multi_table | decompose  (T3-102: 1차 리랭커 상위 표를 본 뒤)
 - Action Input : 재작성 질의. 원문·이전 질문에 있는 숫자·시도·낱말만 쓸 수 있다(grounded, LLM이 조건을 지어내지 않음).
 - Observation  : search_tables·summarize_stat 툴의 실제 결과. LLM이 만들지 않는다.
 - Final Answer : 실전 1 답 문장(StatAnswer.text) 또는 코드 고정 템플릿. LLM이 답 문장을 쓰지 않는다.
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from kosis_agent.graph.context import REGION_ALIASES, _new_words, _numbers
 from kosis_rag.parse.schemas import ParsedQuery
 
-Steps = Literal["off", "a", "b"]  # off: LLM 판단 없음 · a: 이해 + 검색 거절 후 재작성 · b: a + 충분성 판단 + 분해 검토
+Steps = Literal["off", "a", "b"]  # off: LLM 판단 없음 · a: 이해 + 검색 거절 후 재작성 · b: a + 충분성 판단 + 표 계획
 Slot = Literal["지표", "지역", "기간"]
 SLOTS = ("지표", "지역", "기간")
 
@@ -122,10 +122,18 @@ class SufficiencyStep(BaseModel):
     _missing = field_validator("missing", mode="before")(lambda cls, v: _slots(v))
 
 
-class SplitStep(BaseModel):
+class PlanStep(BaseModel):
     thought: str = Field(description="판단 근거 한 줄")
-    action: Literal["keep", "merge"] = Field(
-        description="keep: 서로 다른 지표라 표가 따로 필요함 · merge: 같은 지표를 항목·지역끼리 비교하는 한 질문")
+    route: Literal["single", "multi_table", "decompose"] = Field(
+        description="single: 표 하나로 답함 · multi_table: 질문 하나에 서로 다른 표 2~3개의 값을 함께 읽어야 함 · "
+                    "decompose: 따로 답할 질문이 둘 이상")
+    tables: list[int] = Field(default_factory=list,
+                              description="multi_table일 때만: 함께 읽을 후보 표 번호 2~3개(지표마다 하나). 아니면 []")
+
+    @field_validator("tables", mode="before")
+    @classmethod
+    def _tables(cls, v):
+        return [] if v is None else v
 
 
 def parse_step(text: str, model: type[BaseModel]) -> BaseModel:
@@ -249,9 +257,22 @@ class Judge:
         task = "이 질문 하나로 통계표를 찾아 답할 수 있는지 판단한다. 지역·기간이 없어도 지표가 분명하면 sufficient다(최신값으로 답함)."
         return self._ask(SufficiencyStep, task, f"질문: {question}")
 
-    def split(self, question: str, subs: list[str]) -> SplitStep:
-        task = "규칙이 이 질문을 여러 하위 질문으로 나눴다. 서로 다른 지표면 keep, 한 지표의 항목·지역 비교면 merge를 고른다."
-        return self._ask(SplitStep, task, f"질문: {question}\n하위 질문: {json.dumps(subs, ensure_ascii=False)}")
+    def plan(self, question: str, cards: list[str]) -> PlanStep:
+        """T3-102 표 계획: 질문 + 1차 리랭커 상위 표 카드(번호 순) → 표가 몇 개 필요한가. 표 번호만 고르고 키·문장은 쓰지 않는다."""
+        task = ("질문과 검색이 찾은 후보 통계표(번호와 표 카드)를 보고, 답하는 데 표가 몇 개 필요한지 고른다.\n"
+                "- single: 표 하나로 답한다. 지표가 하나이거나, 같은 지표를 지역·연도·항목·성별끼리 비교하거나, "
+                "질문의 지표가 모두 한 표에 있으면 single이다.\n"
+                "- multi_table: 질문 하나에 답하려면 서로 다른 표 2~3개의 값을 함께 읽어야 한다(다른 표에 있는 두 지표의 "
+                "차이·비율·합·몇 배·비교, 실적 표와 전망 표를 함께). tables에 지표마다 가장 맞는 후보 번호를 하나씩 쓴다.\n"
+                "- decompose: 서로 따로 답할 질문이 둘 이상이다(\"A는 얼마고, B는 얼마야?\"). 값끼리 계산하지 않는다.\n"
+                "후보에 맞는 표가 없어 보여도 single을 고른다(없으면 다음 검색 단계가 거절한다). 애매하면 single.\n"
+                "예: \"2024년 서울 출생아 수와 사망자 수 차이\", 후보 [1] 출생아 수(시도) [2] 사망자 수(시도) → "
+                "{\"thought\": \"두 지표가 다른 표에 있고 차이를 계산\", \"route\": \"multi_table\", \"tables\": [1, 2]}\n"
+                "예: \"2023년 부산과 대구 혼인 건수 비교\" → {\"thought\": \"같은 지표의 지역 비교\", \"route\": \"single\", \"tables\": []}\n"
+                "예: \"2024년 경기도 인구는 몇 명이고, 2023년 전국 고용률은 얼마야?\" → "
+                "{\"thought\": \"따로 답할 질문 둘\", \"route\": \"decompose\", \"tables\": []}")
+        shown = "\n\n".join(f"[{i}] {card}" for i, card in enumerate(cards, 1))
+        return self._ask(PlanStep, task, f"질문: {question}\n\n후보 통계표:\n{shown}")
 
 
 def safe(call: Callable[[], BaseModel]) -> BaseModel | None:

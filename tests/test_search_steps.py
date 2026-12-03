@@ -173,4 +173,5 @@ def test_an_unused_prefetch_stays_in_the_turn_record_as_a_wasted_call(log):
     record = _record(graph, "안녕하세요")
     assert [c["name"] for c in record["calls"]].count("retrieve_candidates") == 1
     assert step_record(record["calls"]) == {"step_calls": {"classify_question": 1, "retrieve_candidates": 1},
-                                            "wasted_candidates": 1, "classify_intent": "template"}
+                                            "wasted_candidates": 1, "classify_intent": "template",
+                                            "plan_route": None}

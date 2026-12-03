@@ -211,6 +211,12 @@ class SearchSteps:
         self._keep(question, config, main.model_copy(update={"docs": merged}))
         return sum(d.metadata.get("key") not in own for d in merged)
 
+    def peek(self, question: str, config: dict | None = None, n: int = 5) -> list[str]:
+        """T3-102: 보관한 후보(1차 리랭커 순위)의 앞 n개 표 키. 꺼내지 않는다(search_tables가 그대로 쓴다). 없으면 []."""
+        with self._lock:
+            state = self._pending.get((thread_of(config), question))
+        return [d.metadata.get("key") for d in state.docs[:n]] if state is not None else []
+
     def part_keys(self, question: str, config: dict | None = None) -> list[list[str]]:
         """T3-100: merge가 남긴 지표별 후보 키 목록을 꺼낸다(한 번만). 없으면 []."""
         with self._lock:
