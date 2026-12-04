@@ -13,7 +13,7 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_MODEL", "STAGE2_BASE_URL", "STAGE2_API_KEY", "STAGE2_MAX_TOKENS", "COND_SCOPE",
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE")
+         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP")
 
 
 @pytest.fixture
@@ -220,6 +220,8 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_MULTI_MODE", "multi_mode", "per_table"),
     ("STAT_SINGLE_MODE", "single_mode", "chain"),
     ("STAT_ASK_SHAPE", "ask_shape", "on"),
+    ("STAT_REGION_SHORT", "region_short", "on"),
+    ("STAT_PERIOD_CAP", "period_cap", "on"),
 ])
 def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     """T3-79: every switch unset = None (phase 1 is called as before); one set changes that field alone, and the
