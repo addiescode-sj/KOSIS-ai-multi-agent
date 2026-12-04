@@ -249,6 +249,13 @@ test("the reading lines: table names and the conditions as chips, a retry replac
   const retried = readings(msg([reading({ tables: [t], years: [2024] }), reading({ tables: [other], years: [2024], retry: true })]));
   expect(retried).toEqual([{ retry: true, tables: ["조사 · 표 B"], chips: ["2024년"] }]);
   expect(readings(msg([reading({ tables: [t] }), reading({ tables: [other] }), reading({ tables: [other] })]))).toHaveLength(2);
+  // a reconnect sends the question again: only the last attempt's parts count (no A, B, A; no table refused before)
+  const at = (id: string, data: Record<string, unknown>) => ({ ...reading(data), id });
+  const again = readings(msg([at("reading-0-0", { tables: [t] }), at("reading-0-1", { tables: [other] }),
+    at("reading-1-0", { tables: [t] }), at("reading-1-1", { tables: [other] })]));
+  expect(again.map((r) => r.tables)).toEqual([["인구동향조사 · 시도별 출생아수"], ["조사 · 표 B"]]);
+  expect(readings(msg([at("reading-0-0", { tables: [other] }), at("reading-1-0", { tables: [t] })])).map((r) => r.tables))
+    .toEqual([["인구동향조사 · 시도별 출생아수"]]);
   // a bad payload is dropped field by field, never a number shown
   expect(readingChips(ReadingEvent.parse({ years: "2024", regions: 3 }))).toEqual([]);
 });

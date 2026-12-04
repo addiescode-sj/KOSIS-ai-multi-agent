@@ -306,15 +306,21 @@ export function readingChips(r: ReadingEvent): string[] {
   return [...new Set(chips)];
 }
 
+// The part id is reading-<reconnect>-<n> (app/api/chat/route.ts). A reconnect sends the question again from the
+// start, so only the last attempt's parts count: the earlier attempt's tables would stack again or stay after a refusal.
+const readingAttempt = (id: string | undefined) => Number(/^reading-(\d+)-/.exec(id ?? "")?.[1] ?? 0);
+
 export function readings(message: Pick<ChatMessage, "parts">): Reading[] {
   const out: Reading[] = [];
-  for (const p of message.parts) {
-    if (p.type !== "data-reading") continue;
+  const parts = message.parts.filter((p) => p.type === "data-reading");
+  const last = Math.max(0, ...parts.map((p) => readingAttempt(p.id)));
+  for (const p of parts) {
+    if (p.type !== "data-reading" || readingAttempt(p.id) !== last) continue;
     const tables = p.data.tables.map((t) => [t.survey_name, t.table_name].filter(Boolean).join(" · ")).filter(Boolean);
     const entry = { retry: p.data.retry, tables, chips: readingChips(p.data) };
-    const last = out[out.length - 1];
-    if (p.data.retry && last) out[out.length - 1] = entry;
-    else if (!last || JSON.stringify(last) !== JSON.stringify(entry)) out.push(entry); // a reconnect may resend it
+    const prev = out[out.length - 1];
+    if (p.data.retry && prev) out[out.length - 1] = entry;
+    else if (!prev || JSON.stringify(prev) !== JSON.stringify(entry)) out.push(entry);
   }
   return out.slice(-3);
 }

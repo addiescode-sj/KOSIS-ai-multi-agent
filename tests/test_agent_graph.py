@@ -212,6 +212,8 @@ def test_reading_event_names_the_table_phase1_is_about_to_read_and_the_condition
 def test_table_names_never_raise_on_a_missing_catalog_or_key(tmp_path):
     from kosis_agent.services.parquet_repository import table_names
     assert table_names(["101_X"], data_dir=tmp_path) == [{"key": "101_X", "survey_name": None, "table_name": None}]
+    (tmp_path / "tables.csv").write_bytes(b"key,survey_name\n101_A,\xff\xfe\x00broken\n")  # not UTF-8
+    assert table_names(["101_A"], data_dir=tmp_path) == [{"key": "101_A", "survey_name": None, "table_name": None}]
     (tmp_path / "tables.csv").write_text("key,survey_name,table_name\n101_A,조사,표\n", encoding="utf-8")
     assert table_names(["101_A", "101_X"], data_dir=tmp_path) == [
         {"key": "101_A", "survey_name": "조사", "table_name": "표"},

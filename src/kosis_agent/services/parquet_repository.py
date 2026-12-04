@@ -95,7 +95,7 @@ def table_names(keys: list[str], data_dir: Path | None = None) -> list[dict[str,
     catalog = (Path(data_dir) if data_dir else paths.data_dir()) / "tables.csv"
     try:
         names = _catalog_names(catalog, catalog.stat().st_mtime_ns)
-    except OSError:
+    except Exception:  # noqa: BLE001 - only the waiting screen: a broken catalog (encoding, csv) must not end the turn
         names = {}
     out = []
     for key in keys:
