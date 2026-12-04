@@ -41,6 +41,10 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     question table by table and code computes the linking formula
     STAT_ASK_SHAPE                                  T3-99: phase 1 rules read "X의 비율" as X's share and "A와 B 중
                                                     어디가 더 ~" as a comparison (off | on, default off)
+    STAT_REGION_SHORT                               T3-106: phase 1 reads a place by its name without 시/군/구 ("춘천" for
+                                                    '춘천시') and picks among places of one name (off | on, default off)
+    STAT_PERIOD_CAP                                 T3-107: the period a question leaves open is not after today (STAT_TODAY,
+                                                    else the day asked): a projection table answers 2026, not 2072 (off | on)
     STAT_SINGLE_MODE                                T3-99 D3 one table: plan (default) | chain: phase 1 reads the values a
                                                     one-table question needs one by one and code computes the linking formula
     STAT_MULTI_NAMES                                T3-99 D1: phase 1 multi-table plan sees each table's names nearest to the
@@ -237,7 +241,9 @@ def stat_policy() -> PlanPolicy | None:
                         multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
                         multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
                         single_mode=_choice("STAT_SINGLE_MODE", "plan", ("plan", "chain")),
-                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch))
+                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch),
+                        region_short=_choice("STAT_REGION_SHORT", "off", switch),
+                        period_cap=_choice("STAT_PERIOD_CAP", "off", switch))
     return None if policy == PlanPolicy() else policy
 
 
