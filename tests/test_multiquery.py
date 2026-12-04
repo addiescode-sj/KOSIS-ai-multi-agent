@@ -170,3 +170,105 @@ def test_a_sum_request_calls_combine_values():
     state = run(search, stat, "2024년 경기도 외국인주민 수와 출생아 수를 더하면 몇 명이야?")
     assert state["combined"]["value"] == 1234
     assert chat_result(state).answer.endswith("두 값의 계산 결과(합): 1,234명")
+
+
+def test_each_answered_part_is_reviewed_for_its_source_line_and_numbers():
+    """T3-103: multi answers go through the same code review as one-table answers (source line, unverified numbers)."""
+    from kosis_agent.graph.step_tools import UNVERIFIED_TEXT
+
+    bare = answered("101_DT_BIRTH").answer.model_copy(update={"text": "101_DT_BIRTH: 100명"})
+    model = StatAnswer(outcome="answered", text=answered("110_TX_FOREIGN").answer.text, result=StatResult(),
+                       parts=[{"kind": "text", "text": "100명"}], source=source("110_TX_FOREIGN"), numbers_origin="model")
+    search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH"})
+    stat = Stat({"101_DT_BIRTH": StatOutput(answer=bare), "110_TX_FOREIGN": StatOutput(answer=model)})
+    state = run(search, stat, "2024년 경기도 출생아 수와 외국인주민 수 알려줘")
+    birth, foreign = state["sub_results"]
+    assert birth["text"].endswith(f"출처: {source('101_DT_BIRTH').citation()}")
+    assert UNVERIFIED_TEXT in foreign["text"] and UNVERIFIED_TEXT not in birth["text"]
+
+
+# ---------------------------------------------------------------- T3-101: follow-ups of a multi-query turn
+FIRST = "2024년 경기도 출생아 수와 외국인주민 수 알려줘"
+
+
+class Reader:
+    """LLM reader stand-in: the standalone sentence it returns for each follow-up, with use_previous_table."""
+
+    def __init__(self, by_question: dict[str, tuple[str, bool]]):
+        self.by_question, self.calls = by_question, []
+
+    def __call__(self, previous, question):
+        from kosis_agent.graph.context import LLMReading
+        self.calls.append((previous, question))
+        text, same = self.by_question[question]
+        return LLMReading(standalone_question=text, use_previous_table=same)
+
+
+def conversation(search, stat, reader):
+    from kosis_agent.graph.state import new_checkpointer
+    graph = build_graph(search, STAT_LLM, summarize=stat, checkpointer=new_checkpointer(), interpreter="llm", llm=reader)
+    config = {"configurable": {"thread_id": "t3-101"}}
+    return lambda q: graph.invoke({"messages": [("user", q)]}, config)
+
+
+def keyed():
+    search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH"})
+    stat = Stat({"110_TX_FOREIGN": answered("110_TX_FOREIGN"), "101_DT_BIRTH": answered("101_DT_BIRTH")})
+    return search, stat
+
+
+def test_multi_turn_hands_the_whole_question_to_the_next_turn():
+    search, stat = keyed()
+    reader = Reader({"2020년은?": ("2020년 경기도 출생아 수와 외국인주민 수 알려줘", True)})
+    ask = conversation(search, stat, reader)
+    state = ask(FIRST)
+    assert (state["active_question"], state["active_multi"], state["active_table"]) == (FIRST, True, "110_TX_FOREIGN")
+    ask("2020년은?")
+    assert reader.calls == [(FIRST, "2020년은?")]  # the reader sees both measures, not only the last part
+
+
+def test_follow_up_naming_no_measure_splits_again():
+    search, stat = keyed()
+    ask = conversation(search, stat, Reader({"2020년은?": ("2020년 경기도 출생아 수와 외국인주민 수 알려줘", True)}))
+    ask(FIRST)
+    stat.calls.clear()
+    state = ask("2020년은?")
+    assert [k for _, k in stat.calls] == ["101_DT_BIRTH", "110_TX_FOREIGN"]  # each measure answered, not one reused table
+    assert all(q.startswith("2020년") for q, _ in stat.calls)
+    assert any(t["action"] == "multi_again" for t in state["trace"])
+    assert state["active_multi"] is True
+
+
+def test_one_measure_follow_up_searches_instead_of_reusing_the_last_part_table():
+    search, stat = keyed()
+    # the reader wrongly says "same table": the previous table is the 외국인 part, not 출생
+    ask = conversation(search, stat, Reader({"출생아 수만 2020년으로": ("2020년 경기도 출생아 수 알려줘", True)}))
+    ask(FIRST)
+    stat.calls.clear()
+    state = ask("출생아 수만 2020년으로")
+    assert stat.calls == [("2020년 경기도 출생아 수 알려줘", "101_DT_BIRTH")]
+    assert state["reused_table"] is False and state["active_multi"] is False
+
+
+def test_reference_words_after_multi_keep_the_previous_table():
+    search, stat = keyed()
+    ask = conversation(search, stat, Reader({"그 표에서 2020년은?": ("2020년 경기도 외국인주민 수 알려줘", True)}))
+    ask(FIRST)
+    state = ask("그 표에서 2020년은?")
+    assert state["reused_table"] is True and state["table_key"] == "110_TX_FOREIGN"
+
+
+def test_same_table_parts_of_a_follow_up_ask_the_resolved_sentence():
+    search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH", "사망": "101_DT_BIRTH"})
+    stat = Stat({"110_TX_FOREIGN": answered("110_TX_FOREIGN"), "101_DT_BIRTH": answered("101_DT_BIRTH")})
+    ask = conversation(search, stat, Reader({"출생아 수랑 사망자 수는?": ("2024년 경기도 출생아 수와 사망자 수 알려줘", False)}))
+    ask(FIRST)
+    stat.calls.clear()
+    ask("출생아 수랑 사망자 수는?")
+    assert stat.calls == [("2024년 경기도 출생아 수와 사망자 수 알려줘", "101_DT_BIRTH")]  # not the bare follow-up
+
+
+def test_a_single_answer_is_not_a_multi_turn():
+    search, stat = keyed()
+    ask = conversation(search, stat, Reader({}))
+    assert ask("2024년 경기도 출생아 수 알려줘")["active_multi"] is False

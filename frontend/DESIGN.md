@@ -181,7 +181,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 
 ## 6. 그림자와 빛(glow)
 
-그림자는 두 종류다. **높이**는 옅은 회색·파란 그림자, **반응**은 파란 빛이다. 둘을 섞어 새 그림자를 만들지 않는다.
+그림자는 두 종류다. **높이**는 옅은 coal grey 그림자(`rgba(31, 35, 41, …)`, 파란 끼 없음), **반응**은 파란 빛(`glow-*`)이다. 파랑은 반응에만 쓰고 높이 그림자에는 쓰지 않는다. 둘을 섞어 새 그림자를 만들지 않는다.
 
 | 토큰(클래스) | 쓰는 곳 |
 | --- | --- |
@@ -206,7 +206,7 @@ Tailwind 4px 단위만 쓴다. 자주 쓰는 값:
 
 | 클래스 | 쓰는 곳 | 구현 |
 | --- | --- | --- |
-| `glass` | `Card`, 검색 화면 검색창, 오류 화면·로그인 상자, 운영자 안내 | `--glass-top`(흰 45%)→`--glass-bottom`(흰 30%) 세로 그라디언트, `blur(3px) saturate(160%)`, 1px `--glass-edge`(흰 80%), `shadow-elev-glass`(위쪽 흰 하이라이트 + 옅은 파란 그림자) |
+| `glass` | `Card`, 검색 화면 검색창, 오류 화면·로그인 상자, 운영자 안내 | `--glass-top`(흰 45%)→`--glass-bottom`(흰 30%) 세로 그라디언트, `blur(3px) saturate(160%)`, 1px `--glass-edge`(흰 80%), `shadow-elev-glass`(위쪽 흰 하이라이트 + 옅은 coal grey 그림자) |
 | `glass-strong` | `Dialog`, 서랍, 계정 메뉴 | 같은 유리를 흰 85%→70%, `blur(16px)`로 진하게. 바쁜 화면 위에 뜨는 것이라 뒤가 덜 비쳐야 함 |
 | `glass-pane` | 사이드바 | 채움·블러만. 구분선은 자기 `border-r border-line` |
 | `glass-inset` | 유리 안의 패널: `SourceBlock`, 거절 안내 상자, 피드백 입력 | 흰 60%→45%, 흰 테두리, 위쪽 하이라이트 |
@@ -290,7 +290,7 @@ useEffect(() => {
 
 | 요소 | hover | 포커스(키보드) | 누름 | 비활성 |
 | --- | --- | --- | --- | --- |
-| 주 버튼 | `hover:shadow-glow-sm` (쉼: `from-brand-600 to-brand-700` 그라디언트 + 옅은 파란 그림자) | `focus-visible:outline-2 outline-offset-2 outline-brand-fg` | `active:from-brand-700` | `disabled:opacity-50`(전송 버튼은 40) |
+| 주 버튼 | `hover:shadow-glow-sm` (쉼: `from-brand-600 to-brand-700` 그라디언트 + 옅은 coal grey 그림자) | `focus-visible:outline-2 outline-offset-2 outline-brand-fg` | `active:from-brand-700` | `disabled:opacity-50`(전송 버튼은 40) |
 | 보조 버튼 | `hover:border-brand-fg hover:shadow-glow-sm` | 위와 같음 | — | 위와 같음 |
 | ghost 버튼 | `hover:bg-brand-50 hover:text-ink` | 위와 같음 | — | 위와 같음 |
 | 칩 | `hover:border-brand-fg hover:text-ink hover:shadow-glow-sm` | 위와 같음 | 선택: `bg-brand-600 border-brand-500 text-white shadow-glow-sm` | `disabled:cursor-default` |
@@ -341,7 +341,7 @@ useEffect(() => {
 
 | variant | 클래스 요점 | 쓰는 곳 |
 | --- | --- | --- |
-| `default` | `bg-linear-to-b from-brand-600 to-brand-700 text-white` + 위쪽 안쪽 하이라이트 + 옅은 파란 그림자, hover glow, `active:from-brand-700` | 화면당 주 행동 하나 |
+| `default` | `bg-linear-to-b from-brand-600 to-brand-700 text-white` + 위쪽 안쪽 하이라이트 + 옅은 coal grey 그림자, hover glow, `active:from-brand-700` | 화면당 주 행동 하나 |
 | `secondary` | `bg-surface border-line text-ink`(흰 버튼), hover `border-brand-fg` + glow | 보조 행동 |
 | `ghost` | `text-sub`, hover `bg-brand-50 text-ink` | 툴바, 덜 중요한 행동 |
 | `destructive` | `bg-danger-fill text-white` | 되돌릴 수 없는 확정 |
@@ -365,7 +365,7 @@ useEffect(() => {
 
 | 컴포넌트 | 파일 | 요점 |
 | --- | --- | --- |
-| 사용자 말풍선 | `components/chat/chat.tsx` | 오른쪽 정렬, `max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 text-white text-[15px]` + 파란 그림자 |
+| 사용자 말풍선 | `components/chat/chat.tsx` | 오른쪽 정렬, `max-w-[80%] rounded-2xl rounded-br-md bg-linear-to-b from-brand-600 to-brand-700 text-white text-[15px]` + coal grey 그림자 |
 | 답 카드 | `components/chat/answer/result-card.tsx` | `Card` + `lit p-6 space-y-5`(유리). 위: "해석된 질문" + 배지 + 복사, 가운데: 결과 종류별 본문, 아래: `SourceBlock`, 피드백 |
 | 단계 막대 | `components/chat/answer/steps.tsx` | 4칸 `h-1.5 rounded-full`. 완료 `bg-brand-500` + 파란 빛, 대기 `bg-brand-100` |
 | 핵심 수치 | `components/chat/answer/answered.tsx` | 라벨(`Label`) → 숫자 `text-[40px] font-bold` + 단위 `text-xl text-sub` → `기준 기간` `text-xs text-mute` |
@@ -386,7 +386,7 @@ useEffect(() => {
 ### 10.4 운영자 화면 (`components/admin/`)
 
 - 사이드바는 `bg-deep text-white`이고, 그 위 요소는 `text-white/40–60`, `bg-white/5·10`, `border-white/10`을 쓴다(허용 목록).
-- 카드 묶음은 `Panel`(`Card p-6` + `text-[15px]` 제목 + 더보기 버튼), 작은 수치는 `MetricTile`(`rounded-xl bg-canvas p-3`)을 쓴다.
+- 카드 묶음은 `Panel`(`Card p-6` + `text-[15px]` 제목, 오른쪽 위 `action`은 실제로 하는 일이 있을 때만 — 장식용 더보기 버튼 없음, T3-90), 작은 수치는 `MetricTile`(`rounded-xl bg-canvas p-3`)을 쓴다.
 - 운영자 화면에는 `.lit` 빛을 쓰지 않는다(T3-71 범위: 색만 맞춤).
 
 ### 10.5 차트

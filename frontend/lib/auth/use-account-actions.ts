@@ -2,8 +2,6 @@
 
 import { useMutation } from "@tanstack/react-query";
 
-import { notifySettings } from "@/lib/account/settings";
-
 import { logout, withdraw, type ActionResult } from "./account-actions";
 import { useRefreshAuth } from "./use-me";
 
@@ -29,7 +27,6 @@ export function useWithdraw(onDone: () => void) {
     mutationFn: withdraw,
     onSuccess: async (r) => {
       if (!r.ok) return;
-      notifySettings.reset(); // this browser's switches belonged to the account
       await refresh();
       onDone();
     },

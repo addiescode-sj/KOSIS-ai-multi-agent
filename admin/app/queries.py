@@ -329,3 +329,32 @@ def save_review(session: Session, op: Operator, request_id: str, value: ReviewIn
                    issue_key = :issue, updated_by = :by, updated_at = :now
             WHERE request_id = :id"""), params)
     audit(session, op.user_id, "update_review", request_id)
+
+
+# ---------------------------------------------------------------- steps and analysis (T3-98)
+
+def steps(session: Session, op: Operator, request_id: str) -> dict | None:
+    """One turn's steps (kosis_store.log_metrics.turn_steps), or None. Reading it is audited as reading the question
+    (action view_question: the audit action list is fixed by the admin schema, and the steps are part of the question).
+    Raises DBAPIError when the account may not read request_spans (admin/sql/grants.sql not rerun). Side effects:
+    reads, inserts audit."""
+    if not REQUEST_ID.match(request_id):
+        return None
+    data = lm.turn_steps(session, request_id)
+    if data is None:
+        return None
+    audit(session, op.user_id, "view_question", request_id)
+    return data
+
+
+def analysis(session: Session, flt: MetricFilter) -> dict:
+    """How questions were read over the filter (kosis_store.log_metrics.analysis). Cached 5 minutes per filter like the
+    metrics. Side effects: reads."""
+    key = ("analysis", flt)
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    data = lm.analysis(session, flt)
+    _cache[key] = (time.monotonic(), data)
+    return data
+

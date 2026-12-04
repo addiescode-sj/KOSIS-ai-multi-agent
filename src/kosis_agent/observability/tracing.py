@@ -64,7 +64,7 @@ def resource(environment: str, **attributes: Any) -> Resource:
 # as a child of that node span, at the node's start (phase 1's own clock starts before its graph, so records placed by
 # the tool's start drift early). First name that ran wins (plan_multi_llm is the multi-table graph's plan node).
 STEP_NODES = {
-    "analyze.rules": ("plan_rules",),
+    "analyze.rules": ("plan_rules",), "analyze.llm_pick": ("plan_rules",),
     "analyze.llm_fill": ("plan_fill_llm",), "analyze.llm_fill_retry": ("plan_fill_llm",),
     "analyze.llm_plan": ("plan_write_llm", "plan_multi_llm"), "event_lookup": ("plan_write_llm", "plan_multi_llm"),
     "analyze.llm_plan_retry": ("plan_write_llm", "plan_multi_llm"),

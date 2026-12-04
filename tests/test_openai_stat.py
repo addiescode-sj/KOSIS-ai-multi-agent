@@ -6,6 +6,7 @@ from backend.app.config import stat_llm
 from kosis_agent.services.openai_stat import OpenAICompatClient
 from kosis_chat.llm.model import STATUS_API_ERROR, STATUS_OK
 from kosis_chat.llm.providers import build_client
+from kosis_chat.schemas.resources import LLMConfig as StatLLMConfig
 
 
 def test_stat_provider_names_map_to_the_registered_client(monkeypatch):
@@ -29,6 +30,32 @@ class Reply:
 
     def __init__(self, text):
         self.choices = [type("C", (), {"message": type("M", (), {"content": text})})]
+
+
+def test_only_the_limited_copy_changes_the_request(monkeypatch):
+    """T3-79: the v3 fill's short reply (limited) is capped and, on a self-hosted server, asked without thinking; the
+    plan calls of the same client send what they sent before."""
+    sent = []
+
+    def client_at(base_url, max_tokens=4096):
+        config = StatLLMConfig(api_key="k", model="m", provider="openai", max_tokens=max_tokens,
+                               **({"base_url": base_url} if base_url else {}))
+        client = OpenAICompatClient(config)
+        monkeypatch.setattr(client.client.chat.completions, "create", lambda **kw: sent.append(kw) or Reply("{}"))
+        return client
+
+    for base_url, thinking in (("http://stage2.local:8000/v1", True), (None, False), ("https://api.openai.com/v1", False)):
+        client = client_at(base_url)
+        client.generate("s", "u")
+        client.limited(512).generate("s", "u")
+        client.generate("s", "u")
+        plain, short, after = sent[-3:]
+        assert plain == after == {"model": "m", "temperature": 0.0, "max_tokens": 4096, "messages": [
+            {"role": "system", "content": "s"}, {"role": "user", "content": "u"}]}
+        off = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}} if thinking else {}
+        assert short == plain | {"max_tokens": 512} | off
+    client_at("http://stage2.local:8000/v1", max_tokens=256).limited(512).generate("s", "u")
+    assert sent[-1]["max_tokens"] == 256  # a cap, never more than the client's own
 
 
 def test_generate_returns_a_status_instead_of_raising(monkeypatch):

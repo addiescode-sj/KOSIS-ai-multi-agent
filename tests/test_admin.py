@@ -161,6 +161,11 @@ def _seed(conn) -> dict[str, str]:
             VALUES (:id, :c, :turn, false, false, 'direct', :q, 4, :o, true, false, 1, 10, 5, 1, :at, 1000
                     {''.join(', :' + k for k in extra)})"""),
                      {"id": RID[n], "c": c, "turn": turn, "q": f"질문 {n}", "o": outcome, "at": at, **extra})
+    # T3-99: what question 1 answered (masked sentence + allowed keys)
+    conn.execute(text("UPDATE request_logs SET answer_text = :t, answer_detail = CAST(:d AS jsonb) WHERE request_id = :id"),
+                 {"id": RID[1], "t": "답 1: 14,010명 가임여자 1명당 명명",
+                  "d": '{"table_key": "K1", "facts": [{"id": "f1", "value": 14010, "unit": "명 가임여자 1명당 명", "period": "2024"}],'
+                       ' "chart": {"kind": "line", "unit": "명", "series": [{"name": "부산", "points": 2, "periods": ["2023", "202401"]}]}}'})
     for n, value, cat in ((1, "down", "wrong_number"), (3, "down", None), (2, "up", "easy")):
         conn.execute(text("INSERT INTO feedback (id, request_id, value, category, created_at, updated_at) "
                           "VALUES (:id, :r, :v, :c, :t, :t)"), {"id": uuid.uuid4(), "r": RID[n], "v": value, "c": cat,
@@ -341,6 +346,7 @@ def test_question_detail_is_audited(app_db):
     c = _client()
     r = c.get(f"/admin/classic/questions/{RID[1]}", headers=_as(tokens["me"]))
     assert r.status_code == 200 and "질문 1" in r.text and "질문 2" in r.text  # same conversation
+    assert "답 1: 14,010명" in r.text and "명 가임여자 1명당 명" in r.text and "2023, 202401" in r.text  # T3-99 답
     assert c.get("/admin/classic/questions/nothex", headers=_as(tokens["me"])).status_code == 404
     with owner.connect() as conn:
         assert conn.execute(text("SELECT target_id FROM admin.audit WHERE action = 'view_question'")).scalar() == RID[1]
@@ -464,6 +470,7 @@ def test_api_screens_are_for_operators_only(app_db):
     d = c.get(f"/admin/api/questions/{RID[1]}", headers=_as(tokens["me"])).json()
     assert d["row"]["question"] == "질문 1" and set(d["row"]) == set(main.QUESTION_FIELDS)  # no session or conversation id
     assert [t["request_id"] for t in d["conversation"]] == [RID[1], RID[2]] and d["feedback"]["value"] == "down"
+    assert d["row"]["answer_text"].startswith("답 1") and d["row"]["answer_detail"]["facts"][0]["value"] == 14010  # T3-99
     assert {p["name"] for p in d["people"]} == {"병석", "선주"}
     assert c.get("/admin/api/questions/nothex", headers=_as(tokens["me"])).status_code == 404
     with owner.connect() as conn:  # one read, one audit row
@@ -516,3 +523,40 @@ def test_api_review_save_is_protected_and_conflicts(app_db):
     assert c.post(f"/admin/api/feedback/{RID[5]}", json=body, headers=ok).status_code == 404
     with owner.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM admin.audit WHERE action = 'update_review'")).scalar() == 2
+
+
+def test_steps_and_analysis_apis_are_for_operators_and_survive_a_missing_grant(app_db):
+    """T3-98: one turn's steps and the period analysis. Operators only, the step read is audited, and an account that
+    may not read request_spans (grants.sql not rerun) gets a 503 JSON instead of a server error."""
+    owner, tokens, _ = app_db
+    with owner.begin() as conn:
+        conn.execute(text("""INSERT INTO request_spans (request_id, seq, parent_seq, name, kind, stage, start_ms,
+                duration_ms, status, detail, text, text_len) VALUES
+            (:r, 0, NULL, 'invoke_agent', 'turn', 'agent', 0, 900, 'ok', NULL, NULL, NULL),
+            (:r, 1, 0, 'execute_tool classify_question', 'tool', 'agent', 5, 40, 'ok',
+             CAST(:d AS jsonb), 'sub_question 1: 가\nsub_question 2: 나', 26)"""),
+                     {"r": RID[1], "d": '{"n_sub_questions": 2, "split_by": "rule"}'})
+    c = _client()
+    path, apath = f"/admin/api/questions/{RID[1]}/steps", "/admin/api/analysis/rewrites"
+    for p in (path, apath):
+        assert c.get(p).status_code == 401
+        assert c.get(p, headers=_as(tokens["outsider"])).status_code == 404
+    d = c.get(path, headers=_as(tokens["me"])).json()
+    assert [st["seq"] for st in d["steps"]] == [0, 1] and "session_id" not in d["turn"]
+    assert d["summary"]["sub_questions"] == ["가", "나"] and d["summary"]["split_by"] == "rule"
+    assert c.get(f"/admin/api/questions/{'ee' * 16}/steps", headers=_as(tokens["me"])).json()["error"]["code"] == \
+        "not_found"
+    a = c.get(apath, headers=_as(tokens["me"])).json()
+    assert {"read_kinds", "split_by", "step_health"} <= set(a["analysis"])
+    with owner.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM admin.audit WHERE action = 'view_question' "
+                                 "AND target_id = :r"), {"r": RID[1]}).scalar() == 1  # the step read is audited
+
+    with owner.begin() as conn:  # an old grant: no request_spans
+        conn.execute(text("REVOKE SELECT ON request_spans FROM kosis_admin"))
+    queries._cache.clear()
+    r = c.get(path, headers=_as(tokens["me"]))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "steps_unavailable"
+    r = c.get(apath, headers=_as(tokens["me"]))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "analysis_unavailable"
+

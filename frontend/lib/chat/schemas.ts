@@ -100,6 +100,7 @@ export const ChatResult = z.looseObject({
   resolved_question: z.string().nullish(),
   chart_note: z.string().nullish(),
   sub_results: z.array(SubResult).nullish(),
+  key_fact_id: z.string().nullish(), // the fact the question asks for, picked by the backend's light judge (12/3 QA)
 });
 export type ChatResult = z.infer<typeof ChatResult>;
 

@@ -2,6 +2,7 @@ import {
   Ban, CalendarX2, CircleSlash, ListX, Scale, SearchX, Sigma, WifiOff, type KosisIcon,
 } from "@/components/icons";
 
+import { RevealText } from "@/components/motion/reveal-text";
 import { Chip } from "@/components/ui/chip";
 import { refusalReason, refusalTitle } from "@/lib/chat/answer";
 import { EXAMPLES } from "@/lib/chat/examples";
@@ -16,7 +17,7 @@ const REASON_ICONS: Record<string, KosisIcon> = {
   not_aggregatable: Sigma, causal: Ban, missing_value: CircleSlash, out_of_scope: SearchX, server_off: WifiOff,
 };
 
-export function Refused({ result, onAsk }: { result: ChatResult; onAsk?: Ask }) {
+export function Refused({ result, live = false, onAsk }: { result: ChatResult; live?: boolean; onAsk?: Ask }) {
   const reason = refusalReason(result);
   const { title, tone } = refusalTitle(reason);
   const available = result.stat_answer?.refusal?.available;
@@ -24,7 +25,7 @@ export function Refused({ result, onAsk }: { result: ChatResult; onAsk?: Ask }) 
   return (
     <>
       <Notice icon={(reason && REASON_ICONS[reason]) || SearchX} tone={tone} title={title}>
-        <p className="whitespace-pre-wrap">{result.answer}</p>
+        <p className="whitespace-pre-wrap"><RevealText text={result.answer} live={live} /></p>
         {available && <p>{COPY.refused.available} <b className="text-ink">{available}</b></p>}
         {reason !== "server_off" && <p>{COPY.refused.retry}</p>}
       </Notice>

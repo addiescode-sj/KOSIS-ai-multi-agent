@@ -265,10 +265,11 @@ def save_feedback_review(request: Request, request_id: str, status: str = Form(.
 # What the frontend's /admin screens read. The same queries as the pages above, so both show the same numbers.
 # Operators only: 401 JSON without a login, 404 off the list, 503 JSON when the database is down.
 
-# The stored fields of a question the detail screen shows (request_logs has no answer text, 11/26)
+# The stored fields of a question the detail screen shows (the answer since T3-99)
 QUESTION_FIELDS = ("request_id", "created_at", "question", "is_internal", "is_member", "rewrite_kind", "interpreted_by",
                    "outcome", "reason_code", "failed_stage", "survey_name", "picked_key", "has_numbers", "has_chart",
-                   "latency_ms", "first_token_ms", "llm_calls", "input_tokens", "output_tokens")
+                   "latency_ms", "first_token_ms", "llm_calls", "input_tokens", "output_tokens",
+                   "answer_text", "answer_detail")  # T3-99
 
 
 def _json(body: dict) -> JSONResponse:
@@ -329,6 +330,39 @@ def api_question(request_id: str, op: auth.Operator = Depends(current_operator),
         return _api_error(404, "not_found", "이 질문을 찾지 못했습니다.")
     data["row"] = {k: data["row"].get(k) for k in QUESTION_FIELDS}
     return _json({**data, "people": queries.operators(db, config.allowed_users())})
+
+
+@app.get(f"{API}/questions/{{request_id}}/steps")
+def api_question_steps(request_id: str, op: auth.Operator = Depends(current_operator),
+                       db: Session = Depends(get_db)) -> JSONResponse:
+    """How one question was read and answered, step by step (T3-98): the turn row, its rewrites, every stored step
+    (time, status, tokens, allowed keys, masked reasoning) and a summary of how it was cut and rewritten. Audited."""
+    try:
+        data = queries.steps(db, op, request_id)
+    except DBAPIError:  # the account may not read request_spans yet (admin/sql/grants.sql not rerun after deploy)
+        db.rollback()
+        log.warning("steps of %s could not be read (grant on request_spans?)", request_id)
+        return _api_error(503, "steps_unavailable", "단계 기록을 읽지 못했습니다. 운영자 앱 DB 권한을 확인해 주세요.")
+    if data is None:
+        return _api_error(404, "not_found", "이 질문을 찾지 못했습니다.")
+    data["turn"].pop("session_id", None)
+    return _json(data)
+
+
+@app.get(f"{API}/analysis/rewrites")
+def api_analysis_rewrites(start: str | None = None, end: str | None = None, user: str = "all", internal: bool = False,
+                          op: auth.Operator = Depends(current_operator), db: Session = Depends(get_db)) -> JSONResponse:
+    """How the agent read questions over a period (T3-98, kosis_store.log_metrics.ANALYSIS): read kinds, sub-question
+    counts, who split, the search / calc rewrites and why they were dropped, outcomes of turns run on another sentence,
+    and each step's error rate and p50 / p95. Same filter rule as the metrics (past days only)."""
+    rng = queries.date_range(start, end, include_today=False, user=user, internal=internal)
+    try:
+        data = queries.analysis(db, rng.flt)
+    except DBAPIError:
+        db.rollback()
+        log.warning("analysis could not be read (grant on request_spans?)")
+        return _api_error(503, "analysis_unavailable", "분석 값을 읽지 못했습니다. 운영자 앱 DB 권한을 확인해 주세요.")
+    return _json({"filter": _filter(rng), "notice": rng.notice, "analysis": data})
 
 
 @app.get(f"{API}/feedback")

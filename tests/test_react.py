@@ -12,7 +12,8 @@
 
 from kosis_agent.graph.main_graph import build_graph
 from kosis_agent.graph.multiquery import split_by_rules
-from kosis_agent.graph.react import RewriteStep, SplitStep, SufficiencyStep, UnderstandStep, grounded
+from kosis_agent.graph.react import PlanStep, RewriteStep, SufficiencyStep, UnderstandStep, grounded
+from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.graph.state import chat_result, new_checkpointer
 from kosis_chat.schemas.io import StatOutput
 from kosis_rag.parse.node import parse_query
@@ -23,9 +24,9 @@ from tests.test_workflow import STAT_LLM, Search, Stat, answered, table
 class FakeJudge:
     """Qwen 대신: 메서드별로 정해 둔 결과를 차례로 돌려준다(값이 예외면 낸다). 호출을 기록한다."""
 
-    def __init__(self, understand=None, rewrite=(), sufficiency=(), split=None):
+    def __init__(self, understand=None, rewrite=(), sufficiency=(), plan=None):
         self.answers = {"understand": [understand], "rewrite": list(rewrite), "sufficiency": list(sufficiency),
-                        "split": [split]}
+                        "plan": [plan]}
         self.calls: list[str] = []
 
     def _next(self, name):
@@ -44,8 +45,9 @@ class FakeJudge:
     def sufficiency(self, question):
         return self._next("sufficiency")
 
-    def split(self, question, subs):
-        return self._next("split")
+    def plan(self, question, cards):
+        self.cards = cards
+        return self._next("plan")
 
 
 class RefuseThenFind(Search):
@@ -98,7 +100,7 @@ def test_the_judge_decides_every_turn_even_a_clear_statistics_question():
     search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
     out = graph(search, stat, judge).invoke({"messages": [("user", "2024년 서울 출생아 수")]})
     assert judge.calls == ["understand"] and search.questions == ["2024년 서울 출생아 수"]  # 새 질문은 원문으로 검색
-    assert out["outcome"] == "answered" and [s["step"] for s in out["trace"]] == ["understand", "verify", "answer", "review"]
+    assert out["outcome"] == "answered" and [s["step"] for s in out["trace"]] == ["understand", "plan", "verify", "answer", "review"]
 
 
 def test_without_a_judge_a_greeting_goes_to_search_like_before_react():
@@ -119,16 +121,33 @@ def test_a_follow_up_turn_is_judged_then_reuses_the_previous_table():
 
 def test_clarify_then_the_reply_is_rewritten_and_searched():
     judge = FakeJudge(understand=UnderstandStep(thought="무엇인지 모름", action="clarify", missing=["지표"]),
-                      rewrite=[RewriteStep(thought="답을 채움", question="서울 출생아 수")],
+                      rewrite=[RewriteStep(thought="답을 채움", question="출생아 수")],
                       sufficiency=[SufficiencyStep(thought="지표 분명", action="sufficient")])
     search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
     g = graph(search, stat, judge, checkpointer=new_checkpointer())
     first = ask(g, "그거 알려줘")
     assert first["outcome"] == "clarify" and first["pending_clarify"] == "그거 알려줘" and search.questions == []
     assert "지표" in first["messages"][-1].content and chat_result(first).route == "skip"
-    second = ask(g, "서울 출생아 수")
-    assert search.questions == ["서울 출생아 수"] and second["outcome"] == "answered"
+    second = ask(g, "출생아 수")
+    assert search.questions == ["출생아 수"] and second["outcome"] == "answered"
     assert second["pending_clarify"] is None and second["trace"][0]["thought"] == "되묻기에 대한 답"
+
+
+def test_a_standalone_question_after_a_bare_clarify_is_not_merged():
+    """T3-103: 원 질문에 조건이 없고 이번 말이 지표 + 지역·기간을 갖추면 새 질문이다. 원 질문에 조건이 있으면 합친다."""
+    from kosis_agent.graph.step_tools import new_question_after_clarify
+
+    assert new_question_after_clarify("통계 좀 보여줘", "2024년 서울 출생아 수", parse_query)
+    assert not new_question_after_clarify("통계 좀 보여줘", "출생아 수", parse_query)  # 지표만: 되묻기에 대한 답
+    assert not new_question_after_clarify("서울 통계 좀 보여줘", "2023년 고용률", parse_query)  # 원 조건(서울)을 잃지 않게
+    judge = FakeJudge(understand=UnderstandStep(thought="무엇인지 모름", action="clarify", missing=["지표"]),
+                      rewrite=[AssertionError("no merge")])
+    search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
+    g = graph(search, stat, judge, checkpointer=new_checkpointer())
+    ask(g, "통계 좀 보여줘")
+    second = ask(g, "2024년 서울 출생아 수")
+    assert search.questions == ["2024년 서울 출생아 수"] and second["outcome"] == "answered"
+    assert second["trace"][0]["action"] == "new_question" and "rewrite" not in judge.calls
 
 
 def test_an_insufficient_rewrite_is_retried_once_then_clarifies():
@@ -171,6 +190,53 @@ def test_a_second_refusal_ends_without_more_tools():
     assert len(search.questions) == 2 and stat.calls == [] and out["outcome"] == "refused"
 
 
+def test_a_rewrite_that_comes_back_unchanged_is_not_searched_again():
+    """T3-103: 거절 뒤 재작성이 원문 그대로(grounded 탈락 → 원문)면 같은 검색을 다시 돌지 않고 원래 거절로 끝낸다."""
+    judge = FakeJudge(rewrite=[RewriteStep(thought="표 이름으로", question="2024년 주민등록 인구 표")],
+                      sufficiency=[AssertionError("no sufficiency call")])
+    search, stat = AlwaysRefuse([]), Stat({})
+    out = graph(search, stat, judge).invoke({"messages": [("user", "서울 출생아 수 알려줘?")]})
+    assert len(search.questions) == 1 and stat.calls == [] and "sufficiency" not in judge.calls
+    assert out["outcome"] == "refused" and out["messages"][-1].content == "없어요." and out["pending_clarify"] is None
+    assert out["trace"][-1]["action"] == "same"
+
+
+def test_an_insufficient_rewrite_after_a_refusal_ends_refused_not_clarify():
+    """T3-103: 검색 거절 뒤 재작성이 불충분이어도 다시 쓰거나 되묻지 않고 검색 거절로 끝낸다."""
+    judge = FakeJudge(rewrite=[RewriteStep(thought="t", question="서울 출생아")],
+                      sufficiency=[SufficiencyStep(thought="지표 불분명", action="retry", missing=["지표"])])
+    search, stat = AlwaysRefuse([]), Stat({})
+    out = graph(search, stat, judge).invoke({"messages": [("user", "서울 출생아 수 알려줘")]})
+    assert judge.calls.count("rewrite") == 1 and len(search.questions) == 1
+    assert out["outcome"] == "refused" and out["pending_clarify"] is None
+
+
+def test_the_research_feedback_does_not_carry_candidate_table_names():
+    class Spy(FakeJudge):
+        def rewrite(self, source, feedback):
+            self.feedback = feedback
+            return super().rewrite(source, feedback)
+
+    judge = Spy(rewrite=[RewriteStep(thought="t", question="서울 출생아 수")],
+                sufficiency=[SufficiencyStep(thought="ok", action="sufficient")])
+    graph(RefuseThenFind("no_item", ["101_A"]), Stat({"101_A": answered("101_A")}), judge).invoke(
+        {"messages": [("user", "서울에서 태어난 아기 출생아 수")]})
+    assert judge.feedback == "검색 결과 맞는 표 없음(no_item)" and "표 A" not in judge.feedback
+
+
+def test_review_marks_numbers_the_model_wrote():
+    from kosis_agent.graph.step_tools import UNVERIFIED_TEXT, review
+    from kosis_ai.schemas import Source
+
+    src = Source(survey_nm="조사", tbl_nm="표 A", org_id="101", tbl_id="A").model_dump(mode="json")
+    model = review("100명 조사 표 A", src, False, False, False, numbers_origin="model")
+    assert UNVERIFIED_TEXT in model["text"] and not model["ok"] and model["review"]["numbers"] is False
+    code = review("100명 조사 표 A", src, True, False, False, numbers_origin="code")
+    assert code["ok"] and UNVERIFIED_TEXT not in code["text"]
+    unknown = review("100명 조사 표 A", src, False, False, False)  # 숫자 출처를 모르면 건드리지 않는다
+    assert unknown["ok"]
+
+
 def test_an_out_of_scope_refusal_is_not_searched_again():
     judge = FakeJudge(rewrite=[AssertionError("no rewrite")])
     search, stat = RefuseThenFind("out_of_scope", ["101_A"]), Stat({})
@@ -179,18 +245,57 @@ def test_an_out_of_scope_refusal_is_not_searched_again():
     assert out["trace"][-1]["action"] == "unanswerable"
 
 
-# ---------------------------------------------------------------- 분해 검토 · 검수 · 끔 · 장애
-def test_the_judge_merges_an_over_split_comparison():
+# ---------------------------------------------------------------- 표 계획 · 검수 · 끔 · 장애
+TOP = ["101_A", "101_B", "101_C"]  # 1차 리랭커 상위 후보(가짜 검색은 후보 몫이 없어 peek을 바꿔 준다)
+
+
+def with_top(monkeypatch, keys=TOP):
+    monkeypatch.setattr(SearchSteps, "peek", lambda self, question, config=None, n=5: list(keys[:n]))
+
+
+def test_the_plan_keeps_an_over_split_comparison_as_one_table(monkeypatch):
+    with_top(monkeypatch)
     question = "2024년 출생아 수는? 그리고 2024년 사망자 수는?"
     assert len(split_by_rules(question, parse_query).sub_questions) == 2  # 규칙은 둘로 나눈다
-    judge = FakeJudge(split=SplitStep(thought="같은 지표 비교", action="merge"))
+    judge = FakeJudge(plan=PlanStep(thought="같은 지표 비교", route="single"))
     search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
     out = graph(search, stat, judge).invoke({"messages": [("user", question)]})
-    assert judge.calls == ["understand", "split"] and out["sub_questions"] == [] and search.questions == [question]
-    kept = Search(["101_A"])  # keep이면 하위 질문마다 검색한다(같은 표면 multi가 원문 한 번으로 되돌림, T3-28)
-    graph(kept, Stat({"101_A": answered("101_A")}), FakeJudge(split=SplitStep(thought="다른 지표", action="keep"))).invoke(
-        {"messages": [("user", question)]})
-    assert len(kept.questions) == 2
+    assert judge.calls == ["understand", "plan"] and out["route"] == "single" and out["sub_questions"] == []
+    assert search.questions == [question] and judge.cards == TOP  # 카드가 없는 가짜 검색은 표 키를 그대로 보인다
+    kept = Search(["101_A"])  # decompose면 하위 질문마다 검색한다(같은 표면 multi가 원문 한 번으로 되돌림, T3-28)
+    out = graph(kept, Stat({"101_A": answered("101_A")}),
+                FakeJudge(plan=PlanStep(thought="따로 답할 질문", route="decompose"))).invoke({"messages": [("user", question)]})
+    assert len(kept.questions) == 2 and out["route"] == "decompose"  # 하위 질문마다 고르기
+
+
+def test_understand_does_not_split_and_the_plan_falls_back_to_rules_without_candidates():
+    # 후보가 없으면(가짜 검색) 27B 계획 없이 규칙 분해로 정한다 = T3-102 전 동작
+    judge = FakeJudge(plan=PlanStep(thought="x", route="single"))
+    search = Search(["101_A"])
+    out = graph(search, Stat({"101_A": answered("101_A")}), judge).invoke(
+        {"messages": [("user", "2024년 출생아 수는? 그리고 2024년 사망자 수는?")]})
+    assert "plan" not in judge.calls and out["route"] == "decompose" and out["split_by"] == "rule"
+
+
+def test_a_multi_table_plan_sends_the_chosen_top_tables_to_phase1_together(monkeypatch):
+    from tests.test_composite import Many, multi_answer
+    with_top(monkeypatch)
+    many = Many(multi_answer(["101_C", "101_A"]))
+    stat = Stat({"101_A": answered("101_A")})
+    judge = FakeJudge(plan=PlanStep(thought="두 지표가 다른 표", route="multi_table", tables=[3, 1]))
+    question = "2024년 서울 출생아 수와 사망자 수 차이"
+    out = graph(Search(["101_A"]), stat, judge, summarize_many=many).invoke({"messages": [("user", question)]})
+    assert out["plan_keys"] == ["101_C", "101_A"] and many.calls == [(question, ["101_C", "101_A"])] and stat.calls == []
+    assert out["outcome"] == "answered" and "coverage" in out["review"]
+
+
+def test_a_plan_with_unusable_table_numbers_goes_single(monkeypatch):
+    with_top(monkeypatch)
+    for tables in ([1], [1, 9], [2, 2], [1, 2, 3, 1]):
+        judge = FakeJudge(plan=PlanStep(thought="x", route="multi_table", tables=tables))
+        out = graph(Search(["101_A"]), Stat({"101_A": answered("101_A")}), judge).invoke(
+            {"messages": [("user", "2024년 서울 출생아 수")]})
+        assert out["route"] == "single" and out["plan_keys"] is None, tables
 
 
 def test_review_adds_the_source_line_when_phase1_left_it_out():

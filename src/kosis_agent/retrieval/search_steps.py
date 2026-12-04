@@ -92,6 +92,8 @@ class SearchSteps:
             self.candidates_graph, self.pick_graph = split_graphs(graph_nodes(resources, k=self.k))
         self._pending: OrderedDict[tuple[str, str], SearchState] = OrderedDict()
         self._prefetched: dict[tuple[str, str], Future] = {}
+        # T3-100: merge가 합친 지표별 후보 목록의 표 키(지표 순서). search 노드가 꺼내 지표마다 표를 고른다
+        self._parts: OrderedDict[tuple[str, str], list[list[str]]] = OrderedDict()
         self._pool: ThreadPoolExecutor | None = None
         self._lock = threading.Lock()
 
@@ -178,6 +180,47 @@ class SearchSteps:
     def take(self, question: str, config: dict | None = None) -> SearchState | None:
         with self._lock:
             return self._pending.pop((thread_of(config), question), None)
+
+    def merge(self, question: str, parts: list[str], config: dict | None = None) -> int:
+        """T3-73 지표별 검색: 보관함의 parts 후보를 꺼내 question 후보와 번갈아 합쳐 question 자리에 다시 둔다.
+
+        순서는 지표별 목록을 먼저 돌아가며 한 개씩, 그다음 원래 질문 목록 한 개(round-robin). 같은 표는 처음 나온 자리만
+        남긴다. 길이는 원래 질문 후보 수를 넘지 않는다(2차 리랭커 입력 크기가 그대로다). 2차 리랭커와 gate는 합친 후보를
+        원래 질문으로 판단한다. 돌려주는 값 = 합친 후보 가운데 지표별 검색에서만 나온 표의 수(0이면 달라진 것이 없다).
+        보관함에 question 후보가 없거나 나누지 않는 모듈이면 아무것도 하지 않는다."""
+        if not self.split:
+            return 0
+        with self._lock:
+            main = self._pending.get((thread_of(config), question))
+            extra = [self._pending.pop((thread_of(config), p), None) for p in parts if p != question]
+        lists = [s.docs for s in extra if s is not None]
+        if main is None or not lists:
+            return 0
+        with self._lock:  # T3-100: 지표별 목록의 키를 남긴다(합친 뒤에는 어느 표가 어느 지표에서 왔는지 알 수 없다)
+            self._parts[(thread_of(config), question)] = [[d.metadata.get("key") for d in docs] for docs in lists]
+            while len(self._parts) > KEEP:
+                self._parts.popitem(last=False)
+        own = {d.metadata.get("key") for d in main.docs}
+        merged, seen = [], set()
+        for row in range(max(len(docs) for docs in [*lists, main.docs])):
+            for docs in [*lists, main.docs]:
+                if row < len(docs) and (key := docs[row].metadata.get("key")) not in seen:
+                    seen.add(key)
+                    merged.append(docs[row])
+        merged = merged[:len(main.docs)]
+        self._keep(question, config, main.model_copy(update={"docs": merged}))
+        return sum(d.metadata.get("key") not in own for d in merged)
+
+    def peek(self, question: str, config: dict | None = None, n: int = 5) -> list[str]:
+        """T3-102: 보관한 후보(1차 리랭커 순위)의 앞 n개 표 키. 꺼내지 않는다(search_tables가 그대로 쓴다). 없으면 []."""
+        with self._lock:
+            state = self._pending.get((thread_of(config), question))
+        return [d.metadata.get("key") for d in state.docs[:n]] if state is not None else []
+
+    def part_keys(self, question: str, config: dict | None = None) -> list[list[str]]:
+        """T3-100: merge가 남긴 지표별 후보 키 목록을 꺼낸다(한 번만). 없으면 []."""
+        with self._lock:
+            return self._parts.pop((thread_of(config), question), [])
 
     def rerank_and_gate(self, question: str, config: dict | None = None) -> SearchOutput:
         """고르기 몫(search_tables 툴 안): 보관한 후보에 rerank2 → gate → to_output. 후보가 없으면 처음부터 돈다."""

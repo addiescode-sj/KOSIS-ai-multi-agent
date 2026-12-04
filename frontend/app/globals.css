@@ -51,9 +51,10 @@
   --color-on-kakao: #191600;
 
   --shadow-elev-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
-  --shadow-elev-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 16px 48px rgba(34, 87, 232, 0.1);
-  /* glass box at rest: a bright top highlight and a soft blue drop (T3-75 glass) */
-  --shadow-elev-glass: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 40px rgba(34, 87, 232, 0.08);
+  /* elevation shadows are coal grey (31, 35, 41), not blue: blue is kept for the glow-* light only */
+  --shadow-elev-2: 0 1px 2px rgba(16, 24, 40, 0.05), 0 16px 48px rgba(31, 35, 41, 0.08);
+  /* glass box at rest: a bright top highlight and a soft coal-grey drop (T3-75 glass) */
+  --shadow-elev-glass: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 40px rgba(31, 35, 41, 0.06);
   --shadow-glow-sm: 0 0 0 1px rgba(59, 116, 246, 0.45), 0 0 16px rgba(59, 116, 246, 0.28);
   --shadow-glow-md: 0 0 0 1px rgba(59, 116, 246, 0.55), 0 0 24px rgba(59, 116, 246, 0.3), 0 0 64px rgba(59, 116, 246, 0.18);
   --shadow-glow-lg: 0 6px 24px rgba(34, 87, 232, 0.45), 0 0 56px rgba(59, 116, 246, 0.35);
@@ -182,7 +183,7 @@
   .glass-inset {
     background-image: linear-gradient(180deg, var(--glass-inset), var(--glass-top));
     border: 1px solid var(--glass-edge);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 16px rgba(34, 87, 232, 0.05);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 16px rgba(31, 35, 41, 0.04);
   }
   /* .glass-pane-scroll: a sticky bar (app header) that turns into denser glass over the first 48px of page scroll,
      so content passing under it no longer shows through its title (kept mild on purpose). Scroll-driven, no JS; a browser without
@@ -221,7 +222,7 @@
     background-color: rgba(255, 255, 255, 0.5);
     -webkit-backdrop-filter: blur(10px) saturate(160%);
     backdrop-filter: blur(10px) saturate(160%);
-    box-shadow: 0 4px 16px rgba(34, 87, 232, 0.04);
+    box-shadow: 0 4px 16px rgba(31, 35, 41, 0.04);
   }
 }
 
@@ -845,5 +846,22 @@
   }
   .lit-surface::before {
     transition: none;
+  }
+}
+
+/* RevealText (components/motion/reveal-text.tsx, T3-91): an answer's words appear one after another */
+@keyframes reveal-word {
+  from {
+    opacity: 0;
+  }
+}
+@layer components {
+  .reveal-word {
+    animation: reveal-word 240ms ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal-word {
+      animation: none;
+    }
   }
 }

@@ -18,16 +18,43 @@ then reads os.environ. In the container compose passes the same file as `env_fil
     STAGE2_MODEL STAGE2_BASE_URL STAGE2_API_KEY     stage 2 model (default phase 2's per STAGE2), an OpenAI-compatible server
                                                     (STAGE2=gpt only) and its key (default the STAGE2 key below) (T3-33)
     STAGE2_MAX_TOKENS                               stage 2 output cap (default phase 2's: 512 for gpt); a thinking model needs room
-    STAGE2_PROMPT                                   stage 2 prompt: v4 (default) | v4m (v4 + a "together" multi-table verdict,
-                                                    phase 2 T2-47 SearchOptions.stage2_prompt; T3-61)
+    STAGE2_PROMPT                                   stage 2 prompt: v4 (phase 2's own default) | v4m (v4 + a "together" multi-table
+                                                    verdict, phase 2 T2-47 SearchOptions.stage2_prompt; T3-61) | v5m (short
+                                                    table cards, T2-48) | v6m (default here since T3-81, DEFAULT_STAGE2_PROMPT:
+                                                    question cards, the model lists tables per condition and code ranks; unless STAGE2_REASONING / STAGE2_MAX_TOKENS say
+                                                    otherwise its requests ask for no thinking and 1024 tokens)
     HQ_BUILD HQ_WEIGHT HQ_BM25                      reverse HyDE question index (empty HQ_BUILD = off)
     BM25_WEIGHT                                     RRF weight of the BM25 list (default 1 = phase 2 default; 0 = dense order only, T3-23)
     HCX_API_KEY HCX_THINKING OPENAI_API_KEY         stage 2 keys (clova / hcx: HCX_API_KEY, gpt: OPENAI_API_KEY)
     STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | mock), seconds before a retry
+    STAT_CONFIDENCE STAT_FALLBACK STAT_PLAN_LAYOUT STAT_PLAN_MODEL    T1-34: phase 1 plan policy (stat_policy below; unset = as before)
+    STAT_GROUP_SUM STAT_FILL_LOG                    T3-79: the same policy, sums of a group of ages and the fill step
+                                                    (unset = as before)
+    STAT_TODAY                                      T3-82: the date phase 1 counts this year / last year from (stat_today below;
+                                                    unset = such a word is read as the latest period, as before)
+    STAT_RANK_TOTALS                                T3-84: phase 1 rankings leave totals out (off | on, default off)
+    STAT_COND_FILL                                  T3-86: the words phase 1's rules could not read are paired with names of the
+                                                    table (off | values | full, default off)
+    STAT_ASK_KIND                                   T3-87: an ordinal in a category's name asks for no ranking, and a rate asked and
+                                                    not computed goes to the model's plan (off | label | full, default off)
+    STAT_MULTI_MODE                                 T3-99 D3: plan (default) | per_table: phase 1 answers a several-table
+                                                    question table by table and code computes the linking formula
+    STAT_ASK_SHAPE                                  T3-99: phase 1 rules read "X의 비율" as X's share and "A와 B 중
+                                                    어디가 더 ~" as a comparison (off | on, default off)
+    STAT_SINGLE_MODE                                T3-99 D3 one table: plan (default) | chain: phase 1 reads the values a
+                                                    one-table question needs one by one and code computes the linking formula
+    STAT_MULTI_NAMES                                T3-99 D1: phase 1 multi-table plan sees each table's names nearest to the
+                                                    question, and a code a table lacks comes back with its nearest names (off | on)
+    STAT_CONF_GATE                                  T3-100 G0: phase 1 doubts a rules' plan that leaves out a word only labels
+                                                    hold, or reads a rate of one group of ages as a multiple (off | on, default off)
+    STAT_PLAN_SHAPE                                 T3-95: phase 1 checks the shape of a plan's answer against the question
+                                                    (ranking category, comparison, difference, share; off | on, default off)
+    STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
+                                                    checks it (off | shadow | fallback | first, default off; checks on | off)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
-    INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default hybrid, T3-27) and its
-                                                    model (default gpt-4o-mini with OPENAI_API_KEY; HCX-* on ChatClovaX, *gemma* at Gemma_BASE_URL;
+    INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
+                                                    model (default stage2 = the 27B Qwen; gpt-* with OPENAI_API_KEY; HCX-* on ChatClovaX, *gemma* at Gemma_BASE_URL;
                                                     stage2 = the stage 2 server's model (STAGE2_BASE_URL / STAGE2_MODEL / STAGE2_API_KEY,
                                                     e.g. the self-hosted Qwen); no key = no LLM step: hybrid reads by rules)
 
@@ -39,17 +66,20 @@ defaults are the T1-28 S5 HCX baseline run (HCX-DASH-002, temperature 0, max_tok
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
 from pydantic import SecretStr
 
 from kosis_chat.schemas.resources import LLMConfig as StatLLMConfig
+from kosis_chat.schemas.resources import PlanPolicy
 from kosis_rag.llm.config import LLMConfig as SearchLLMConfig
 from kosis_rag.rerank import selectors
 from kosis_rag.schemas.resources import OFF, IndexSpec, SearchOptions, VectorStoreConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_STAGE2_PROMPT = "v6m"  # T3-81: l1 102 questions v4m 66, v5m 68, v6m 72 correct (thinking off, 1024 tokens)
 STAT_MODEL = "HCX-DASH-002"  # the phase 1 baseline model (T1-28 S5 HCX run: PASS 86 / 90)
 STAGE2_KEY_ENV = {"clova": "HCX_API_KEY", "hcx": "HCX_API_KEY", "gpt": "OPENAI_API_KEY"}
 
@@ -63,8 +93,8 @@ class AgentConfig(NamedTuple):
     stat_llm: StatLLMConfig
     stat_retry_interval: float
     alt_table_budget: int  # T3-23: tables tried after the first one refuses for a table mismatch
-    interpreter: str  # T3-27: rules | hybrid | llm (src/kosis_agent/graph/context.py)
-    interpreter_model: str  # T3-27: the LLM step's model (default gpt-4o-mini, interpreter_llm below)
+    interpreter: str  # T3-27: rules | hybrid | llm (default llm since T3-95, src/kosis_agent/graph/context.py)
+    interpreter_model: str  # T3-27: the LLM step's model (default stage2 since T3-95, interpreter_llm below)
     embed_url: str | None = None  # EMBED_URL: query embedder server (backend/app/search_open.py), None = local
     rerank_url: str | None = None  # RERANK_URL: stage 1 cross-encoder server, None = local (RERANK_CKPT)
 
@@ -91,7 +121,20 @@ def stage2_llm(name: str) -> SearchLLMConfig | None:
                                       thinking=(_env("HCX_THINKING") or "none").strip().lower(),
                                       model=_env("STAGE2_MODEL"), base_url=_env("STAGE2_BASE_URL"))
     max_tokens = (_env("STAGE2_MAX_TOKENS") or "").strip()
-    return config.model_copy(update={"max_tokens": int(max_tokens)}) if max_tokens else config
+    update: dict = {"max_tokens": int(max_tokens)} if max_tokens else {}
+    # T3-74 STAGE2_REASONING off | low | medium | xhigh: the reasoning level of the stage 2 request only (self-hosted
+    # Qwen 3.8; the other callers of that server are not changed). Unset = nothing is sent, as before. A thinking level
+    # needs room: thinking tokens count toward the output cap, so without STAGE2_MAX_TOKENS the cap becomes 8192.
+    reasoning = (_env("STAGE2_REASONING") or "").strip().lower()
+    if reasoning:
+        if reasoning not in ("off", "low", "medium", "xhigh"):
+            raise ValueError(f"STAGE2_REASONING must be off, low, medium or xhigh, not {reasoning!r}")
+        if config.provider != "openai" or not config.base_url:
+            raise ValueError("STAGE2_REASONING needs STAGE2=gpt with STAGE2_BASE_URL (a self-hosted model)")
+        update["reasoning"] = reasoning
+        if reasoning != "off" and not max_tokens:
+            update["max_tokens"] = 8192
+    return config.model_copy(update=update) if update else config
 
 
 # STAT_PROVIDER=openai | gemma (T3-28): phase 1 on an OpenAI-compatible chat model through the provider this repo
@@ -119,9 +162,88 @@ def stat_llm() -> StatLLMConfig:
                          model=_env("STAT_MODEL") or STAT_MODEL, provider=provider)
 
 
+def _choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
+    value = (_env(name) or default).strip().lower()
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(allowed)}, not {value!r}")
+    return value
+
+
+def stat_plan_llm() -> StatLLMConfig | None:
+    """T1-34: the model of phase 1's planning steps (fill, plan, multi-table plan) on an OpenAI-compatible server; the
+    sentence stays on the STAT_PROVIDER model. STAT_PLAN_MODEL (unset = None: the planning steps use the STAT_PROVIDER
+    model too); "stage2" = the stage 2 re-ranker's model and server (STAGE2_MODEL / STAGE2_BASE_URL / STAGE2_API_KEY,
+    the 27B Qwen). Else STAT_PLAN_BASE_URL and STAT_PLAN_API_KEY go with it (no base URL = the OpenAI address).
+    STAT_PLAN_MAX_TOKENS (default 4096; a thinking model needs more) and STAT_PLAN_TIMEOUT (seconds, default 120)."""
+    model = (_env("STAT_PLAN_MODEL") or "").strip()
+    if not model:
+        return None
+    from kosis_agent.services.openai_stat import PROVIDER, register
+
+    register()
+    if model.lower() == "stage2":
+        model, base_url, key = _env("STAGE2_MODEL"), _env("STAGE2_BASE_URL"), _env("STAGE2_API_KEY")
+        if not model or not base_url:
+            raise ValueError("STAT_PLAN_MODEL=stage2 needs STAGE2_MODEL and STAGE2_BASE_URL")
+    else:
+        base_url, key = _env("STAT_PLAN_BASE_URL"), _env("STAT_PLAN_API_KEY") or _env("OPENAI_API_KEY")
+    extra = {"base_url": base_url} if base_url else {}
+    return StatLLMConfig(api_key=SecretStr(key or "EMPTY"), model=model, provider=PROVIDER,
+                         max_tokens=int(_env("STAT_PLAN_MAX_TOKENS") or 4096),
+                         timeout_seconds=float(_env("STAT_PLAN_TIMEOUT") or 120), **extra)
+
+
+def stat_today() -> date | None:
+    """T3-82: STAT_TODAY, the date phase 1 counts a year said from today from: empty (default) = None, YYYY-MM-DD =
+    that date (evaluations: a run can be repeated), "today" = the date when this is read (a service reads it once,
+    when it builds its graph)."""
+    value = (_env("STAT_TODAY") or "").strip().lower()
+    if not value:
+        return None
+    if value == "today":
+        return date.today()
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"STAT_TODAY must be YYYY-MM-DD, today or empty, not {value!r}") from None
+
+
+def stat_policy() -> PlanPolicy | None:
+    """T1-34: how phase 1 chooses a question's plan (kosis_chat PlanPolicy), from STAT_CONFIDENCE (off | note | model),
+    STAT_FALLBACK (chatbot | refuse), STAT_PLAN_LAYOUT (v1 | v2) and STAT_PLAN_MODEL (stat_plan_llm); T3-79:
+    STAT_GROUP_SUM and STAT_FILL_LOG (off | on).
+    STAT_FILL_LOG=on puts the fill's message and reply on the spans (Jaeger too): evaluations only. STAT_TODAY (T3-82,
+    stat_today): the date a year said from today is counted from. STAT_RANK_TOTALS (T3-84, off | on): rankings are
+    computed without totals and never answer one. STAT_COND_FILL (T3-86, off | values | full): the words the rules could
+    not read are paired with names of the table. STAT_ASK_KIND (T3-87, off | label | full): label, an ordinal that is a part
+    of a category's name asks for no ranking, and a ratio word beside two cells in % for no multiple; full, also a rate asked and not computed goes to the model's plan (only with
+    STAT_CONFIDENCE=model or model_wide: with off and note full is label). STAT_JSON_PLAN (T3-91, off | shadow | fallback |
+    first): the model's own plan with the names nearest to the question and code checks against it; STAT_JSON_CHECKS=off
+    measures the names alone. None when every
+    one is unset or at its default: phase 1 is then called exactly as before."""
+    switch = ("off", "on")
+    policy = PlanPolicy(confidence=_choice("STAT_CONFIDENCE", "off", ("off", "note", "model", "model_wide")),
+                        fallback=_choice("STAT_FALLBACK", "chatbot", ("chatbot", "refuse")),
+                        plan_layout=_choice("STAT_PLAN_LAYOUT", "v1", ("v1", "v2", "v3", "v4")), plan_llm=stat_plan_llm(),
+                        group_sum=_choice("STAT_GROUP_SUM", "off", ("off", "on", "chain")),
+                        fill_log=_choice("STAT_FILL_LOG", "off", switch), today=stat_today(),
+                        rank_totals=_choice("STAT_RANK_TOTALS", "off", switch),
+                        cond_fill=_choice("STAT_COND_FILL", "off", ("off", "values", "full")),
+                        ask_kind=_choice("STAT_ASK_KIND", "off", ("off", "label", "full")),
+                        json_plan=_choice("STAT_JSON_PLAN", "off", ("off", "shadow", "fallback", "first")),
+                        json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")),
+                        plan_shape=_choice("STAT_PLAN_SHAPE", "off", switch),
+                        conf_gate=_choice("STAT_CONF_GATE", "off", switch),
+                        multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
+                        multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
+                        single_mode=_choice("STAT_SINGLE_MODE", "plan", ("plan", "chain")),
+                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch))
+    return None if policy == PlanPolicy() else policy
+
+
 def interpreter_chat_model(cfg):
     """The chat model behind the LLM steps (T3-27 follow-up reader, T3-28 multi-query splitter): INTERPRETER_MODEL
-    (default gpt-4o-mini) on ChatOpenAI with OPENAI_API_KEY for gpt-*, on ChatOpenAI at Gemma_BASE_URL with
+    (default stage2, T3-95) on ChatOpenAI with OPENAI_API_KEY for gpt-*, on ChatOpenAI at Gemma_BASE_URL with
     Gemma_API_KEY for *gemma*, else ChatClovaX with HCX_API_KEY; None (rules only) when the interpreter is "rules".
     A missing key is not an error here: the hybrid steps then read by rules, as with no model set."""
     model = cfg.interpreter_model or ""
@@ -190,20 +312,86 @@ def agent_prefetch() -> bool:
     return value in ("1", "true", "on")
 
 
-def agent_judge():
-    """T3-03 step judge on an OpenAI-compatible chat model: AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY, each
-    defaulting to the stage 2 re-ranker's STAGE2_MODEL / STAGE2_BASE_URL / STAGE2_API_KEY (the self-hosted Qwen).
-    None (rules only) without a model and base URL, or with AGENT_STEPS=off."""
-    model = _env("AGENT_MODEL") or _env("STAGE2_MODEL")
-    base_url = _env("AGENT_BASE_URL") or _env("STAGE2_BASE_URL")
-    if not model or not base_url or agent_steps() == "off":
+def agent_rewrite() -> str:
+    """T3-72: AGENT_REWRITE off | search | calc | both (default off). Which stage replaces the question by the
+    rewritten sentence of src/kosis_agent/graph/queries.py: the table search, the phase 1 calculation, or both."""
+    mode = (_env("AGENT_REWRITE") or "off").strip().lower()
+    if mode not in ("off", "search", "calc", "both"):
+        raise ValueError(f"AGENT_REWRITE must be off, search, calc or both, not {mode!r}")
+    return mode
+
+
+def agent_multi_search() -> bool:
+    """T3-73: AGENT_MULTI_SEARCH on | off (default off). on = a question with two or more indicators searches candidates
+    once per indicator and merges them (graph/main_graph.py candidates_node). Needs the rewrite model (REWRITE_* or
+    STAGE2_*): without it the switch has no effect."""
+    mode = (_env("AGENT_MULTI_SEARCH") or "off").strip().lower()
+    if mode not in ("off", "on"):
+        raise ValueError(f"AGENT_MULTI_SEARCH must be off or on, not {mode!r}")
+    return mode == "on"
+
+
+def agent_composite() -> bool:
+    """T3-100: AGENT_COMPOSITE on | off (default off). on = a question that needs two or three tables (rule split, or
+    one search sentence per indicator) asks phase 1's multi-table path once with the original question, and review
+    checks the answer covers the asked years and tables. Uses the per-indicator search sentences, so it needs the
+    rewrite model (REWRITE_* or STAGE2_*) like AGENT_MULTI_SEARCH."""
+    mode = (_env("AGENT_COMPOSITE") or "off").strip().lower()
+    if mode not in ("off", "on"):
+        raise ValueError(f"AGENT_COMPOSITE must be off or on, not {mode!r}")
+    return mode == "on"
+
+
+def agent_rewriter():
+    """T3-72: the model that writes the search / calculation sentences, on an OpenAI-compatible server:
+    REWRITE_MODEL / REWRITE_BASE_URL / REWRITE_API_KEY, each defaulting to the stage 2 re-ranker's STAGE2_* (the 27B
+    Qwen; AGENT_MODEL, the light step judge, is not the default). None with AGENT_REWRITE=off or without a model and
+    base URL: every stage then keeps the original sentence."""
+    model = _env("REWRITE_MODEL") or _env("STAGE2_MODEL")
+    base_url = _env("REWRITE_BASE_URL") or _env("STAGE2_BASE_URL")
+    if not model or not base_url or (agent_rewrite() == "off" and not agent_multi_search() and not agent_composite()):
         return None
     from langchain_openai import ChatOpenAI
 
     from kosis_agent.graph.react import Judge
 
-    key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # self-hosted servers often take any key
+    key = _env("REWRITE_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"
     return Judge(ChatOpenAI(model=model, api_key=key, base_url=base_url, temperature=0, timeout=30, max_retries=1))
+
+
+def agent_key_fact():
+    """12/3 QA: the judge that picks, among the numbers an answer cites, the one the question asks for (the card's 핵심
+    수치): AGENT_KEY_FACT off | on (default off) on the light judge AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY (the 8B,
+    served as qwen3-8b on the GPU server's port 8004; thinking off; no AGENT_API_KEY = STAGE2_API_KEY, the same vLLM key).
+    AGENT_* is the light judge's one set of names for every step that moves to it (images before T3-95 read it for every
+    step judgment: drop it from the env before rolling back to one). None when off, or on without a model and base URL:
+    the screen then shows the first cited number."""
+    if _choice("AGENT_KEY_FACT", "off", ("off", "on")) == "off":
+        return None
+    model, base_url = _env("AGENT_MODEL"), _env("AGENT_BASE_URL")
+    if not model or not base_url:
+        return None
+    from langchain_openai import ChatOpenAI
+
+    from kosis_agent.graph.react import Judge
+
+    key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"  # the 8B and the 27B share one vLLM key
+    return Judge(ChatOpenAI(model=model, base_url=base_url, api_key=key, temperature=0, timeout=15, max_retries=1,
+                            extra_body={"chat_template_kwargs": {"enable_thinking": False}}))
+
+
+def agent_judge():
+    """T3-03 step judge on the stage 2 server's model (T3-95: the 27B Qwen, STAGE2_MODEL / STAGE2_BASE_URL /
+    STAGE2_API_KEY, thinking off). AGENT_MODEL / AGENT_BASE_URL (the light 8B judge) are no longer read.
+    None (no judge: every turn searches) without a model and base URL, or with AGENT_STEPS=off."""
+    if agent_steps() == "off":
+        return None
+    model = _stage2_chat_model()
+    if model is None:
+        return None
+    from kosis_agent.graph.react import Judge
+
+    return Judge(model)
 
 
 def vector_store() -> VectorStoreConfig:
@@ -226,11 +414,11 @@ def agent_config() -> AgentConfig:
     data = root / "data"
     # COND_SCOPE (KOS-192 best L1: years) is passed only when set, so phase 2's default stays the default
     scope = (_env("COND_SCOPE") or "").strip().lower()
-    # STAGE2_PROMPT (T3-61: v4m = phase 2 T2-47 together verdict) is passed the same way: only when set
-    prompt = (_env("STAGE2_PROMPT") or "").strip().lower()
+    # STAGE2_PROMPT: unset = v6m (T3-81), not phase 2's own default (v4)
+    prompt = (_env("STAGE2_PROMPT") or "").strip().lower() or DEFAULT_STAGE2_PROMPT
     options = SearchOptions(
         **({"cond_scope": scope} if scope else {}),
-        **({"stage2_prompt": prompt} if prompt else {}),
+        stage2_prompt=prompt,
         cond_filter=(_env("COND_FILTER") or "on").strip().lower() not in OFF,
         rerank_mode=_env("RERANK_MODE") or "blend",
         stage2=(_env("STAGE2") or "none").strip().lower(),
@@ -254,8 +442,8 @@ def agent_config() -> AgentConfig:
     return AgentConfig(spec=spec, options=options, stage2_llm=stage2_llm(options.stage2), stat_llm=stat_llm(),
                        stat_retry_interval=float(_env("STAT_RETRY_INTERVAL") or 0.0),
                        alt_table_budget=int(_env("ALT_TABLE_BUDGET") or 0),
-                       interpreter=(_env("INTERPRETER") or "hybrid").strip().lower(),
-                       # T3-27: gpt-4o-mini beat HCX-005 on the LLM-only reading (dev 0.798 vs 0.723) at ~1/5 of Gemma's latency
-                       interpreter_model=_env("INTERPRETER_MODEL") or "gpt-4o-mini",
+                       interpreter=(_env("INTERPRETER") or "llm").strip().lower(),  # T3-95: the 27B reads every follow-up
+                       # T3-95: the stage 2 server's 27B Qwen (was gpt-4o-mini, T3-27)
+                       interpreter_model=_env("INTERPRETER_MODEL") or "stage2",
                        embed_url=(_env("EMBED_URL") or "").strip() or None,
                        rerank_url=(_env("RERANK_URL") or "").strip() or None)

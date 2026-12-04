@@ -31,7 +31,7 @@
 | `scripts/40-network-check.sh` | 서버 간·외부 연결 점검 |
 | `scripts/50-set-keys.sh`·`51-make-secrets.sh` | 키·앱 설정 Secret |
 | `scripts/60-deploy.sh`·`61-install-timer.sh`·`63-rollback.sh` | 배포, 자동 배포 예약(꺼져 있음), 되돌리기 |
-| `gpu/docker-compose.gpu.yml` | GPU 서버 vLLM(8000) |
+| `gpu/docker-compose.gpu.yml` | GPU 서버 vLLM 27B(8000)·8B(`vllm-small`, 8004) |
 | `gpu/docker-compose.inference.yml` | GPU 서버 임베딩(8002)·1차 리랭커(8003) |
 
 서버 위치

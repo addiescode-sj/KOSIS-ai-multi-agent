@@ -11,7 +11,9 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "RERANK_CKPT", "RERANK_MODE", "STAGE2", "COND_FILTER", "ANSWER_K", "HQ_BUILD", "HQ_WEIGHT", "HQ_BM25",
          "HCX_API_KEY", "HCX_THINKING", "OPENAI_API_KEY", "STAT_PROVIDER", "STAT_MODEL", "STAT_RETRY_INTERVAL",
          "STAGE2_MODEL", "STAGE2_BASE_URL", "STAGE2_API_KEY", "STAGE2_MAX_TOKENS", "COND_SCOPE",
-         "STAGE2_PROMPT", "BM25_WEIGHT")
+         "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
+         "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
+         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE")
 
 
 @pytest.fixture
@@ -26,7 +28,9 @@ def test_defaults_are_phase2_defaults_with_data_under_the_workspace(env, tmp_pat
     from kosis_rag.schemas.resources import SearchOptions
 
     cfg = config.agent_config()
-    assert cfg.options == SearchOptions()  # unset variables = phase 2 defaults (stage 2 off, answer_k 5, ...)
+    # unset variables = phase 2 defaults (stage 2 off, answer_k 5, ...) but one: the stage 2 prompt is v6m here (T3-81)
+    assert cfg.options.stage2_prompt == config.DEFAULT_STAGE2_PROMPT == "v6m" != SearchOptions().stage2_prompt
+    assert cfg.options == SearchOptions().model_copy(update={"stage2_prompt": config.DEFAULT_STAGE2_PROMPT})
     assert cfg.spec.tables == tmp_path / "data" / "tables.jsonl"
     assert cfg.spec.sigungu == tmp_path / "data" / "sigungu.json"
     assert cfg.spec.hq_root == tmp_path / "data" / "hq" and cfg.spec.hq_build is None
@@ -66,15 +70,24 @@ def test_phase1_mock_needs_no_key(env):
     assert llm.model == "HCX-DASH-002"  # as the mock baseline run recorded it
 
 
-def test_multiturn_and_multiquery_llm_step_defaults_to_gpt_4o_mini(env, monkeypatch):
-    """T3-27 follow-up reader and T3-28 multi-query splitter share INTERPRETER_MODEL; phase 1 stays on HCX."""
-    monkeypatch.delenv("INTERPRETER_MODEL", raising=False)
-    monkeypatch.delenv("INTERPRETER", raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+def test_multiturn_reader_and_judge_default_to_the_27b(env, monkeypatch):
+    """T3-95: the follow-up reader (llm mode, no rules first), the multi-query splitter and the understand judge all run
+    on the stage 2 server's 27B with thinking off; AGENT_MODEL / AGENT_BASE_URL (the old 8B judge) are ignored."""
+    for name in ("INTERPRETER_MODEL", "INTERPRETER", "AGENT_STEPS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("STAGE2_MODEL", "qwen-27b")
+    monkeypatch.setenv("STAGE2_BASE_URL", "http://10.0.0.9:8000/v1")
+    monkeypatch.setenv("AGENT_MODEL", "qwen3-8b")
+    monkeypatch.setenv("AGENT_BASE_URL", "http://10.0.0.9:8004/v1")
     cfg = config.agent_config()
-    assert cfg.interpreter_model == "gpt-4o-mini" and cfg.stat_llm.provider == "hcx"
-    assert config.interpreter_chat_model(cfg).model_name == "gpt-4o-mini"
+    assert (cfg.interpreter, cfg.interpreter_model) == ("llm", "stage2") and cfg.stat_llm.provider == "hcx"
+    assert config.interpreter_chat_model(cfg).model_name == "qwen-27b"
     assert config.splitter_llm(cfg) is not None
+    judge = config.agent_judge().chat_model
+    assert judge.model_name == "qwen-27b" and str(judge.openai_api_base).startswith("http://10.0.0.9:8000/v1")
+    assert judge.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
+    monkeypatch.setenv("AGENT_STEPS", "off")
+    assert config.agent_judge() is None
 
 
 def test_interpreter_model_stage2_uses_the_stage2_server(env, monkeypatch):
@@ -130,9 +143,11 @@ def test_cond_scope_reaches_the_service_search_options(env):
 
 def test_stage2_prompt_v4m_is_phase_2s_together_option(env):
     """T3-61: STAGE2_PROMPT=v4m reaches phase 2 SearchOptions.stage2_prompt (T2-47) in the service and in evals;
-    unset = phase 2's v4."""
+    unset = v6m (T3-81); v4 is still there when asked for."""
     from evals import config as eval_config
 
+    assert config.agent_config().options.stage2_prompt == "v6m" == eval_config.search_config()[1].stage2_prompt
+    env.setenv("STAGE2_PROMPT", "v4")
     assert config.agent_config().options.stage2_prompt == "v4" == eval_config.search_config()[1].stage2_prompt
     env.setenv("STAGE2_PROMPT", "V4M")
     assert config.agent_config().options.stage2_prompt == "v4m" == eval_config.search_config()[1].stage2_prompt
@@ -155,3 +170,68 @@ def test_agent_prefetch_defaults_on_and_turns_off(env):
     env.setenv("AGENT_PREFETCH", "maybe")
     with pytest.raises(ValueError):
         config.agent_prefetch()
+
+
+def test_agent_rewrite_defaults_off_and_reads_the_mode(env):
+    """T3-72: AGENT_REWRITE off | search | calc | both. Off (the default) builds no rewriter."""
+    env.delenv("AGENT_REWRITE", raising=False)
+    assert config.agent_rewrite() == "off" and config.agent_rewriter() is None
+    env.setenv("AGENT_REWRITE", "Both")
+    assert config.agent_rewrite() == "both"
+    env.setenv("AGENT_REWRITE", "always")
+    with pytest.raises(ValueError):
+        config.agent_rewrite()
+
+
+def test_stat_today_is_a_date_today_or_nothing(env):
+    """T3-82: STAT_TODAY unset or empty = None (phase 1 is called as before); a date; the day it is read."""
+    from datetime import date
+
+    from evals.run_eval import stat_policy_record
+
+    for value in (None, "", "  "):
+        if value is not None:
+            env.setenv("STAT_TODAY", value)
+        assert config.stat_today() is None and config.stat_policy() is None
+    env.setenv("STAT_TODAY", "2026-12-01")
+    assert config.stat_policy().today == date(2026, 12, 1) and config.stat_policy().record()["today"] == "2026-12-01"
+    ran = date.today().isoformat()  # what the agent's own steps count from, beside the date given to phase 1
+    assert stat_policy_record({"STAT_TODAY": "2026-12-01"}) == {"stat_today": "2026-12-01", "agent_today": ran}
+    assert stat_policy_record({"STAT_TODAY": "  "}) is None
+    assert "agent_today" not in stat_policy_record({"STAT_GROUP_SUM": "on"})
+    env.setenv("STAT_TODAY", "Today")
+    assert config.stat_today() == date.today()
+    assert stat_policy_record({"STAT_TODAY": "Today"}) == {"stat_today": ran, "agent_today": ran}
+    env.setenv("STAT_TODAY", "2026-13-01")
+    with pytest.raises(ValueError, match="STAT_TODAY"):
+        config.stat_policy()
+
+
+@pytest.mark.parametrize("name, field, value", [
+    ("STAT_GROUP_SUM", "group_sum", "on"),
+    ("STAT_FILL_LOG", "fill_log", "on"), ("STAT_RANK_TOTALS", "rank_totals", "on"),
+    ("STAT_COND_FILL", "cond_fill", "values"), ("STAT_COND_FILL", "cond_fill", "full"),
+    ("STAT_ASK_KIND", "ask_kind", "label"), ("STAT_ASK_KIND", "ask_kind", "full"),
+    ("STAT_JSON_PLAN", "json_plan", "shadow"), ("STAT_JSON_PLAN", "json_plan", "fallback"),
+    ("STAT_JSON_PLAN", "json_plan", "first"), ("STAT_JSON_CHECKS", "json_checks", "off"),
+    ("STAT_PLAN_SHAPE", "plan_shape", "on"),
+    ("STAT_CONF_GATE", "conf_gate", "on"),
+    ("STAT_MULTI_NAMES", "multi_names", "on"),
+    ("STAT_MULTI_MODE", "multi_mode", "per_table"),
+    ("STAT_SINGLE_MODE", "single_mode", "chain"),
+    ("STAT_ASK_SHAPE", "ask_shape", "on"),
+])
+def test_stat_policy_reads_the_fill_switches(env, name, field, value):
+    """T3-79: every switch unset = None (phase 1 is called as before); one set changes that field alone, and the
+    manifest keeps it."""
+    from evals.run_eval import stat_policy_record
+
+    assert config.stat_policy() is None
+    env.setenv(name, value.upper())
+    policy = config.stat_policy()
+    assert getattr(policy, field) == value and policy.record()[field] == value
+    assert policy.model_copy(update={field: type(policy)().record()[field]}) == type(policy)()
+    assert stat_policy_record({name: value}) == {name.lower(): value} and stat_policy_record({}) is None
+    env.setenv(name, "maybe")
+    with pytest.raises(ValueError):
+        config.stat_policy()

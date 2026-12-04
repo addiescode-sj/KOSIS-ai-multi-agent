@@ -1,7 +1,8 @@
 """메인 그래프의 상태(AgentState)와 /chat/stream의 `result` 이벤트(ChatResult) (T3-23: graph.py에서 분리).
 
 AgentState는 checkpointer가 thread_id별로 턴 사이에 이어 준다. 상태는 두 종류로 나뉜다.
-- 대화 상태 (턴을 넘어 남음): messages, active_table(대화가 지금 보고 있는 표 = 다음 턴의 "그 표"), search(마지막 검색)
+- 대화 상태 (턴을 넘어 남음): messages, active_table(대화가 지금 보고 있는 표 = 다음 턴의 "그 표"), search(마지막 검색),
+  active_multi(직전 답이 표가 다른 하위 질문들이었나, T3-101)
 - 이번 턴 상태 (context 노드가 턴마다 비움): question, reused_table, attempts, stat, table_key, chart, outcome, degraded
 
 큰 원자료(Parquet, 실전 1·2 내부 상태)는 여기에 두지 않는다. 실전 1·2 내부 상태는 runtime.without_checkpointer가
@@ -36,6 +37,9 @@ class AgentState(MessagesState):
     active_table: str | None  # 대화가 보고 있는 표 키. 다음 턴 질문에 "그 표" 같은 지시어가 있으면 이 표를 다시 쓴다
     active_question: str | None  # active_table로 마지막에 물은 독립 질문. "부산은?" 같은 이월은 이 문장에 조건을 바꿔 끼운다 (T3-27)
     active_chart: ChartSpec | None  # 마지막 답의 차트 데이터. "그 표로 막대그래프"는 이것을 다시 그린다 (T3-27)
+    # T3-101: 직전 답이 표가 다른 하위 질문 둘 이상(multi)이었나. 그러면 active_question은 원 질문 전체이고,
+    # 이어 묻기는 직전 표(마지막 하위 질문의 표)를 바로 쓰지 않는다. 예전 대화에는 키가 없으므로 get(..., False)로 읽는다
+    active_multi: bool
     search: SearchOutput | None  # 마지막 검색 결과. 지시어로 표를 다시 쓴 턴에는 직전 턴 것이 그대로 남는다
     # 이번 턴 상태
     question: str  # 이번 턴 사용자 질문 (원문)
@@ -73,6 +77,16 @@ class AgentState(MessagesState):
     review: dict | None  # 검수 결과 {"source", "chart", "numbers_verified"}
     answer_text: str | None  # 검수 뒤 답 문장 (출처 줄이 없으면 코드가 붙인 것)
     search_question: str | None  # candidates가 후보를 찾은 문장 = search_tables 툴 인자 (T3-60)
+    # T3-72 검색용 · 계산용 문장 (graph/queries.py). 다음 턴으로 넘기지 않는다(active_question은 resolved_question 그대로)
+    queries_done: bool  # 이번 턴에 rewrite_queries 툴을 이미 불렀는가 (턴당 1회)
+    search_query: str | None  # 검사를 통과한 검색용 문장. None이면 검색은 지금 문장(원문 · 이월 문장)을 쓴다
+    calc_question: str | None  # 검사를 통과한 계산용 문장. None이면 실전 1에 resolved_question을 넘긴다
+    key_fact_id: str | None  # 12/3 QA: 화면의 핵심 수치로 보일 fact id(pick_key_fact). None이면 프런트가 첫 숫자를 보인다
+    search_parts: list[str] | None  # T3-73: 검사를 통과한 지표별 검색 문장(2~3개). None이면 한 번만 검색한다
+    operand_keys: list[str] | None  # T3-100: 지표(피연산자)마다 고른 표 2~3개(composite일 때만). 실전 1 다중 표 경로에 함께 넘긴다
+    route: str | None  # T3-102 표 계획: single | multi_table | decompose (계획을 거치지 않은 턴은 None = single)
+    plan_keys: list[str] | None  # T3-102: multi_table일 때 표 계획이 1차 리랭커 상위 후보에서 고른 표 2~3개
+    multi_answered: bool  # T3-101: 이번 턴이 표가 다른 하위 질문으로 답했나 (finalize가 active_multi로 옮김)
     refusal_reason: str | None  # 이번 턴 거절 이유 (gate 이유 또는 템플릿 종류). 직전 턴 검색 결과와 섞이지 않게 따로 둔다
     trace: list[dict]  # 단계별 {"step", "action", "by", "thought"} (턴마다 비움)
 
@@ -150,6 +164,9 @@ class ChatResult(BaseModel):
     intent: str | None = None  # T3-03 이해 단계 Action: template | clarify | rewrite | search
     trace: list[dict] = Field(default_factory=list)  # T3-03 단계별 Thought·Action
     review: dict | None = None  # T3-03 검수 결과
+    search_question: str | None = None  # T3-72: 표 검색에 쓴 문장 (재작성했으면 검색용 문장)
+    calc_question: str | None = None  # T3-72: 실전 1에 넘긴 계산용 문장 (대체하지 않았으면 None)
+    key_fact_id: str | None = None  # 12/3 QA: 핵심 수치로 보일 stat_answer fact id (8B 판단). None이면 첫 인용 숫자
     # 이 질문의 요청 ID = OTel trace ID = meta.trace_id (T3-51, docs/service/api.md 2). 피드백을 이 값으로 보낸다.
     # 그래프가 아니라 요청 처리기(backend/app/main.py)가 채운다. 그래프만 돌린 평가에서는 None.
     request_id: str | None = None
@@ -172,6 +189,8 @@ def chat_result(state: dict) -> ChatResult:
             "attempted_keys": [a["key"] for a in state.get("attempts") or []],
             "reused_table": bool(state.get("reused_table")), "degraded": bool(state.get("degraded")),
             "resolved_question": state.get("resolved_question"), "interpreted_by": state.get("interpreted_by"),
+            "search_question": state.get("search_question"), "calc_question": state.get("calc_question"),
+            "key_fact_id": state.get("key_fact_id"),
             "chart_type": state.get("chart_type"), "chart_note": state.get("chart_note"),
             "sub_results": state.get("sub_results"), "combined": state.get("combined")}
     if state.get("sub_results") is not None:  # 멀티쿼리 턴: 답 = 하위 답을 이은 문장, 표·답 = 마지막으로 답한 하위 질문

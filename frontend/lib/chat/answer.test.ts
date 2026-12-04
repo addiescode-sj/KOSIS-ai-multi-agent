@@ -41,6 +41,16 @@ test("the headline is the first cited fact as phase 1 computed it, never on a re
   expect(headline(parse(symbol))).toBeNull(); // a symbol cell has no number to show
 });
 
+test("the headline is the fact the backend picked when the answer cites it, else the first cited fact", () => {
+  const two = structuredClone(ANSWERED);
+  const first = two.stat_answer.result.facts[0];
+  two.stat_answer.result.facts.push({ ...first, id: "share", value: 11.68, unit: "%", period: null as never });
+  two.stat_answer.parts.push({ kind: "fact", fact_id: "share" } as never);
+  expect(headline(parse({ ...two, key_fact_id: "share" }))).toMatchObject({ raw: 11.68, unit: "%" });
+  expect(headline(parse(two))).toMatchObject({ raw: 100 }); // nothing picked: the first cited number, as before
+  expect(headline(parse({ ...two, key_fact_id: "not-cited" }))).toMatchObject({ raw: 100 });
+});
+
 test("display keeps a derived fact's rounding and a source cell's digits", () => {
   expect(formatValue({ value: 230028, round: null })).toBe("230,028");
   expect(formatValue({ value: 0.72, round: null })).toBe("0.72");
@@ -149,7 +159,11 @@ test("a multi-question turn: a headline and a source per answered sub-question, 
   expect(cardHeadlines(multi).map((h) => h.label)).toEqual(["첫째", "둘째", "셋째"]);
   expect(citations(multi).map((c) => c.key)).toEqual(["101_DT_A", "101_DT_B"]); // in answer order, no repeats
   expect(cardHeadlines(parse(ANSWERED))).toEqual([{ label: null, head: headline(parse(ANSWERED)) }]);
-  expect(displayText("100명입니다.\n\n출처: KOSIS / 조사 / 표 (http://kosis.kr/a?b=1&c=2)")).toBe("100명입니다.\n\n출처: KOSIS / 조사 / 표");
+  // the 출처 line is the source box's to show (it names and links the table); the card says the answer only
+  expect(displayText("100명입니다.\n\n출처: KOSIS / 조사 / 표 (http://kosis.kr/a?b=1&c=2)")).toBe("100명입니다.");
+  expect(displayText("100명입니다.\n참고: 2024년 잠정치입니다.\n\n출처: KOSIS / 조사 / 표; KOSIS / 조사 / 표2"))
+    .toBe("100명입니다.\n참고: 2024년 잠정치입니다.");
+  expect(displayText("출처가 다른 두 통계의 차이는 10명입니다.")).toBe("출처가 다른 두 통계의 차이는 10명입니다.");
 });
 
 test("a sub-question label drops its request ending", () => {

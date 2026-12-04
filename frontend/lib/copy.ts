@@ -466,7 +466,6 @@ export const COPY = {
     title: "개인정보 수정",
     sub: "카카오 로그인 계정의 프로필과 이용 설정을 관리해요",
     loginRequired: "로그인이 필요해요",
-    localOnly: "이 기기에만 저장",
     kakao: {
       title: "연결된 계정",
       desc: "카카오에서 받아 온 정보는 여기서 바꿀 수 없어요. 카카오 계정 설정에서 바꿔 주세요.",
@@ -496,14 +495,6 @@ export const COPY = {
       saved: "저장했어요",
       cancel: "취소",
       save: "변경 사항 저장",
-    },
-    notify: {
-      title: "알림",
-      desc: "알림 발송은 서버 기능이 준비되면 적용돼요.",
-      done: "답변 완료 알림",
-      doneHint: "오래 걸리는 답변이 준비되면 화면 위쪽 알림으로 알려 드려요.",
-      news: "서비스 소식 이메일",
-      newsHint: "새 통계표 추가, 기능 업데이트 소식을 이메일로 보내 드려요.",
     },
     history: {
       title: "대화 기록",

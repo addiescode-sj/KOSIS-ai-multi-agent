@@ -183,6 +183,58 @@ def test_a_reference_without_a_previous_table_searches():
     assert search.questions == ["그 표에서 서울은?"] and not r.reused_table
 
 
+def test_a_follow_up_after_a_search_refusal_keeps_the_refused_question():
+    # 관리자 사례 9df885ce…: 첫 질문이 검색 거절되면 다음 턴이 직전 질문을 잃고 짧은 원문으로만 찾았다
+    search = Search(["101_A"], route="refuse")
+    stat = Stat({"101_A": answered("101_A"), "101_B": answered("101_B")})
+    graph = build_graph(search, STAT_LLM, summarize=stat, checkpointer=new_checkpointer())
+    config = {"configurable": {"thread_id": "t"}}
+    graph.invoke({"messages": [("user", "2024년 서울 출생아 수")]}, config)
+    search.route, search.picked, search.candidates = "found", ["101_B"], ["101_B"]
+    r = chat_result(graph.invoke({"messages": [("user", "부산은?")]}, config))
+    assert search.questions[-1] == "2024년 부산광역시 출생아 수"  # 직전 조건을 채운 문장으로 새로 찾음
+    assert not r.reused_table and r.table_key == "101_B"
+
+
+def test_a_search_refusal_does_not_fall_back_to_an_older_table():
+    search = Search(["101_A"])
+    stat = Stat({"101_A": answered("101_A")})
+    graph = build_graph(search, STAT_LLM, summarize=stat, checkpointer=new_checkpointer())
+    config = {"configurable": {"thread_id": "t"}}
+    graph.invoke({"messages": [("user", "2024년 서울 출생아 수")]}, config)
+    search.route = "refuse"
+    out = graph.invoke({"messages": [("user", "2027년 외국인 관광객 수 예상은?")]}, config)
+    assert out["active_table"] is None and out["active_question"] == "2027년 외국인 관광객 수 예상은?"
+    graph.invoke({"messages": [("user", "그 표에서 부산은?")]}, config)
+    assert all(k == "101_A" for _, k in stat.calls) and len(stat.calls) == 1  # 거절 전 표로 몰래 답하지 않음
+
+
+def test_an_llm_reading_after_a_refusal_never_reuses_a_table():
+    def llm(previous, question):
+        assert previous == "2027년 외국인 관광객수 예상은 몇이야?"
+        return LLMReading(standalone_question="2020년부터 지금까지 외국인 관광객수 증감 추이는 어땠어?",
+                          use_previous_table=True)
+
+    q = "그럼 2020년부터 지금까지 증감 추이는 어땠어?"
+    r = read_turn(q, active_table=None, active_question="2027년 외국인 관광객수 예상은 몇이야?", parse=parse_query,
+                  mode="llm", llm=llm)
+    assert r.resolved_question == "2020년부터 지금까지 외국인 관광객수 증감 추이는 어땠어?" and not r.use_previous_table
+
+
+@pytest.mark.parametrize("table", ["101_A", None])
+def test_a_rejected_reading_of_a_long_follow_on_still_carries_the_previous_measure(table):
+    # 관리자 사례: 27B가 "지금까지"를 2026년으로 바꿔 검사에서 버려지면, 길이 기준 때문에 원문만으로 찾아 지표를 잃었다
+    prev, q = "2027년 외국인 관광객수 예상은 몇이야?", "그럼 2020년부터 지금까지 증감 추이는 어땠어?"
+    invented = lambda p, s: LLMReading(standalone_question="2020년부터 2026년까지 외국인 관광객수 증감 추이는?",
+                                           use_previous_table=True)  # noqa: E731
+    r = read_turn(q, active_table=table, active_question=prev, parse=parse_query, mode="llm", llm=invented)
+    assert r.resolved_question == f"{prev} {q}" and not r.use_previous_table
+    # 접속어 없이 길게 쓴 새 질문은 그대로 새 질문이다
+    long_new = "해외로 나가서 안 돌아오는 사람이 얼마나 돼?"
+    r = read_turn(long_new, active_table=table, active_question=prev, parse=parse_query, mode="llm", llm=invented)
+    assert r.resolved_question == long_new
+
+
 @pytest.mark.parametrize("question", ["그 표에서 2020년만 보여줘", "이 표로 막대 그려줘", "같은 표에서 부산은?",
                                       "아까 그 자료로 비교해줘", "거기서 서울만", "위 표의 2023년 값"])
 def test_reference_phrases(question):
@@ -398,7 +450,8 @@ def test_a_rejected_or_failed_llm_reading_falls_back_to_a_new_search():
     assert not r.use_previous_table and r.resolved_question == "남자는?"
     broken = FakeLLM(error=TimeoutError("HCX"))
     r = read_turn("남자는?", active_table="T", active_question=PREV, parse=parse_query, mode="hybrid", llm=broken)
-    assert not r.use_previous_table and r.by == "none"
+    # T3-95: LLM 장애면 지표 없는 짧은 이어 묻기는 원문 대신 직전 질문을 붙인 문장으로 새로 찾는다
+    assert not r.use_previous_table and (r.resolved_question, r.by) == (f"{PREV} 남자는?", "rule")
 
 
 def test_a_new_question_from_the_llm_searches_with_the_user_wording():
