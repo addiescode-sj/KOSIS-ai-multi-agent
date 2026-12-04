@@ -4,9 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
-// EXAMPLES lives in a TS module; read the array literal instead of compiling it
-const src = readFileSync(new URL("../lib/chat/examples.ts", import.meta.url), "utf8");
-const examples = JSON.parse(src.match(/EXAMPLES = (\[.*\]);/)[1]);
+// EXAMPLES is COPY.home.examples in a TS module; read the array literal instead of compiling it
+const src = readFileSync(new URL("../lib/copy.ts", import.meta.url), "utf8");
+const examples = [...src.match(/examples: \[([\s\S]*?)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
 const out = {};
 for (const question of examples) {
