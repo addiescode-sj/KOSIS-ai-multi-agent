@@ -59,7 +59,7 @@ export function CountUp({ target, live, duration = COUNT_UP_SECONDS }: { target:
       {counting && (
         <>
           <span className="sr-only">{value}</span>
-          <span aria-hidden data-count-frame className="absolute inset-y-0 right-0 whitespace-nowrap select-none">
+          <span aria-hidden data-count-frame className="absolute inset-y-0 left-0 whitespace-nowrap select-none">
             {frame}
           </span>
         </>

@@ -23,10 +23,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
 from kosis_agent.runtime import stream_writer, without_checkpointer
+from kosis_agent.services.parquet_repository import table_names
 from kosis_ai.schemas import Refusal, StatAnswer
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
@@ -48,6 +50,20 @@ def not_in_catalog(error: LookupError) -> StatOutput:
     answer = StatAnswer(outcome="refused", text=NOT_IN_CATALOG_TEXT, refusal=refusal)
     return StatOutput(answer=answer, chart=None, spans=[{"name": "table_lookup", "status": "error",
                                                          "error": f"{type(error).__name__}: {error}"}])
+
+
+# 생성 중 화면에 보이는 조건 (T3-105): 실전 2 규칙이 질문에서 읽은 것. 숫자 값은 없다(값은 result에서만).
+READING_FIELDS = ("years", "period_start", "period_end", "regions", "recent", "dimensions")
+
+
+def reading_event(keys: list[str], parsed: Any, *, retry: bool) -> dict[str, Any]:
+    """SSE `reading` 이벤트 내용: 실전 1에 지금 넘기는 표(이름)와 그 질문을 읽은 조건 (T3-105, docs/service/api.md 2).
+
+    In: keys = summarize_stat에 넘기는 표 키(첫 표 = table_key); parsed = 같은 질문의 ParsedQuery;
+        retry = 이 턴에서 실전 1을 이미 한 번 불렀고 다른 표로 다시 묻는 중.
+    Out: {"tables": [{key, survey_name, table_name}], years, period_start, period_end, regions, recent, dimensions, retry}.
+    확정 출처가 아니다: 실전 1이 거절하면 다른 표로 다시 묻거나(retry) 거절로 끝난다. 확정 출처는 result에만 있다."""
+    return {"tables": table_names(keys), **{f: getattr(parsed, f) for f in READING_FIELDS}, "retry": retry}
 
 
 def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float = 0.0,

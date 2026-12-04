@@ -109,7 +109,7 @@ def test_found_search_hands_the_tables_csv_key_to_phase1():
 def test_graph_streams_search_nodes_then_stat():
     chunks = list(build_graph(FakeSearch("found"), STAT_LLM, summarize=FakeSummarize()).stream(
         {"messages": [("user", "q")]}, stream_mode="custom"))
-    assert [name for name, _ in chunks] == ["parse", "gate", "stat"]
+    assert [name for name, _ in chunks] == ["parse", "gate", "reading", "stat"]
     assert chunks[-1][1]["key"] == "101_DT_1B8000H" and chunks[-1][1]["spans"] == [{"name": "judge", "status": "ok"}]
     assert "seconds" in chunks[-1][1]
 
@@ -118,7 +118,7 @@ def test_chat_stream_sends_node_events_then_the_result():
     res, events, data = _sse(build_graph(FakeSearch("found"), STAT_LLM, summarize=FakeSummarize()), "2030년 출생아 수")
     assert res.status_code == 200
     # T3-30: meta first, then the answer as tokens before the result
-    assert [e for e in events if e != "token"] == ["meta", "parse", "gate", "stat", "result"]
+    assert [e for e in events if e != "token"] == ["meta", "parse", "gate", "reading", "stat", "result"]
     result = ChatResult.model_validate(data[-1])
     assert result.answer == "이 표에는 2030년 자료가 없어요." and result.picked[0].key == "101_DT_1B8000H"
 
@@ -129,7 +129,7 @@ def test_a_key_missing_from_tables_csv_is_a_refusal_not_an_error():
         raise LookupError(f"{table_id} is not in tables.csv")
 
     _, events, data = _sse(build_graph(FakeSearch("found"), STAT_LLM, summarize=missing), "q")
-    assert [e for e in events if e != "token"] == ["meta", "parse", "gate", "stat", "result"]
+    assert [e for e in events if e != "token"] == ["meta", "parse", "gate", "reading", "stat", "result"]
     result = ChatResult.model_validate(data[-1])
     assert result.no_answer and result.no_answer_reason == "out_of_scope" and result.answer == NOT_IN_CATALOG_TEXT
 
@@ -191,3 +191,28 @@ def test_the_checkpointer_keeps_the_conversation_but_not_the_inner_graphs(caplog
 
 def test_health():
     assert TestClient(app).get("/health").json() == {"status": "ok"}
+
+
+def test_reading_event_names_the_table_phase1_is_about_to_read_and_the_conditions(tmp_path, monkeypatch):
+    """T3-105: right before phase 1 runs, the stream says which table it reads (human name from tables.csv) and what
+    the rules read in the question. No values: those come only with the result. A retry on another table says so."""
+    (tmp_path / "tables.csv").write_text("key,survey_name,table_name\n101_DT_1B8000H,인구동향조사,출생아수\n",
+                                         encoding="utf-8")
+    monkeypatch.setenv("KOSIS_WORKSPACE", str(tmp_path.parent))
+    from kosis_agent.services import parquet_repository
+    monkeypatch.setattr(parquet_repository.paths, "data_dir", lambda: tmp_path)
+    chunks = list(build_graph(FakeSearch("found"), STAT_LLM, summarize=FakeSummarize()).stream(
+        {"messages": [("user", "2024년 서울 출생아 수")]}, stream_mode="custom"))
+    reading = [data for name, data in chunks if name == "reading"]
+    assert reading[0]["tables"] == [{"key": "101_DT_1B8000H", "survey_name": "인구동향조사", "table_name": "출생아수"}]
+    assert reading[0]["years"] == [2024] and reading[0]["regions"] == ["서울특별시"] and reading[0]["retry"] is False
+    assert not any(isinstance(v, float) for v in reading[0].values())  # conditions only, never a value
+
+
+def test_table_names_never_raise_on_a_missing_catalog_or_key(tmp_path):
+    from kosis_agent.services.parquet_repository import table_names
+    assert table_names(["101_X"], data_dir=tmp_path) == [{"key": "101_X", "survey_name": None, "table_name": None}]
+    (tmp_path / "tables.csv").write_text("key,survey_name,table_name\n101_A,조사,표\n", encoding="utf-8")
+    assert table_names(["101_A", "101_X"], data_dir=tmp_path) == [
+        {"key": "101_A", "survey_name": "조사", "table_name": "표"},
+        {"key": "101_X", "survey_name": None, "table_name": None}]

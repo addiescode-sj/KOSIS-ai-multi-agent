@@ -1,9 +1,10 @@
 import type { UIMessage } from "ai";
 
-import type { ChatResult } from "../lib/chat/schemas.ts";
+import type { ChatResult, ReadingEvent } from "../lib/chat/schemas.ts";
 
 // Data parts /api/chat writes into the assistant message (AI SDK UI message stream):
 //   node   — a finished phase 2 search node (parse, retrieve, rerank1, rerank2, gate, ...) and its seconds
+//   reading — phase 1 is about to read these tables with these conditions (T3-105; retry = another table this turn)
 //   stat   — phase 1 ran on one table (summarize_stat)
 //   draft  — the answer sentence so far (tokens the backend sends after phase 1 checked the numbers)
 //   result — the turn's ChatResult, parsed with zod; the final answer replaces the draft
@@ -13,6 +14,7 @@ import type { ChatResult } from "../lib/chat/schemas.ts";
 //   failure   — why the turn ended without a result (written just before the stream error)
 export type ChatData = {
   node: { name: string; seconds: number };
+  reading: ReadingEvent;
   stat: { key: string; seconds: number };
   draft: { text: string };
   result: ChatResult;

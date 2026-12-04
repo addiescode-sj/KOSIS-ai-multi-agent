@@ -18,6 +18,7 @@ services/parquet_repository.py 자리). 코드는 바꾸지 않았다.
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 from pathlib import Path
 
@@ -79,6 +80,28 @@ def _catalog_row(data_dir: Path, table_id: str) -> dict:
     if row is None:
         raise LookupError(f"{table_id} is not in {catalog}")
     return row
+
+
+@functools.lru_cache(maxsize=4)
+def _catalog_names(catalog: Path, mtime_ns: int) -> dict[str, tuple[str, str]]:
+    """tables.csv key -> (survey_name, table_name). Cached per file version (mtime), so a rebuilt catalog is re-read."""
+    with catalog.open(encoding="utf-8-sig", newline="") as f:
+        return {r["key"]: (r.get("survey_name") or "", r.get("table_name") or "") for r in csv.DictReader(f) if r.get("key")}
+
+
+def table_names(keys: list[str], data_dir: Path | None = None) -> list[dict[str, str | None]]:
+    """표 키마다 사람이 읽을 이름 {key, survey_name, table_name} (T3-105: 생성 중 "이 표를 읽고 있어요" 줄).
+    tables.csv가 없거나 키가 없으면 이름은 None이다. 이 함수는 화면 표시용이라 예외를 내지 않는다."""
+    catalog = (Path(data_dir) if data_dir else paths.data_dir()) / "tables.csv"
+    try:
+        names = _catalog_names(catalog, catalog.stat().st_mtime_ns)
+    except OSError:
+        names = {}
+    out = []
+    for key in keys:
+        survey, table = names.get(key, ("", ""))
+        out.append({"key": key, "survey_name": survey or None, "table_name": table or None})
+    return out
 
 
 def _sha256(path: Path) -> str:
