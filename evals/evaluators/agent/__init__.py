@@ -111,6 +111,10 @@ def grade_turn(expect: TurnExpect, record: dict, calc: dict[str, CalcItem], cell
     return {**tools, **state, **numbers, **step_record(record.get("calls") or []),
             "expected_table": expect.table_key, "alt_attempts": len(every) - len(calls),
             "value_alternates": found,
+            # T3-108: the gold relation (labels, None = not graded) and the understand step's own cost, for relation
+            # accuracy and split-vs-joint cost; neither is an error
+            "gold_relation": expect.labels.relation if expect.labels else None,
+            "classify_llm_calls": record.get("classify_llm_calls"), "classify_ms": record.get("classify_ms"),
             **chart, **answer, "errors": errors, "passed": not errors}
 
 

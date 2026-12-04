@@ -28,6 +28,29 @@ from kosis_rag.schemas.io import SearchOutput, TableCandidate
 #   clarify  : 실전 1이 되물음 (예: "어느 지역 기준인가요?")
 #   failed   : 검색은 found인데 넘길 표가 하나도 없음 (실전 2 계약상 드묾)
 Outcome = Literal["answered", "refused", "clarify", "failed"]
+TOPIC_MAX = 5  # T3-108: topic_questions에 남기는 질문 수(판단 프롬프트 길이 제한)
+
+
+def topic_of(state: dict) -> list[str]:
+    """이번 주제의 질문들. T3-108 전 대화(키 없음)는 직전 확정 질문 하나로 본다."""
+    if state.get("topic_questions"):
+        return list(state["topic_questions"])
+    return [state["active_question"]] if state.get("active_question") else []
+
+
+def remember_topic(state: dict, update: dict) -> dict:
+    """finalize의 결과(update)에 topic_questions 갱신을 더한다(T3-108 2-1 표 + 재검토 2 7번).
+    즉답(template)·되묻기(outcome clarify)·차트만 턴은 바꾸지 않는다. 이어 묻기는 원문을 더하고, 새 질문은 [원문]으로 비운다.
+    되묻기 답을 합친 턴은 원문(답 조각) 대신 합친 문장을 새 주제의 첫 질문으로 둔다."""
+    if state.get("intent") == "template" or update.get("outcome") == "clarify" or state.get("chart_only"):
+        return update
+    entry = state.get("question") or ""
+    if state.get("rewritten") and str(state.get("rewrite_source") or "").startswith("원래 질문"):
+        entry = state.get("resolved_question") or entry
+    if not entry:
+        return update
+    topic = [*topic_of(state), entry] if state.get("relation") == "follow_up" else [entry]
+    return {**update, "topic_questions": topic[-TOPIC_MAX:]}
 
 
 class AgentState(MessagesState):
@@ -40,6 +63,10 @@ class AgentState(MessagesState):
     # T3-101: 직전 답이 표가 다른 하위 질문 둘 이상(multi)이었나. 그러면 active_question은 원 질문 전체이고,
     # 이어 묻기는 직전 표(마지막 하위 질문의 표)를 바로 쓰지 않는다. 예전 대화에는 키가 없으므로 get(..., False)로 읽는다
     active_multi: bool
+    # T3-108: 이번 주제의 사용자 원문 질문들(오래된 순, 최대 TOPIC_MAX개). 새 질문이면 [이번 질문]으로 비우고, 이어 묻기면 더한다.
+    # 즉답·되묻기·차트만 턴은 바꾸지 않는다(finalize). joint 모드(AGENT_UNDERSTAND=joint)의 understand 판단이 읽는다.
+    # 예전 대화에는 키가 없으므로 topic_of(state)로 읽는다
+    topic_questions: list[str]
     search: SearchOutput | None  # 마지막 검색 결과. 지시어로 표를 다시 쓴 턴에는 직전 턴 것이 그대로 남는다
     # 이번 턴 상태
     question: str  # 이번 턴 사용자 질문 (원문)
@@ -48,6 +75,7 @@ class AgentState(MessagesState):
     chart_requested: bool  # 사용자가 이번 턴에 차트를 요청함 → make_chart 툴을 부른다 (T3-27)
     chart_type: str | None  # 요청한 종류 bar | line | pie | stacked (없으면 실전 1이 고른 종류)
     chart_only: bool  # 숫자는 그대로 두고 직전 답을 차트로만 다시 그림
+    relation: str  # T3-108: 이번 턴이 이전 질문들을 잇는가 new | follow_up | chart_only (step_tools.relation_of, 코드 판정)
     chart_note: str | None  # 요청한 종류로 못 그렸거나 차트 데이터가 없을 때의 안내
     reused_table: bool  # True면 이번 턴은 검색을 건너뛰고 active_table로 답함
     carried_over: bool  # 이월 턴(질문을 다시 써서 직전 표에 물음). 직전 표가 못 답하면 다시 쓴 문장으로 검색한다

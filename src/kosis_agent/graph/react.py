@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from kosis_agent.graph.context import REGION_ALIASES, _new_words, _numbers
+from kosis_agent.graph.context import REGION_ALIASES, ChartType, _new_words, _numbers
 from kosis_rag.parse.schemas import ParsedQuery
 
 Steps = Literal["off", "a", "b"]  # off: LLM 판단 없음 · a: 이해 + 검색 거절 후 재작성 · b: a + 충분성 판단 + 표 계획
@@ -66,6 +66,123 @@ class UnderstandStep(BaseModel):
                                 description="clarify일 때 반드시 채운다: 질문에 없는 것만 지표, 지역, 기간 중에서")
 
     _missing = field_validator("missing", mode="before")(lambda cls, v: _slots(v))
+
+
+Relation = Literal["new", "follow_up", "chart_only"]
+RELATIONS = ("new", "follow_up", "chart_only")
+CHART_TYPES = ("bar", "line", "pie", "stacked")
+
+
+class TurnStep(BaseModel):
+    """T3-108 joint 판단: 행동(UnderstandStep)과 이어 묻기 해석(context.LLMReading)을 한 번에 낸다.
+
+    action만 엄격하다(목록 밖이면 판단 전체를 버리고 split 경로로 간다). 나머지 필드는 목록 밖 값·빈 값을 기본값으로 읽는다:
+    해석 쪽 필드 하나가 틀려도 행동 판단은 살린다(재검토 2 4번)."""
+    thought: str = Field(default="", description="판단 근거 한 줄")
+    action: Literal["template", "clarify", "rewrite", "search"] = Field(
+        description="template: 숫자·통계를 묻지 않는 말 · clarify: 무엇을 세는지 전혀 알 수 없음 · "
+                    "rewrite: 새 통계 질문인데 문장을 다듬어야 검색할 수 있음 · search: 그대로 검색해도 됨(이어 묻기 포함)")
+    kind: Literal["greeting", "not_statistics"] | None = Field(default=None, description="template일 때만: greeting 또는 not_statistics")
+    missing: list[Slot] = Field(default_factory=list, description="clarify일 때만: 질문에 없는 것 지표, 지역, 기간 중에서")
+    relation: Relation | None = Field(
+        default=None, description="new: 이전 질문들과 다른 주제의 혼자 뜻이 통하는 질문 · follow_up: 이전 질문들의 조건·지표를 이어받는 말 · "
+                                  "chart_only: 숫자는 그대로 두고 직전 답을 차트로만 다시 그려 달라는 말")
+    standalone_question: str | None = Field(
+        default=None, description="follow_up일 때만: 직전 확정 질문을 살려 바뀐 조건만 바꾼, 혼자 뜻이 통하는 한 문장. 아니면 null")
+    use_previous_table: bool = Field(
+        default=False, description="follow_up이고 직전 질문과 같은 지표를 지역·연도·분류만 바꿔 묻거나 '그 표'를 가리키면 true. 지표가 다르면 false")
+    chart_type: ChartType | None = Field(default=None, description="차트를 요청했으면 bar, line, pie, stacked 중 하나. 아니면 null")
+
+    _missing = field_validator("missing", mode="before")(lambda cls, v: _slots(v))
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _kind(cls, v):
+        return v if v in ("greeting", "not_statistics") else None
+
+    @field_validator("relation", mode="before")
+    @classmethod
+    def _relation(cls, v):
+        return v if v in RELATIONS else None
+
+    @field_validator("chart_type", mode="before")
+    @classmethod
+    def _chart(cls, v):
+        return v if v in CHART_TYPES else None
+
+    @field_validator("standalone_question", mode="before")
+    @classmethod
+    def _standalone(cls, v):
+        if not isinstance(v, str) or v.strip().lower() in ("", "null", "none"):
+            return None
+        return v.strip()
+
+    @field_validator("use_previous_table", mode="before")
+    @classmethod
+    def _flag(cls, v):
+        return v if isinstance(v, bool) else False
+
+    @field_validator("thought", mode="before")
+    @classmethod
+    def _thought(cls, v):
+        return v if isinstance(v, str) else ""
+
+
+# understand 판단 문장. split(Judge.understand)과 joint(Judge.understand_turn)가 글자 그대로 같이 쓴다(재검토 2 5번)
+UNDERSTAND_TASK = (
+    "사용자 질문을 보고 다음 행동을 하나 고른다. 직전 질문을 이어 묻는 말(\"그 표로 그래프\", \"부산은?\", \"작년은?\")은 search다. "
+    "그런 표가 있는지·그 연도 값이 있는지는 판단하지 마라. KOSIS에 없을 것 같다는 이유로 clarify를 고르지 마라. "
+    "검색 단계가 표를 찾아 보고 없으면 거절한다. "
+    "지표(무엇을 세는지: 인구·출생아 수·혼인 건수·근로자 수·비율 등)가 들어 있는 통계 질문은 조건이 아무리 세밀하거나 낯설어도 search다. "
+    "clarify는 '통계 좀 알려줘', '그거 어때?'처럼 무엇을 세는지 전혀 알 수 없을 때만 고른다. 애매하면 search를 고른다. "
+    "missing은 질문에 정말 없는 것의 이름만 [\"지표\", \"지역\", \"기간\"] 중에서 목록으로 쓴다(설명 문장 금지). "
+    "kind는 template일 때만 쓰고 아니면 null.\n"
+    "예: \"2010년 경상남도 동남아 출신 결혼이민자 수\" → "
+    "{\"thought\": \"지표(결혼이민자 수)·지역·기간이 있음\", \"action\": \"search\", \"kind\": null, \"missing\": []}\n"
+    "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}\n"
+    "예: \"안녕하세요\" → {\"thought\": \"인사\", \"action\": \"template\", \"kind\": \"greeting\", \"missing\": []}\n"
+    "예: \"오늘 점심 뭐 먹지?\" → {\"thought\": \"통계와 무관\", \"action\": \"template\", \"kind\": \"not_statistics\", \"missing\": []}")
+
+# T3-108 joint: 이전 질문들이 있을 때 이어 묻기 해석을 같은 호출에서 정한다. 예시는 context.LLM_EXAMPLES와 같은 표현을
+# 쓰지 않는 꼴별 하나씩(빌더 시나리오를 외우지 않게)
+JOINT_TASK = (
+    "\n\n이전 질문들이 함께 주어진다. 이번 질문이 그것을 이어 묻는 말인지(relation)와, 이어 묻는 말이면 어떻게 실행할지도 같이 정한다.\n"
+    "- 이전 질문들을 이어 묻는 말이면 지표가 없어도(\"그럼 남자만\", \"비율은?\", \"작년은?\") clarify가 아니라 search다.\n"
+    "- chart_only: 숫자·조건은 그대로 두고 직전 답을 그래프로 다시 그려 달라는 말. standalone_question은 null.\n"
+    "- follow_up: 직전 확정 질문의 조건(연도·지역·분류)이나 지표를 이어받는 말. standalone_question은 직전 확정 질문 문장을 살리고 "
+    "바뀐 조건 낱말만 바꾼 한 문장이다. 지역을 더해 비교하면 두 지역을 모두 쓴다. 직전 질문에 지표가 둘 이상이면 이번 질문이 "
+    "지표를 말하지 않을 때 모두 남기고, 하나를 말하면 그 지표만 남긴다. 이번 질문이 말한 지표를 다른 지표로 바꾸지 마라.\n"
+    "- new: 이번 질문이 혼자서 뜻이 통하는 다른 주제다. standalone_question은 null, use_previous_table은 false.\n"
+    "쓰기 규칙: standalone_question에는 이전 질문들과 이번 질문에 있는 낱말·숫자만 쓴다. 같은 뜻이라도 다른 낱말로 바꾸지 말고, "
+    "질문에 없는 지역·지표·분류·숫자를 덧붙이지 마라. 연도를 계산하지 마라(이번 질문에 연도가 있으면 그대로 쓴다). "
+    "표가 실제로 있는지는 판단하지 마라. thought는 한 줄로 짧게.\n"
+    "예: 직전 확정 질문 \"2023년 서울 혼인 건수는?\", 이번 질문 \"대구는?\" → {\"thought\": \"지역만 바꿈\", \"action\": \"search\", "
+    "\"kind\": null, \"missing\": [], \"relation\": \"follow_up\", \"standalone_question\": \"2023년 대구 혼인 건수는?\", "
+    "\"use_previous_table\": true, \"chart_type\": null}\n"
+    "예: 직전 확정 질문 \"2021년 광주 고용률 알려줘\", 이번 질문 \"그럼 여자만\" → {\"thought\": \"분류를 더한 이어 묻기\", "
+    "\"action\": \"search\", \"kind\": null, \"missing\": [], \"relation\": \"follow_up\", "
+    "\"standalone_question\": \"2021년 광주 여자 고용률 알려줘\", \"use_previous_table\": true, \"chart_type\": null}\n"
+    "예: 직전 확정 질문 \"2023년 서울 혼인 건수는?\", 이번 질문 \"이혼 건수는?\" → {\"thought\": \"조건은 잇고 지표가 바뀜\", "
+    "\"action\": \"search\", \"kind\": null, \"missing\": [], \"relation\": \"follow_up\", "
+    "\"standalone_question\": \"2023년 서울 이혼 건수는?\", \"use_previous_table\": false, \"chart_type\": null}\n"
+    "예: 직전 확정 질문 \"2023년 서울 혼인 건수는?\", 이번 질문 \"인천 외국인 주민 수는?\" → {\"thought\": \"다른 주제\", "
+    "\"action\": \"search\", \"kind\": null, \"missing\": [], \"relation\": \"new\", \"standalone_question\": null, "
+    "\"use_previous_table\": false, \"chart_type\": null}\n"
+    "예: 직전 확정 질문 \"2015년부터 2020년까지 합계출산율 추이\", 이번 질문 \"선 그래프로 그려줄래?\" → {\"thought\": \"차트만\", "
+    "\"action\": \"search\", \"kind\": null, \"missing\": [], \"relation\": \"chart_only\", \"standalone_question\": null, "
+    "\"use_previous_table\": true, \"chart_type\": \"line\"}")
+
+
+def joint_human(question: str, history: list[str], previous: str | None, previous_result: str | None) -> str:
+    """joint 판단의 입력. history = 이번 주제의 사용자 원문 질문들(오래된 순), previous = 직전 확정 질문(조건을 채운 문장),
+    previous_result = 직전 결과 한 줄(코드가 만든 outcome + 표 이름). 숫자(직전 답 값)는 넣지 않는다."""
+    lines = ["이전 질문들(오래된 순):", *(f"{n}. {q}" for n, q in enumerate(history, 1))]
+    if previous:
+        lines.append(f"직전 확정 질문: {previous}")
+    if previous_result:
+        lines.append(f"직전 결과: {previous_result}")
+    lines.append(f"이번 질문: {question}")
+    return "\n".join(lines)
 
 
 class RewriteStep(BaseModel):
@@ -210,20 +327,14 @@ class Judge:
     def understand(self, question: str, previous: str | None) -> UnderstandStep:
         # T3-69: 8B가 "KOSIS에 없을 것 같다"며 clarify를 고르고 missing을 설명 문장으로 주던 것을 막는다(e2e 120 되묻기 43, 골든 6).
         # 지표의 뜻·clarify 조건·missing 형식을 못박고 예시 두 개를 둔다. 같은 120문항 시뮬레이션에서 되묻기 43 → 0
-        task = ("사용자 질문을 보고 다음 행동을 하나 고른다. 직전 질문을 이어 묻는 말(\"그 표로 그래프\", \"부산은?\", \"작년은?\")은 search다. "
-                "그런 표가 있는지·그 연도 값이 있는지는 판단하지 마라. KOSIS에 없을 것 같다는 이유로 clarify를 고르지 마라. "
-                "검색 단계가 표를 찾아 보고 없으면 거절한다. "
-                "지표(무엇을 세는지: 인구·출생아 수·혼인 건수·근로자 수·비율 등)가 들어 있는 통계 질문은 조건이 아무리 세밀하거나 낯설어도 search다. "
-                "clarify는 '통계 좀 알려줘', '그거 어때?'처럼 무엇을 세는지 전혀 알 수 없을 때만 고른다. 애매하면 search를 고른다. "
-                "missing은 질문에 정말 없는 것의 이름만 [\"지표\", \"지역\", \"기간\"] 중에서 목록으로 쓴다(설명 문장 금지). "
-                "kind는 template일 때만 쓰고 아니면 null.\n"
-                "예: \"2010년 경상남도 동남아 출신 결혼이민자 수\" → "
-                "{\"thought\": \"지표(결혼이민자 수)·지역·기간이 있음\", \"action\": \"search\", \"kind\": null, \"missing\": []}\n"
-                "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}\n"
-                "예: \"안녕하세요\" → {\"thought\": \"인사\", \"action\": \"template\", \"kind\": \"greeting\", \"missing\": []}\n"
-                "예: \"오늘 점심 뭐 먹지?\" → {\"thought\": \"통계와 무관\", \"action\": \"template\", \"kind\": \"not_statistics\", \"missing\": []}")
         human = (f"직전 질문: {previous}\n" if previous else "") + f"이번 질문: {question}"
-        return self._ask(UnderstandStep, task, human)
+        return self._ask(UnderstandStep, UNDERSTAND_TASK, human)
+
+    def understand_turn(self, question: str, history: list[str], previous: str | None,
+                        previous_result: str | None = None) -> TurnStep:
+        """T3-108 joint: 이전 질문들 + 이번 질문 → 행동과 이어 묻기 해석을 한 번에. question은 상대 연도를 코드가 이미 바꾼
+        문장이다(context.absolute_year). 결과는 classify가 코드로 검사한다(verify_reading · region_gap)."""
+        return self._ask(TurnStep, UNDERSTAND_TASK + JOINT_TASK, joint_human(question, history, previous, previous_result))
 
     def rewrite(self, source: str, feedback: str | None) -> RewriteStep:
         task = ("주어진 문장들을 통계표 검색에 쓸 한 문장 질문으로 다시 쓴다. 되묻기 답이 있으면 원래 질문에 그 답을 채워 넣는다. "

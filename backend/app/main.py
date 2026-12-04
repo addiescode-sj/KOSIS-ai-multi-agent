@@ -153,7 +153,8 @@ def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
     in-memory one (evaluation); the service passes get_checkpointer()."""
     from backend.app.config import (agent_composite, agent_config, agent_judge, agent_key_fact, agent_multi_search,
                                     agent_prefetch,
-                                    agent_rewrite, agent_rewriter, agent_steps, interpreter_llm, splitter_llm,
+                                    agent_rewrite, agent_rewriter, agent_steps, agent_understand, interpreter_llm,
+                                    splitter_llm,
                                     stat_policy)
     from backend.app.search_open import open_search
 
@@ -166,7 +167,7 @@ def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
                         splitter=splitter_llm(cfg), judge=agent_judge(), steps=agent_steps(),
                         prefetch=agent_prefetch(), rewriter=agent_rewriter(), rewrite_mode=agent_rewrite(),
                         stat_policy=policy, multi_search=agent_multi_search(),
-                        composite=agent_composite(), key_judge=agent_key_fact())
+                        composite=agent_composite(), key_judge=agent_key_fact(), understand=agent_understand())
     tools = [make_search_tables_tool(search),
              make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval, policy=policy),
              make_chart_tool()]

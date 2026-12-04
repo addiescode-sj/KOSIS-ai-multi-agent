@@ -183,6 +183,22 @@ def test_agent_rewrite_defaults_off_and_reads_the_mode(env):
         config.agent_rewrite()
 
 
+def test_agent_understand_defaults_split_and_warns_when_joint_cannot_run(env):
+    """T3-108: AGENT_UNDERSTAND split | joint. joint without the step judge or INTERPRETER=llm runs split (a warning)."""
+    env.delenv("AGENT_UNDERSTAND", raising=False)
+    assert config.agent_understand() == "split"
+    env.setenv("AGENT_UNDERSTAND", "Joint")
+    env.setenv("AGENT_STEPS", "b")
+    env.setenv("INTERPRETER", "llm")
+    assert config.agent_understand() == "joint"
+    env.setenv("INTERPRETER", "rules")
+    with pytest.warns(UserWarning):
+        assert config.agent_understand() == "joint"
+    env.setenv("AGENT_UNDERSTAND", "both")
+    with pytest.raises(ValueError):
+        config.agent_understand()
+
+
 def test_stat_today_is_a_date_today_or_nothing(env):
     """T3-82: STAT_TODAY unset or empty = None (phase 1 is called as before); a date; the day it is read."""
     from datetime import date

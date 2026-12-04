@@ -70,6 +70,7 @@ defaults are the T1-28 S5 HCX baseline run (HCX-DASH-002, temperature 0, max_tok
 from __future__ import annotations
 
 import os
+import warnings
 from datetime import date
 from pathlib import Path
 from typing import NamedTuple
@@ -307,6 +308,18 @@ def agent_steps() -> str:
     if steps not in ("off", "a", "b"):
         raise ValueError(f"AGENT_STEPS must be off, a or b, not {steps!r}")
     return steps
+
+
+def agent_understand() -> str:
+    """T3-108: AGENT_UNDERSTAND split | joint (default split = the current two judgments, understand then the follow-up
+    reader). joint: one 27B call reads the topic's earlier questions and decides the action and the follow-up reading
+    together. It needs the step judge and INTERPRETER=llm; otherwise the graph runs split (a warning here)."""
+    mode = (_env("AGENT_UNDERSTAND") or "split").strip().lower()
+    if mode not in ("split", "joint"):
+        raise ValueError(f"AGENT_UNDERSTAND must be split or joint, not {mode!r}")
+    if mode == "joint" and (agent_steps() == "off" or (_env("INTERPRETER") or "llm").strip().lower() != "llm"):
+        warnings.warn("AGENT_UNDERSTAND=joint needs AGENT_STEPS a|b and INTERPRETER=llm; running split", stacklevel=2)
+    return mode
 
 
 def agent_prefetch() -> bool:

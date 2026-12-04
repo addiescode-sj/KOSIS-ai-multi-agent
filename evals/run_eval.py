@@ -274,6 +274,8 @@ def main(argv: list[str] | None = None) -> Path:
         # STAGE2=none does not show the .env model as if it had run (T3-69: the manifest named a re-ranker that never ran)
         "stage2_llm": stage2_record(os.environ),
         "agent_rewrite": rewrite_record(os.environ) if args.layer in ("agent", "e2e") else None,  # T3-72
+        "agent_understand": ((os.environ.get("AGENT_UNDERSTAND") or "split").strip().lower()
+                             if args.layer in ("agent", "e2e") else None),  # T3-108
         "agent_multi_search": ((os.environ.get("AGENT_MULTI_SEARCH") or "off").strip().lower()
                                if args.layer in ("agent", "e2e") else None),  # T3-73
         "stat_policy": stat_policy_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,  # T1-34, T3-79: l3

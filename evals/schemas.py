@@ -191,6 +191,8 @@ class TurnLabels(BaseModel):
     formula_optional: list[str] | None = None
     plan_unresolved: bool | None = None
     chart_request: Literal["bar", "line", "pie"] | None = None
+    # T3-108: does the turn continue the topic's earlier questions (step_tools.relation_of, the code's final call)
+    relation: Literal["new", "follow_up", "chart_only"] | None = None
 
 
 class TurnExpect(BaseModel):
