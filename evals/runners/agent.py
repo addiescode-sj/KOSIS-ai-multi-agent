@@ -122,7 +122,27 @@ def turn_record(spans: list[ReadableSpan], answer: str, error: str | None) -> di
         "retried": any(int(s.attributes.get("llm.attempts") or 1) > 1 for s in chats),  # an HTTP retry (429/5xx)
         "trace_id": format(root.context.trace_id, "032x"), "span_id": format(root.context.span_id, "016x"),
         "spans": span_rows(root, mine),
+        **classify_cost(mine, chats),
     }
+
+
+def classify_cost(spans: list[ReadableSpan], chats: list[ReadableSpan]) -> dict:
+    """T3-108: the understand step's own cost: LLM calls under the classify_question tool span(s) and their time.
+    llm_calls above is the whole turn (search, phase 1, ...), so split vs joint is compared on these."""
+    tools = [s for s in spans if s.name == TOOL_PREFIX + "classify_question"]
+    ids = {s.context.span_id for s in tools}
+    parent = {s.context.span_id: s.parent.span_id if s.parent else None for s in spans}
+
+    def under(span: ReadableSpan) -> bool:
+        at = span.parent.span_id if span.parent else None
+        while at is not None:
+            if at in ids:
+                return True
+            at = parent.get(at)
+        return False
+
+    return {"classify_llm_calls": sum(under(s) for s in chats),
+            "classify_ms": sum((s.end_time - s.start_time) / 1e6 for s in tools)}
 
 
 def span_rows(root: ReadableSpan, spans: list[ReadableSpan]) -> list[dict]:

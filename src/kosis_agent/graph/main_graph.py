@@ -73,7 +73,7 @@ from kosis_agent.graph.context import LLMReader, Mode, chart_request
 from kosis_agent.graph.followup import RegionsOf
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
-from kosis_agent.graph.state import AgentState
+from kosis_agent.graph.state import AgentState, remember_topic, topic_of
 from kosis_agent.graph.step_tools import make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
                                           make_search_tables_tool, operand_keys, together_keys)
@@ -170,7 +170,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 judge: Judge | None = None, steps: Steps = "b", prefetch: bool = False,
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
-                composite: bool = False, split: bool = True, key_judge: Judge | None = None):
+                composite: bool = False, split: bool = True, key_judge: Judge | None = None,
+                understand: str = "split"):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -195,6 +196,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         rewriter = 그 문장을 만드는 판단 모델(react.Judge, 서비스는 REWRITE_MODEL = 27B). None이면 원문을 쓴다.
         split = 질문을 하위 질문으로 나눌지(기본 True = 지금 동작). False는 l3 계산 평가용이다: 골든 질문 문장으로 정답 표를
             찾는 검색이 나뉜 조각을 알아보지 못한다(evals/runners/multiturn_dev.py).
+        understand = T3-108 이어 묻기 판단: split(기본, 지금 동작: understand 판단 → read_turn 해석) | joint(이번 주제 질문들을
+            보고 27B 한 번에 행동과 해석을 정함). joint는 judge가 있고 interpreter가 llm일 때만 켜진다(아니면 split).
+            topic_questions(대화 상태)는 두 모드 모두 저장한다.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -213,11 +217,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     parse = parse or default_parser(search)
     regions_of = regions_of or default_regions_of(search)
     judge = judge if steps != "off" else None
+    if understand not in ("split", "joint"):
+        raise ValueError(f"understand must be split or joint, not {understand!r}")
+    # T3-108: joint는 판단 모델이 있고 이어 묻기를 27B가 읽는 모드(llm)일 때만. 아니면 split(지금 동작)으로 간다(재검토 2 4번)
+    joint = understand == "joint" and judge is not None and interpreter == "llm"
     if rewrite_mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"rewrite_mode must be off, search, calc or both, not {rewrite_mode!r}")
     classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split)
+        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint)
     pick_key_fact = make_pick_key_fact_tool(key_judge)  # 12/3 QA: key_judge(가벼운 8B)가 없으면 부르지 않는다
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
@@ -264,7 +272,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         분류는 classify_question 툴이 한다(T3-70). 노드는 툴 결과를 이번 턴 상태에 옮긴다."""
         question = state["messages"][-1].content
         fresh = {"question": question, "resolved_question": question, "interpreted_by": "none", "reused_table": False,
-                 "carried_over": False, "fallback_searched": False, "chart_requested": chart_request(question)[0],
+                 "carried_over": False, "fallback_searched": False, "relation": "new", "chart_requested": chart_request(question)[0],
                  "chart_type": chart_request(question)[1], "chart_only": False, "chart_note": None, "attempts": [],
                  "stat": None, "table_key": None, "chart": None, "outcome": None, "degraded": False,
                  "sub_questions": [], "combine_op": None, "split_by": None, "sub_results": None, "combined": None,
@@ -283,6 +291,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         args = {"question": question, "previous_question": state.get("active_question"),
                 "previous_table": state.get("active_table"), "pending_question": pending,
                 "previous_multi": bool(state.get("active_multi", False))}
+        if joint and (topic := topic_of(state)):  # T3-108: 이번 주제 질문들 + 직전 결과(이번 턴 상태를 비우기 전 값)
+            args.update(history=topic, previous_outcome=state.get("outcome"))
         decided = call_tool(classify_question, args, config).artifact
         return {**fresh, **decided}
 
@@ -639,6 +649,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "active_multi": bool(state.get("multi_answered")),
                 "messages": [AIMessage(state.get("answer_text") or stat.answer.text)]}
 
+    def finalize_and_remember(state: AgentState, config: RunnableConfig) -> dict:
+        """finalize + 이번 주제 질문들(topic_questions) 갱신(T3-108). finalize의 return 7곳을 한 곳에서 거친다."""
+        return remember_topic(state, finalize_node(state, config))
+
     graph = StateGraph(AgentState)
     graph.add_node("understand", understand_node)
     graph.add_node("rewrite", rewrite_node)
@@ -650,7 +664,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     graph.add_node("multi", multi_node)
     graph.add_node("chart", chart_node)
     graph.add_node("review", review_node)
-    graph.add_node("finalize", finalize_node)
+    graph.add_node("finalize", finalize_and_remember)
     graph.add_edge(START, "understand")
     graph.add_conditional_edges("understand", after_understand,
                                 ["finalize", "rewrite", "chart", "multi", "statistics", "candidates"])

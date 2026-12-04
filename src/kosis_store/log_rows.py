@@ -426,7 +426,7 @@ _TABLE = ("key", "table_name", "survey_name", "period", "score")
 OUTPUT_KEYS = {
     "classify_question": ("intent", "interpreted_by", "resolved_question", "reused_table", "carried_over",
                           "chart_requested", "chart_type", "chart_only", "template", "refusal_reason", "missing",
-                          "sub_questions", "combine_op", "split_by", "trace"),
+                          "sub_questions", "combine_op", "split_by", "relation", "trace"),
     "rewrite_question": ("question", "by", "thought", "sufficiency", "sufficiency_by", "sufficiency_thought", "missing"),
     "rewrite_queries": ("search_query", "calc_query", "search_parts", "search_dropped", "calc_dropped", "parts_dropped",
                         "by", "thought"),

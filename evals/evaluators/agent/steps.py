@@ -42,6 +42,7 @@ def step_record(calls: list[dict]) -> dict:
     decided = classify_result(calls)
     return {"step_calls": dict(counts), "wasted_candidates": wasted_candidates(calls),
             "classify_intent": decided.get("intent") if decided else None,
+            "classify_relation": decided.get("relation") if decided else None,  # T3-108
             "plan_route": (plan_result(calls) or {}).get("route")}
 
 
@@ -56,5 +57,7 @@ def step_labels(labels: TurnLabels | None, calls: list[dict], question: str, had
                          resolved=decided.get("resolved_question") or question, question=question,
                          by=decided.get("interpreted_by") or "none")
     planned = plan_result(calls) or decided  # T3-102: the split is on plan_tables (older runs: on classify_question)
+    relation = decided.get("relation")  # T3-108 (runs before it have none: the state's value stays)
     return labels.model_copy(update={"reading": reading, "sub_questions": list(planned.get("sub_questions") or []),
-                                     "op": planned.get("combine_op")})
+                                     "op": planned.get("combine_op"),
+                                     **({"relation": relation} if relation in ("new", "follow_up", "chart_only") else {})})
