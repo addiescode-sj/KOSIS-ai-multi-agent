@@ -4,10 +4,14 @@ import type { ChatMessage } from "../../types/chat.ts";
 import {
   announcement, answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, cardHeadlines, citations, displayText, questionLabel,
   GeneratingStatus,
+  nowStep,
+  numberSlot,
+  readingChips,
+  readings,
   turnState,
 } from "./answer.ts";
 import { ANSWERED, CHART_FAILED, CLARIFY, PARTIAL, REFUSED, SEARCH_REFUSED } from "./fixtures.ts";
-import { ChatResult } from "./schemas.ts";
+import { ChatResult, ReadingEvent } from "./schemas.ts";
 import { COPY } from "../copy.ts";
 
 const parse = (x: unknown) => ChatResult.parse(x);
@@ -81,6 +85,44 @@ test("progress follows the stream: search nodes, stat, result", () => {
   expect(at({ type: "data-node", data: { name: "gate", seconds: 0.1 } })).toBe(2);
   expect(at({ type: "data-stat", data: { key: "101_DT_A", seconds: 1 } })).toBe(3);
   expect(at({ type: "data-result", data: parse(ANSWERED) })).toBe(4);
+});
+
+const node = (name: string) => ({ type: "data-node" as const, data: { name, seconds: 0.1 } });
+const stat = { type: "data-stat" as const, data: { key: "101_DT_A", seconds: 1 } };
+
+test("the generating line: the furthest step so far, never a node's own name, never back (T3-105)", () => {
+  const at = (...parts: ChatMessage["parts"]) => nowStep({ parts });
+  expect(at()).toBe("read");
+  expect(at(node("parse"), node("condition"))).toBe("find");
+  expect(at(node("parse"), node("retrieve_bm25"), node("retrieve_dense"), node("embed"), node("fuse"))).toBe("narrow");
+  expect(at(node("fuse"), node("rerank1"))).toBe("pick");
+  expect(at(node("rerank1"), node("rerank2"))).toBe("check");
+  expect(at(node("rerank2"), node("gate"))).toBe("compute");
+  expect(at(node("gate"), stat)).toBe("write");
+  // a no_item re-search or a prefetch sends earlier nodes again: the line stays where it got to
+  expect(at(node("rerank1"), node("retrieve_bm25"), node("fuse"))).toBe("pick");
+  expect(at(node("gate"), stat, node("parse"))).toBe("write");
+  // an unknown node moves nothing
+  expect(at(node("foo_bar"))).toBe("read");
+  expect(at(node("rerank1"), node("foo_bar"))).toBe("pick");
+  expect(at(node("gate"), node("refuse"))).toBe("guide");
+  expect(at(node("guide"))).toBe("guide");
+  // every step has a sentence, and none of them is a node name
+  for (const [key, line] of Object.entries(COPY.generating.now)) {
+    expect(line).toMatch(/[가-힣]/);
+    expect(line).not.toMatch(/[a-z_]{3,}|\bms\b/);
+    expect(key).toBeTruthy();
+  }
+});
+
+test("the skeleton's 핵심 수치 slot opens only after a stat with no guide or refusal (T3-105)", () => {
+  const at = (...parts: ChatMessage["parts"]) => numberSlot({ parts });
+  expect(at()).toBe(false); // a clarify turn may send no node at all
+  expect(at(node("parse"), node("rerank2"), node("gate"))).toBe(false); // searching: not computed yet
+  expect(at(node("gate"), stat)).toBe(true);
+  expect(at(node("gate"), stat, stat)).toBe(true); // a multi-table turn: still one slot
+  expect(at(node("rerank2"), node("refuse"))).toBe(false);
+  expect(at(node("guide"), stat)).toBe(false);
 });
 
 test("an unknown backend field passes through, a wrong type is caught", () => {
@@ -189,4 +231,37 @@ test("announcement: the card's own words once, a refusal or failure led by its t
   expect(announcement(ChatResult.parse(PARTIAL)).startsWith(COPY.a11y.partArrived)).toBe(true);
   // no link text is read out (the card shows none either)
   expect(announcement(ChatResult.parse({ ...ANSWERED, answer: "합계 100명 (https://kosis.kr/x)" }))).toBe(`${COPY.a11y.arrived} 합계 100명`);
+});
+
+const reading = (data: Record<string, unknown>) => ({ type: "data-reading" as const, data: ReadingEvent.parse(data) });
+const msg = (parts: ChatMessage["parts"]) => ({ parts });
+
+test("the reading lines: table names and the conditions as chips, a retry replaces, sub-questions stack (T3-105)", () => {
+  const t = { key: "101_A", survey_name: "인구동향조사", table_name: "시도별 출생아수" };
+  const one = readings(msg([reading({ tables: [t], years: [2024], regions: ["서울특별시"], dimensions: ["성"], retry: false })]));
+  expect(one).toEqual([{ retry: false, tables: ["인구동향조사 · 시도별 출생아수"], chips: ["2024년", "서울특별시", "성별"] }]);
+  // a range, a month, the latest data; a table missing from tables.csv shows no name, only its conditions
+  expect(readingChips(ReadingEvent.parse({ period_start: "2015", period_end: "202403", recent: false }))).toEqual(["2015년~2024년 3월"]);
+  expect(readingChips(ReadingEvent.parse({ recent: true }))).toEqual(["최근 자료"]);
+  expect(readings(msg([reading({ tables: [{ key: "101_X", survey_name: null, table_name: null }], years: [2024] })]))[0].tables).toEqual([]);
+  // retry on another table replaces the entry; a decomposed turn stacks; the same event twice (reconnect) shows once
+  const other = { key: "101_B", survey_name: "조사", table_name: "표 B" };
+  const retried = readings(msg([reading({ tables: [t], years: [2024] }), reading({ tables: [other], years: [2024], retry: true })]));
+  expect(retried).toEqual([{ retry: true, tables: ["조사 · 표 B"], chips: ["2024년"] }]);
+  expect(readings(msg([reading({ tables: [t] }), reading({ tables: [other] }), reading({ tables: [other] })]))).toHaveLength(2);
+  // a reconnect sends the question again: only the last attempt's parts count (no A, B, A; no table refused before)
+  const at = (id: string, data: Record<string, unknown>) => ({ ...reading(data), id });
+  const again = readings(msg([at("reading-0-0", { tables: [t] }), at("reading-0-1", { tables: [other] }),
+    at("reading-1-0", { tables: [t] }), at("reading-1-1", { tables: [other] })]));
+  expect(again.map((r) => r.tables)).toEqual([["인구동향조사 · 시도별 출생아수"], ["조사 · 표 B"]]);
+  expect(readings(msg([at("reading-0-0", { tables: [other] }), at("reading-1-0", { tables: [t] })])).map((r) => r.tables))
+    .toEqual([["인구동향조사 · 시도별 출생아수"]]);
+  // a bad payload is dropped field by field, never a number shown
+  expect(readingChips(ReadingEvent.parse({ years: "2024", regions: 3 }))).toEqual([]);
+});
+
+test("reading moves the card to phase 1 even with no search node (a turn reusing the last table, T3-105)", () => {
+  const m = msg([reading({ tables: [] })]);
+  expect(nowStep(m)).toBe("compute");
+  expect(progress(m)).toBe(2);
 });

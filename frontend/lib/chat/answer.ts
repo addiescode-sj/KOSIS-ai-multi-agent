@@ -1,7 +1,7 @@
 import type { AnswerKind, Citation, Headline, Tone } from "../../types/answer.ts";
 import type { ChatMessage } from "../../types/chat.ts";
 import { COPY } from "../copy.ts";
-import type { ChatResult, Fact, StatAnswer } from "./schemas.ts";
+import type { ChatResult, Fact, ReadingEvent, StatAnswer } from "./schemas.ts";
 
 // Pure view logic over a ChatResult. Nothing here makes a number: values come from phase 1 facts as they are,
 // and every sentence shown is the backend's own text.
@@ -241,10 +241,86 @@ export function progress(message: Pick<ChatMessage, "parts">): number {
   let done = 0;
   for (const p of message.parts) {
     if (p.type === "data-node") done = Math.max(done, SEARCH_END.has(p.data.name) ? 2 : 1);
+    else if (p.type === "data-reading") done = Math.max(done, 2); // phase 1 starts: the table is chosen
     else if (p.type === "data-stat") done = Math.max(done, 3);
     else if (p.type === "data-result") done = 4;
   }
   return done;
 }
 
-export const NODE_LABELS: Record<string, string> = COPY.nodes;
+// The generating card's one line (T3-105): the furthest step reached so far, named by what comes next (a node event
+// arrives when its node is done). A re-search or a prefetch sends earlier nodes again; the line never goes back. A
+// node name not listed here moves nothing, so no node's own name can reach the screen.
+export type NowStep = keyof typeof COPY.generating.now;
+const NOW_ORDER: readonly NowStep[] = ["read", "find", "narrow", "pick", "check", "compute", "write"];
+const NODE_RANK: Readonly<Record<string, number>> = { parse: 1, condition: 1, embed: 2, fuse: 2, rerank1: 3, rerank2: 4, gate: 5 };
+const GUIDE_NODES = new Set(["guide", "refuse"]);
+const COMPUTE = NOW_ORDER.indexOf("compute");
+const nodeRank = (name: string) => NODE_RANK[name] ?? (name.startsWith("retrieve") ? 2 : 0);
+
+export function nowStep(message: Pick<ChatMessage, "parts">): NowStep {
+  let rank = 0;
+  for (const p of message.parts) {
+    if (p.type === "data-node") {
+      if (GUIDE_NODES.has(p.data.name)) return "guide";
+      rank = Math.max(rank, nodeRank(p.data.name));
+    } else if (p.type === "data-reading") rank = Math.max(rank, COMPUTE); // a turn reusing the last table has no node
+    else if (p.type === "data-stat") rank = NOW_ORDER.length - 1;
+  }
+  return NOW_ORDER[rank];
+}
+
+// Whether the answer skeleton opens its 핵심 수치 slot: only after a table was computed (a stat event) and with no
+// guide or refusal node. A clarify turn may send no node at all and a phase 1 refusal comes after its stat, so the
+// slot is never there from the start. One slot, however many numbers the answer will have.
+export function numberSlot(message: Pick<ChatMessage, "parts">): boolean {
+  let stat = false;
+  for (const p of message.parts) {
+    if (p.type === "data-node" && GUIDE_NODES.has(p.data.name)) return false;
+    if (p.type === "data-stat") stat = true;
+  }
+  return stat;
+}
+
+// What phase 1 is reading while the answer is made (T3-105): the tables (names from tables.csv) and the conditions the
+// rules read in the question, as chips. Code text only, never a value: numbers come with the result. A retry replaces
+// the last entry (another table this turn); a decomposed turn reads once per sub-question, so entries stack (last 3).
+export type Reading = { retry: boolean; tables: string[]; chips: string[] };
+
+// "2024" -> "2024년", "202403" -> "2024년 3월"
+function periodText(p: string): string {
+  return p.length === 6 ? `${p.slice(0, 4)}년 ${Number(p.slice(4))}월` : `${p}년`;
+}
+
+export function readingChips(r: ReadingEvent): string[] {
+  const chips: string[] = [];
+  if (r.period_start && r.period_end && r.period_start !== r.period_end) {
+    chips.push(`${periodText(r.period_start)}~${periodText(r.period_end)}`);
+  } else if (r.years.length) {
+    chips.push(...r.years.map((y) => `${y}년`));
+  } else if (r.period_start) {
+    chips.push(periodText(r.period_start));
+  }
+  if (r.recent) chips.push(COPY.generating.reading.recent);
+  chips.push(...r.regions, ...r.dimensions.map((d) => `${d}${COPY.generating.reading.by}`));
+  return [...new Set(chips)];
+}
+
+// The part id is reading-<reconnect>-<n> (app/api/chat/route.ts). A reconnect sends the question again from the
+// start, so only the last attempt's parts count: the earlier attempt's tables would stack again or stay after a refusal.
+const readingAttempt = (id: string | undefined) => Number(/^reading-(\d+)-/.exec(id ?? "")?.[1] ?? 0);
+
+export function readings(message: Pick<ChatMessage, "parts">): Reading[] {
+  const out: Reading[] = [];
+  const parts = message.parts.filter((p) => p.type === "data-reading");
+  const last = Math.max(0, ...parts.map((p) => readingAttempt(p.id)));
+  for (const p of parts) {
+    if (p.type !== "data-reading" || readingAttempt(p.id) !== last) continue;
+    const tables = p.data.tables.map((t) => [t.survey_name, t.table_name].filter(Boolean).join(" · ")).filter(Boolean);
+    const entry = { retry: p.data.retry, tables, chips: readingChips(p.data) };
+    const prev = out[out.length - 1];
+    if (p.data.retry && prev) out[out.length - 1] = entry;
+    else if (!prev || JSON.stringify(prev) !== JSON.stringify(entry)) out.push(entry);
+  }
+  return out.slice(-3);
+}

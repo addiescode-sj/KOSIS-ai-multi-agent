@@ -80,7 +80,8 @@ from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
-from kosis_agent.services.statistics import make_summarize_stat_tool
+from kosis_agent.runtime import stream_writer
+from kosis_agent.services.statistics import make_summarize_stat_tool, reading_event
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
 from kosis_chat.schemas.resources import LLMConfig as StatLLMConfig
@@ -412,10 +413,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return None if tried else state["active_table"]
         return next((k for k in candidate_keys(state["search"]) if k not in tried), None)
 
-    def ask(question: str, key: str, config: RunnableConfig, keys: list[str] | None = None) -> StatOutput:
+    def ask(question: str, key: str, config: RunnableConfig, keys: list[str] | None = None, *,
+            retry: bool = False) -> StatOutput:
         """summarize_stat 툴 한 번: 질문 + 표 키 + 그 질문을 실전 2 규칙으로 읽은 조건 4개.
-        keys(T3-61)가 있으면 표 여러 개를 함께 넘긴다(첫 표 = key). 없으면 인자는 예전과 같다."""
+        keys(T3-61)가 있으면 표 여러 개를 함께 넘긴다(첫 표 = key). 없으면 인자는 예전과 같다.
+        부르기 직전에 `reading` 이벤트(읽을 표 이름 + 읽은 조건, T3-105)를 낸다. 실전 1을 부르는 곳은 여기 한 곳이라
+        단일·다중 표·분해·직전 표 재사용·재시도 턴이 모두 이 이벤트를 낸다. retry = 이 턴에서 다른 표로 다시 묻는 중."""
         parsed = parse(question)
+        if writer := stream_writer():
+            writer(("reading", reading_event(keys or [key], parsed, retry=retry)))
         args = {"question": question, "table_key": key,
                 **{field: getattr(parsed, field) for field in CONDITION_FIELDS}}
         if keys:
@@ -475,7 +481,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 if answer.outcome != "answered":  # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙)
                     stat = None
             if stat is None:
-                stat = ask(question, key, config)
+                stat = ask(question, key, config, retry=bool(together))
                 answer = stat.answer
                 attempts.append({"key": key, "outcome": answer.outcome,
                                  "reason": answer.refusal.reason if answer.refusal else None})
@@ -533,7 +539,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             if answer.outcome == "answered":
                 return {**made, "attempts": attempts, "stat": stat, "table_key": together[0],
                         "trace": step(state, "answer", answer.outcome, "phase1", "together " + "+".join(together))}
-        stat = ask(question, key, config)
+        stat = ask(question, key, config, retry=bool(attempts))
         answer = stat.answer
         reason = answer.refusal.reason if answer.refusal else None
         attempts = [*attempts, {"key": key, "outcome": answer.outcome, "reason": reason}]
