@@ -36,7 +36,7 @@ export const SCENES: Scene[] = [
   },
   {
     counter: "02 / 03 — TOURISM",
-    question: "2024년 한국을 찾은 외국인 관광객은?",
+    question: "2024년 한국으로 이주한 외국인 수는?",
     note: ["통계표 이름을 몰라도 ", "질문으로 자료를 찾아가요."],
     word: { text: "VISIT", x: 69 },
     marks: [["INBOUND / 2024", 100, 622], ["TRACE / 02", 495, 622]],
