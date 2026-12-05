@@ -1,0 +1,2470 @@
+{
+  "2023년 합계출산율은?": {
+    "question": "2023년 합계출산율은?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B81A21",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A21",
+        "table_name": "시도/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6345319805386113
+      },
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6735799300229687
+      },
+      {
+        "key": "101_DT_1B81A23",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A23",
+        "table_name": "시군구/출생아수, 합계출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A23&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6181039073343387
+      },
+      {
+        "key": "101_DT_1B81A17",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A17",
+        "table_name": "시군구/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A17&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6070284119810567
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5633155703544657
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B81A21",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A21",
+        "table_name": "시도/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6345319805386113
+      },
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6735799300229687
+      },
+      {
+        "key": "101_DT_1B81A23",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A23",
+        "table_name": "시군구/출생아수, 합계출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A23&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6181039073343387
+      },
+      {
+        "key": "101_DT_1B81A17",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A17",
+        "table_name": "시군구/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A17&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.6070284119810567
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5633155703544657
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2023년 전국 합계출산율은 0.721명입니다.\n\n출처: KOSIS / 인구동향조사 / 시도/합계출산율, 모의 연령별 출산율 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B81A21",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2023년 합계출산율은?",
+        "type": "value",
+        "item": "합계출산율",
+        "periods": [
+          "2023"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "c",
+              "op": "select",
+              "cells": [
+                "DT_1B81A21|T1|00|2023"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            }
+          ],
+          "show": [
+            "c"
+          ],
+          "present": "value",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 0.721,
+            "unit": "명",
+            "period": "2023",
+            "dims": {
+              "시도별": "전국",
+              "항목": "합계출산율"
+            },
+            "source_ref": "DT_1B81A21|T1|00|2023",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "ratio",
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2023년 전국 합계출산율은 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "입니다."
+        }
+      ],
+      "text": "2023년 전국 합계출산율은 0.721명입니다.\n\n출처: KOSIS / 인구동향조사 / 시도/합계출산율, 모의 연령별 출산율 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B81A21",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/합계출산율, 모의 연령별 출산율",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "timeline",
+      "title": "전국 합계출산율 (2023년 강조)",
+      "unit": "명",
+      "series": [
+        {
+          "name": "전국 합계출산율 (2023년 강조)",
+          "points": [
+            {
+              "label": "1993",
+              "value": 1.654,
+              "display": "1.654명",
+              "fact_id": null,
+              "period": "1993",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1994",
+              "value": 1.656,
+              "display": "1.656명",
+              "fact_id": null,
+              "period": "1994",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1995",
+              "value": 1.634,
+              "display": "1.634명",
+              "fact_id": null,
+              "period": "1995",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1996",
+              "value": 1.574,
+              "display": "1.574명",
+              "fact_id": null,
+              "period": "1996",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1997",
+              "value": 1.537,
+              "display": "1.537명",
+              "fact_id": null,
+              "period": "1997",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1998",
+              "value": 1.464,
+              "display": "1.464명",
+              "fact_id": null,
+              "period": "1998",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1999",
+              "value": 1.425,
+              "display": "1.425명",
+              "fact_id": null,
+              "period": "1999",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2000",
+              "value": 1.48,
+              "display": "1.48명",
+              "fact_id": null,
+              "period": "2000",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2001",
+              "value": 1.309,
+              "display": "1.309명",
+              "fact_id": null,
+              "period": "2001",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2002",
+              "value": 1.178,
+              "display": "1.178명",
+              "fact_id": null,
+              "period": "2002",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2003",
+              "value": 1.191,
+              "display": "1.191명",
+              "fact_id": null,
+              "period": "2003",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2004",
+              "value": 1.164,
+              "display": "1.164명",
+              "fact_id": null,
+              "period": "2004",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2005",
+              "value": 1.085,
+              "display": "1.085명",
+              "fact_id": null,
+              "period": "2005",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2006",
+              "value": 1.132,
+              "display": "1.132명",
+              "fact_id": null,
+              "period": "2006",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2007",
+              "value": 1.259,
+              "display": "1.259명",
+              "fact_id": null,
+              "period": "2007",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2008",
+              "value": 1.192,
+              "display": "1.192명",
+              "fact_id": null,
+              "period": "2008",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2009",
+              "value": 1.149,
+              "display": "1.149명",
+              "fact_id": null,
+              "period": "2009",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2010",
+              "value": 1.226,
+              "display": "1.226명",
+              "fact_id": null,
+              "period": "2010",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2011",
+              "value": 1.244,
+              "display": "1.244명",
+              "fact_id": null,
+              "period": "2011",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2012",
+              "value": 1.297,
+              "display": "1.297명",
+              "fact_id": null,
+              "period": "2012",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2013",
+              "value": 1.187,
+              "display": "1.187명",
+              "fact_id": null,
+              "period": "2013",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2014",
+              "value": 1.205,
+              "display": "1.205명",
+              "fact_id": null,
+              "period": "2014",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2015",
+              "value": 1.239,
+              "display": "1.239명",
+              "fact_id": null,
+              "period": "2015",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2016",
+              "value": 1.172,
+              "display": "1.172명",
+              "fact_id": null,
+              "period": "2016",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2017",
+              "value": 1.052,
+              "display": "1.052명",
+              "fact_id": null,
+              "period": "2017",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2018",
+              "value": 0.977,
+              "display": "0.977명",
+              "fact_id": null,
+              "period": "2018",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2019",
+              "value": 0.918,
+              "display": "0.918명",
+              "fact_id": null,
+              "period": "2019",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2020",
+              "value": 0.837,
+              "display": "0.837명",
+              "fact_id": null,
+              "period": "2020",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2021",
+              "value": 0.808,
+              "display": "0.808명",
+              "fact_id": null,
+              "period": "2021",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2022",
+              "value": 0.778,
+              "display": "0.778명",
+              "fact_id": null,
+              "period": "2022",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2023",
+              "value": 0.721,
+              "display": "0.721명",
+              "fact_id": "f1",
+              "period": "2023",
+              "highlight": true,
+              "share_pct": null
+            },
+            {
+              "label": "2024",
+              "value": 0.748,
+              "display": "0.748명",
+              "fact_id": null,
+              "period": "2024",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2025",
+              "value": 0.799,
+              "display": "0.799명",
+              "fact_id": null,
+              "period": "2025",
+              "highlight": false,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "value"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B81A21"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2023년 합계출산율은?",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(합계출산율)와 기간(2023년)이 명시되어 있어 검색 가능"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "2023년 전국 합계출산율을 묻는 질문으로, 후보 [4]에 전국 단위 합계출산율 데이터가 포함되어 있어 단일 표로 답변 가능"
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B81A21', '101_INH_1B8000F_01', '101_DT_1B81A23']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2023년 합계출산율은?",
+    "calc_question": null,
+    "key_fact_id": null,
+    "request_id": "50f7f819d1fc8190721203e6c1b1a678"
+  },
+  "최근 5년 혼인 건수 추이": {
+    "question": "최근 5년 혼인 건수 추이",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_INH_1B8000F_03",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_03",
+        "table_name": "혼인건수, 조혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4",
+        "score": 0.6715497974946941
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5428225721611135
+      },
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.4894166893114642
+      },
+      {
+        "key": "101_DT_1BB0001",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0001",
+        "table_name": "다문화 유형별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0001&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5364616833008349
+      },
+      {
+        "key": "101_DT_1BB0002",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0002",
+        "table_name": "지역별 다문화 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0002&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5363937776206071
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_INH_1B8000F_03",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_03",
+        "table_name": "혼인건수, 조혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4",
+        "score": 0.6715497974946941
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5428225721611135
+      },
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.4894166893114642
+      },
+      {
+        "key": "101_DT_1BB0001",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0001",
+        "table_name": "다문화 유형별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0001&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5364616833008349
+      },
+      {
+        "key": "101_DT_1BB0002",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0002",
+        "table_name": "지역별 다문화 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0002&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5363937776206071
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "혼인건수는 2021년 192,507건에서 2025년 240,326건으로 47,819건 늘었습니다(증가율 24.84%).\n\n출처: KOSIS / 인구동향조사 / 혼인건수, 조혼인율 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_INH_1B8000F_03",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "최근 5년 혼인 건수 추이",
+        "type": "trend",
+        "item": null,
+        "periods": [],
+        "filters": {
+          "기본항목별": "혼인건수(건)"
+        },
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "s",
+              "op": "select",
+              "cells": [
+                "INH_1B8000F_03|T1|41|2021",
+                "INH_1B8000F_03|T1|41|2022",
+                "INH_1B8000F_03|T1|41|2023",
+                "INH_1B8000F_03|T1|41|2024",
+                "INH_1B8000F_03|T1|41|2025"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "a",
+              "op": "aggregate",
+              "of": "s",
+              "fn": "first"
+            },
+            {
+              "id": "b",
+              "op": "aggregate",
+              "of": "s",
+              "fn": "last"
+            },
+            {
+              "id": "d",
+              "op": "combine",
+              "a": "b",
+              "b": "a",
+              "fn": "diff",
+              "orient": "fixed",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": null
+            },
+            {
+              "id": "g",
+              "op": "combine",
+              "a": "b",
+              "b": "a",
+              "fn": "pct_change",
+              "orient": "fixed",
+              "optional": true,
+              "scale": null,
+              "years": null,
+              "note": null
+            }
+          ],
+          "show": [
+            "a",
+            "b",
+            "d",
+            "g"
+          ],
+          "present": "trend",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 192507,
+            "unit": "건",
+            "period": "2021",
+            "dims": {
+              "기본항목별": "혼인건수(건)"
+            },
+            "source_ref": "INH_1B8000F_03|T1|41|2021",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 191690,
+            "unit": "건",
+            "period": "2022",
+            "dims": {
+              "기본항목별": "혼인건수(건)"
+            },
+            "source_ref": "INH_1B8000F_03|T1|41|2022",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 193657,
+            "unit": "건",
+            "period": "2023",
+            "dims": {
+              "기본항목별": "혼인건수(건)"
+            },
+            "source_ref": "INH_1B8000F_03|T1|41|2023",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f4",
+            "value": 222412,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "기본항목별": "혼인건수(건)"
+            },
+            "source_ref": "INH_1B8000F_03|T1|41|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f5",
+            "value": 240326,
+            "unit": "건",
+            "period": "2025",
+            "dims": {
+              "기본항목별": "혼인건수(건)"
+            },
+            "source_ref": "INH_1B8000F_03|T1|41|2025",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f6",
+            "value": 47819,
+            "unit": "건",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f5 - f1",
+            "round": 0,
+            "measure_kind": null,
+            "note": null
+          },
+          {
+            "id": "f7",
+            "value": 24.84,
+            "unit": "%",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "(f5 / f1 - 1) * 100",
+            "round": 2,
+            "measure_kind": null,
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "혼인건수는 2021년 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "에서 "
+        },
+        {
+          "kind": "text",
+          "text": "2025년 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f5"
+        },
+        {
+          "kind": "text",
+          "text": "으로"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f6"
+        },
+        {
+          "kind": "text",
+          "text": " 늘었습니다"
+        },
+        {
+          "kind": "text",
+          "text": "(증가율 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f7"
+        },
+        {
+          "kind": "text",
+          "text": ")"
+        },
+        {
+          "kind": "text",
+          "text": "."
+        }
+      ],
+      "text": "혼인건수는 2021년 192,507건에서 2025년 240,326건으로 47,819건 늘었습니다(증가율 24.84%).\n\n출처: KOSIS / 인구동향조사 / 혼인건수, 조혼인율 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_03",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "혼인건수, 조혼인율",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "line",
+      "title": "혼인건수 추이",
+      "unit": "건",
+      "series": [
+        {
+          "name": "혼인건수 추이",
+          "points": [
+            {
+              "label": "2021",
+              "value": 192507,
+              "display": "192,507건",
+              "fact_id": "f1",
+              "period": "2021",
+              "highlight": true,
+              "share_pct": null
+            },
+            {
+              "label": "2022",
+              "value": 191690,
+              "display": "191,690건",
+              "fact_id": "f2",
+              "period": "2022",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2023",
+              "value": 193657,
+              "display": "193,657건",
+              "fact_id": "f3",
+              "period": "2023",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2024",
+              "value": 222412,
+              "display": "222,412건",
+              "fact_id": "f4",
+              "period": "2024",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2025",
+              "value": 240326,
+              "display": "240,326건",
+              "fact_id": "f5",
+              "period": "2025",
+              "highlight": true,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "trend"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_INH_1B8000F_03"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "최근 5년 혼인 건수 추이",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(혼인 건수)와 기간(최근 5년)이 명시되어 있어 검색 가능"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "최근 5년 혼인 건수 추이는 단일 지표(혼인건수)의 연도별 흐름이므로 표 하나로 답할 수 있다."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_INH_1B8000F_03', '101_DT_1B8000F', '101_DT_1B8000H']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "최근 5년 혼인 건수 추이",
+    "calc_question": null,
+    "key_fact_id": null,
+    "request_id": "3b641729d08fe526071aecfd8b1d1399"
+  },
+  "출산율 0.7명대라던데 진짜야?": {
+    "question": "출산율 0.7명대라던데 진짜야?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5701116496124904
+      },
+      {
+        "key": "101_DT_1BPA101",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA101",
+        "table_name": "장래 합계출산율 / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA101&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.4757806702052356
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.48980644345283864
+      },
+      {
+        "key": "101_DT_1B81A23",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A23",
+        "table_name": "시군구/출생아수, 합계출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A23&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.4531679805316948
+      },
+      {
+        "key": "101_DT_1B81A21",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A21",
+        "table_name": "시도/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.4189441050987064
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5701116496124904
+      },
+      {
+        "key": "101_DT_1BPA101",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA101",
+        "table_name": "장래 합계출산율 / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA101&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.4757806702052356
+      },
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.48980644345283864
+      },
+      {
+        "key": "101_DT_1B81A23",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A23",
+        "table_name": "시군구/출생아수, 합계출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A23&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.4531679805316948
+      },
+      {
+        "key": "101_DT_1B81A21",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A21",
+        "table_name": "시도/합계출산율, 모의 연령별 출산율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A21&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.4189441050987064
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "질문에 시점이 없어 가장 최근 시점인 2025년 기준으로 답합니다.\n2025년 합계출산율은 0.799명입니다.\n\n출처: KOSIS / 인구동향조사 / 출생아수, 합계출산율, 자연증가 등 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_INH_1B8000F_01",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "출산율 0.7명대라던데 진짜야?",
+        "type": "value",
+        "item": null,
+        "periods": [
+          "2025"
+        ],
+        "filters": {
+          "기본항목별": "합계출산율(명)"
+        },
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "c",
+              "op": "select",
+              "cells": [
+                "INH_1B8000F_01|T1|30|2025"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            }
+          ],
+          "show": [
+            "c"
+          ],
+          "present": "value",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 0.799,
+            "unit": "명",
+            "period": "2025",
+            "dims": {
+              "기본항목별": "합계출산율(명)"
+            },
+            "source_ref": "INH_1B8000F_01|T1|30|2025",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "ratio",
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2025년 합계출산율은 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "입니다."
+        }
+      ],
+      "text": "질문에 시점이 없어 가장 최근 시점인 2025년 기준으로 답합니다.\n2025년 합계출산율은 0.799명입니다.\n\n출처: KOSIS / 인구동향조사 / 출생아수, 합계출산율, 자연증가 등 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {
+        "period": "latest (2025)"
+      },
+      "source": {
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "출생아수, 합계출산율, 자연증가 등",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "timeline",
+      "title": "합계출산율 (2025년 강조)",
+      "unit": "명",
+      "series": [
+        {
+          "name": "합계출산율 (2025년 강조)",
+          "points": [
+            {
+              "label": "1986",
+              "value": 1.58,
+              "display": "1.58명",
+              "fact_id": null,
+              "period": "1986",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1987",
+              "value": 1.53,
+              "display": "1.53명",
+              "fact_id": null,
+              "period": "1987",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1988",
+              "value": 1.55,
+              "display": "1.55명",
+              "fact_id": null,
+              "period": "1988",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1989",
+              "value": 1.56,
+              "display": "1.56명",
+              "fact_id": null,
+              "period": "1989",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1990",
+              "value": 1.57,
+              "display": "1.57명",
+              "fact_id": null,
+              "period": "1990",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1991",
+              "value": 1.71,
+              "display": "1.71명",
+              "fact_id": null,
+              "period": "1991",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1992",
+              "value": 1.76,
+              "display": "1.76명",
+              "fact_id": null,
+              "period": "1992",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1993",
+              "value": 1.654,
+              "display": "1.654명",
+              "fact_id": null,
+              "period": "1993",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1994",
+              "value": 1.656,
+              "display": "1.656명",
+              "fact_id": null,
+              "period": "1994",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1995",
+              "value": 1.634,
+              "display": "1.634명",
+              "fact_id": null,
+              "period": "1995",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1996",
+              "value": 1.574,
+              "display": "1.574명",
+              "fact_id": null,
+              "period": "1996",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1997",
+              "value": 1.537,
+              "display": "1.537명",
+              "fact_id": null,
+              "period": "1997",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1998",
+              "value": 1.464,
+              "display": "1.464명",
+              "fact_id": null,
+              "period": "1998",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1999",
+              "value": 1.425,
+              "display": "1.425명",
+              "fact_id": null,
+              "period": "1999",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2000",
+              "value": 1.48,
+              "display": "1.48명",
+              "fact_id": null,
+              "period": "2000",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2001",
+              "value": 1.309,
+              "display": "1.309명",
+              "fact_id": null,
+              "period": "2001",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2002",
+              "value": 1.178,
+              "display": "1.178명",
+              "fact_id": null,
+              "period": "2002",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2003",
+              "value": 1.191,
+              "display": "1.191명",
+              "fact_id": null,
+              "period": "2003",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2004",
+              "value": 1.164,
+              "display": "1.164명",
+              "fact_id": null,
+              "period": "2004",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2005",
+              "value": 1.085,
+              "display": "1.085명",
+              "fact_id": null,
+              "period": "2005",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2006",
+              "value": 1.132,
+              "display": "1.132명",
+              "fact_id": null,
+              "period": "2006",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2007",
+              "value": 1.259,
+              "display": "1.259명",
+              "fact_id": null,
+              "period": "2007",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2008",
+              "value": 1.192,
+              "display": "1.192명",
+              "fact_id": null,
+              "period": "2008",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2009",
+              "value": 1.149,
+              "display": "1.149명",
+              "fact_id": null,
+              "period": "2009",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2010",
+              "value": 1.226,
+              "display": "1.226명",
+              "fact_id": null,
+              "period": "2010",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2011",
+              "value": 1.244,
+              "display": "1.244명",
+              "fact_id": null,
+              "period": "2011",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2012",
+              "value": 1.297,
+              "display": "1.297명",
+              "fact_id": null,
+              "period": "2012",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2013",
+              "value": 1.187,
+              "display": "1.187명",
+              "fact_id": null,
+              "period": "2013",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2014",
+              "value": 1.205,
+              "display": "1.205명",
+              "fact_id": null,
+              "period": "2014",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2015",
+              "value": 1.239,
+              "display": "1.239명",
+              "fact_id": null,
+              "period": "2015",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2016",
+              "value": 1.172,
+              "display": "1.172명",
+              "fact_id": null,
+              "period": "2016",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2017",
+              "value": 1.052,
+              "display": "1.052명",
+              "fact_id": null,
+              "period": "2017",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2018",
+              "value": 0.977,
+              "display": "0.977명",
+              "fact_id": null,
+              "period": "2018",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2019",
+              "value": 0.918,
+              "display": "0.918명",
+              "fact_id": null,
+              "period": "2019",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2020",
+              "value": 0.837,
+              "display": "0.837명",
+              "fact_id": null,
+              "period": "2020",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2021",
+              "value": 0.808,
+              "display": "0.808명",
+              "fact_id": null,
+              "period": "2021",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2022",
+              "value": 0.778,
+              "display": "0.778명",
+              "fact_id": null,
+              "period": "2022",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2023",
+              "value": 0.721,
+              "display": "0.721명",
+              "fact_id": null,
+              "period": "2023",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2024",
+              "value": 0.748,
+              "display": "0.748명",
+              "fact_id": null,
+              "period": "2024",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2025",
+              "value": 0.799,
+              "display": "0.799명",
+              "fact_id": "f1",
+              "period": "2025",
+              "highlight": true,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "value"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_INH_1B8000F_01"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "출산율 0.7명대라던데 진짜야?",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "출산율이라는 지표가 명시되어 있고, '진짜야?'라는 확인 요청이므로 해당 통계 값을 검색해야 함"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "질문은 최근(실적) 합계출산율이 0.7명대인지 확인하는 것이므로, 실제 통계치가 수록된 [1] 표로 답할 수 있다."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_INH_1B8000F_01', '101_DT_1BPA101', '101_DT_1B8000F']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "출산율 0.7명대라던데 진짜야?",
+    "calc_question": null,
+    "key_fact_id": null,
+    "request_id": "250f5955f47e484526ab1440dd52672f"
+  },
+  "2024년 서울 혼인 건수는?": {
+    "question": "2024년 서울 혼인 건수는?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5399883019945091
+      },
+      {
+        "key": "101_DT_1BB0002",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0002",
+        "table_name": "지역별 다문화 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0002&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5453578938223875
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5080708548895985
+      },
+      {
+        "key": "101_DT_1B83A11",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A11",
+        "table_name": "시도/부부의 혼인종류별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A11&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_2&conn_path=I4",
+        "score": 0.4985756875782421
+      },
+      {
+        "key": "101_DT_1B8000I",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000I",
+        "table_name": "시군구/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000I&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5479787098188422
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5399883019945091
+      },
+      {
+        "key": "101_DT_1BB0002",
+        "org_id": "101",
+        "tbl_id": "DT_1BB0002",
+        "table_name": "지역별 다문화 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2008 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BB0002&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_5&conn_path=I4",
+        "score": 0.5453578938223875
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5080708548895985
+      },
+      {
+        "key": "101_DT_1B83A11",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A11",
+        "table_name": "시도/부부의 혼인종류별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A11&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_2&conn_path=I4",
+        "score": 0.4985756875782421
+      },
+      {
+        "key": "101_DT_1B8000I",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000I",
+        "table_name": "시군구/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (2000 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000I&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5479787098188422
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 서울특별시의 혼인 건수는 42,471건으로 예상됩니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B8000H",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 서울 혼인 건수는?",
+        "type": "value",
+        "item": "혼인건수 (건)",
+        "periods": [
+          "2024"
+        ],
+        "filters": {
+          "행정구역별": "서울특별시"
+        },
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "c",
+              "op": "select",
+              "cells": [
+                "DT_1B8000H|T40|11|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            }
+          ],
+          "show": [
+            "c"
+          ],
+          "present": "value",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 42471,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "서울특별시",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 서울특별시의 혼인 건수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "으로 예상됩니다."
+        }
+      ],
+      "text": "2024년 서울특별시의 혼인 건수는 42,471건으로 예상됩니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "timeline",
+      "title": "서울특별시 혼인건수 (2024년 강조)",
+      "unit": "건",
+      "series": [
+        {
+          "name": "서울특별시 혼인건수 (2024년 강조)",
+          "points": [
+            {
+              "label": "1990",
+              "value": 103843,
+              "display": "103,843건",
+              "fact_id": null,
+              "period": "1990",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1991",
+              "value": 108370,
+              "display": "108,370건",
+              "fact_id": null,
+              "period": "1991",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1992",
+              "value": 107821,
+              "display": "107,821건",
+              "fact_id": null,
+              "period": "1992",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1993",
+              "value": 103511,
+              "display": "103,511건",
+              "fact_id": null,
+              "period": "1993",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1994",
+              "value": 100960,
+              "display": "100,960건",
+              "fact_id": null,
+              "period": "1994",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1995",
+              "value": 98525,
+              "display": "98,525건",
+              "fact_id": null,
+              "period": "1995",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1996",
+              "value": 105100,
+              "display": "105,100건",
+              "fact_id": null,
+              "period": "1996",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1997",
+              "value": 93932,
+              "display": "93,932건",
+              "fact_id": null,
+              "period": "1997",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1998",
+              "value": 88219,
+              "display": "88,219건",
+              "fact_id": null,
+              "period": "1998",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "1999",
+              "value": 85215,
+              "display": "85,215건",
+              "fact_id": null,
+              "period": "1999",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2000",
+              "value": 78745,
+              "display": "78,745건",
+              "fact_id": null,
+              "period": "2000",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2001",
+              "value": 77376,
+              "display": "77,376건",
+              "fact_id": null,
+              "period": "2001",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2002",
+              "value": 72696,
+              "display": "72,696건",
+              "fact_id": null,
+              "period": "2002",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2003",
+              "value": 72750,
+              "display": "72,750건",
+              "fact_id": null,
+              "period": "2003",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2004",
+              "value": 71553,
+              "display": "71,553건",
+              "fact_id": null,
+              "period": "2004",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2005",
+              "value": 71286,
+              "display": "71,286건",
+              "fact_id": null,
+              "period": "2005",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2006",
+              "value": 73924,
+              "display": "73,924건",
+              "fact_id": null,
+              "period": "2006",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2007",
+              "value": 76399,
+              "display": "76,399건",
+              "fact_id": null,
+              "period": "2007",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2008",
+              "value": 71753,
+              "display": "71,753건",
+              "fact_id": null,
+              "period": "2008",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2009",
+              "value": 68841,
+              "display": "68,841건",
+              "fact_id": null,
+              "period": "2009",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2010",
+              "value": 70466,
+              "display": "70,466건",
+              "fact_id": null,
+              "period": "2010",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2011",
+              "value": 71519,
+              "display": "71,519건",
+              "fact_id": null,
+              "period": "2011",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2012",
+              "value": 71695,
+              "display": "71,695건",
+              "fact_id": null,
+              "period": "2012",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2013",
+              "value": 68819,
+              "display": "68,819건",
+              "fact_id": null,
+              "period": "2013",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2014",
+              "value": 64823,
+              "display": "64,823건",
+              "fact_id": null,
+              "period": "2014",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2015",
+              "value": 64193,
+              "display": "64,193건",
+              "fact_id": null,
+              "period": "2015",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2016",
+              "value": 57643,
+              "display": "57,643건",
+              "fact_id": null,
+              "period": "2016",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2017",
+              "value": 53776,
+              "display": "53,776건",
+              "fact_id": null,
+              "period": "2017",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2018",
+              "value": 52005,
+              "display": "52,005건",
+              "fact_id": null,
+              "period": "2018",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2019",
+              "value": 48261,
+              "display": "48,261건",
+              "fact_id": null,
+              "period": "2019",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2020",
+              "value": 44746,
+              "display": "44,746건",
+              "fact_id": null,
+              "period": "2020",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2021",
+              "value": 37012,
+              "display": "37,012건",
+              "fact_id": null,
+              "period": "2021",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2022",
+              "value": 35752,
+              "display": "35,752건",
+              "fact_id": null,
+              "period": "2022",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2023",
+              "value": 36324,
+              "display": "36,324건",
+              "fact_id": null,
+              "period": "2023",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2024",
+              "value": 42471,
+              "display": "42,471건",
+              "fact_id": "f1",
+              "period": "2024",
+              "highlight": true,
+              "share_pct": null
+            },
+            {
+              "label": "2025",
+              "value": 49374,
+              "display": "49,374건",
+              "fact_id": null,
+              "period": "2025",
+              "highlight": false,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "value"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B8000H"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 서울 혼인 건수는?",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(혼인 건수), 지역(서울), 기간(2024년)이 모두 명시되어 있어 검색 가능"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "2024년 서울의 혼인 건수(절대값)를 묻는 질문이므로, 시도별 혼인 건수를 포함하는 표 [2] 하나면 충분하다."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B8000H', '101_DT_1BB0002', '101_DT_1B8000G']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 서울 혼인 건수는?",
+    "calc_question": null,
+    "key_fact_id": null,
+    "request_id": "3111edac2a494661c19bdae0921ab92b"
+  },
+  "2027년 한국 관광객 수 예상 추이": {
+    "question": "2027년 한국 관광객 수 예상 추이",
+    "route": "refuse",
+    "candidates": [
+      {
+        "key": "101_DT_1BPA302",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA302",
+        "table_name": "장래 성 및 연령별 외국인 국제순이동자 수 / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA302&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.5054572218111525
+      },
+      {
+        "key": "101_DT_1BPA301",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA301",
+        "table_name": "장래 성 및 연령별 내국인 국제순이동률 / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA301&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.4877720489773727
+      },
+      {
+        "key": "101_DT_1BPA402",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA402",
+        "table_name": "시나리오별 추계인구(성 및 5세별 추계인구) / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA402&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.5162956099157835
+      },
+      {
+        "key": "101_DT_1BPB001",
+        "org_id": "101",
+        "tbl_id": "DT_1BPB001",
+        "table_name": "성 및 연령별 추계인구(1세별, 5세별)/시도",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2052)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPB001&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_30&conn_path=I4",
+        "score": 0.48058682680130005
+      },
+      {
+        "key": "101_DT_1BPA401",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA401",
+        "table_name": "시나리오별 추계인구(총인구, 인구구조, 성비 등) / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA401&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.49849298587399726
+      }
+    ],
+    "picked": [],
+    "no_answer": true,
+    "no_answer_reason": "out_of_scope",
+    "answer": "이 질문은 제공된 KOSIS 인구 통계표가 다루는 범위 밖입니다. 다른 통계(예: 지역·경제·보건 통계)는 KOSIS에서 직접 찾아 주세요.",
+    "answer_origin": "refusal",
+    "table_key": null,
+    "stat_answer": null,
+    "chart": null,
+    "outcome": "refused",
+    "attempted_keys": [],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2027년 한국 관광객 수 예상 추이",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(관광객 수)·지역(한국)·기간(2027년)이 명시되어 있으며, '예상 추이'는 장래 전망 통계에 해당하므로 검색 가능"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "질문은 '관광객 수'의 추이를 묻고 있으나, 제공된 후보 표들은 모두 '장래인구추계' 관련(인구, 순이동자, 순이동률)으로 관광객 수를 다루지 않습니다. 그러나 지시사항에 따라 후보에 맞는 표가 없어 보여도 single을 고르며, 다음 검색 단계에서 거절되도록 합니다."
+      },
+      {
+        "step": "verify",
+        "action": "unanswerable",
+        "by": "rerank2",
+        "thought": "gate 거절: out_of_scope"
+      }
+    ],
+    "review": null,
+    "search_question": "2027년 한국 관광객 수 예상 추이",
+    "calc_question": null,
+    "key_fact_id": null,
+    "request_id": "47429e7b34dbe5ec3a50849cfe9d90b9"
+  }
+}

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import { errorResponse, issuesText } from "./errors.ts";
+import { errorResponse, issuesText, serverOffResponse } from "./errors.ts";
 import { callerHeaders } from "./proxy.ts";
 import { request } from "./request.ts";
 
@@ -45,7 +45,7 @@ export async function forward<T>(req: Request, path: string | null, opts: Forwar
       ? new Response(null, { status: res.status, headers })
       : Response.json(res.data, { status: res.status, headers });
   }
-  if (res.status === null) return errorResponse(503, "unavailable", "잠시 뒤 다시 시도해 주세요.");
+  if (res.status === null) return serverOffResponse();
   if (res.code === "bad_response") return errorResponse(502, "bad_backend_response", res.message);
   return errorResponse(res.status, res.code, res.message);
 }
