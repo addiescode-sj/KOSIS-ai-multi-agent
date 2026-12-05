@@ -42,7 +42,7 @@ import kosis_agent  # noqa: F401  (sets KOSIS_WORKSPACE before phase 1 / phase 2
 from backend.app import auth, telemetry
 from backend.app.errors import INTERNAL_MESSAGE, UNAVAILABLE_MESSAGE, classify, error_event
 from kosis_agent.envfile import load_env_file
-from kosis_agent.graph.main_graph import build_graph, call_tool
+from kosis_agent.graph.main_graph import build_graph, call_tool, default_regions_of
 from kosis_agent.graph.state import ChatResult, chat_result, new_checkpointer
 from kosis_agent.observability.tracing import LiveSpans, record_error, start_turn, trace_id
 from kosis_agent.retrieval.search import make_search_tables_tool
@@ -151,8 +151,8 @@ BUSY = {409: {"description": "회원 대화의 앞 질문에 답하는 중", "mo
 def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
     """The graph and the tools its nodes call, over one phase 2 SearchModule (loaded once). checkpointer None = an
     in-memory one (evaluation); the service passes get_checkpointer()."""
-    from backend.app.config import (agent_composite, agent_config, agent_judge, agent_key_fact, agent_multi_search,
-                                    agent_prefetch,
+    from backend.app.config import (agent_calc_check, agent_composite, agent_config, agent_judge, agent_key_fact,
+                                    agent_multi_search, agent_prefetch, agent_region_check,
                                     agent_rewrite, agent_rewriter, agent_steps, agent_understand, interpreter_llm,
                                     splitter_llm,
                                     stat_policy)
@@ -167,9 +167,15 @@ def _build(checkpointer: Any = None) -> tuple[Any, dict[str, BaseTool]]:
                         splitter=splitter_llm(cfg), judge=agent_judge(), steps=agent_steps(),
                         prefetch=agent_prefetch(), rewriter=agent_rewriter(), rewrite_mode=agent_rewrite(),
                         stat_policy=policy, multi_search=agent_multi_search(),
-                        composite=agent_composite(), key_judge=agent_key_fact(), understand=agent_understand())
+                        composite=agent_composite(), key_judge=agent_key_fact(), understand=agent_understand(),
+                        region_check=agent_region_check(), calc_kinds=agent_calc_check())  # T3-109 (기본 꺼짐)
+    # T3-109: /dev/tools/summarize_stat도 서비스 그래프와 같은 답 검사 스위치로 (질문 지역을 받지 않아 지역 검사는
+    # 요청에 regions가 없으면 판단하지 않음, 계산 검사는 같음)
     tools = [make_search_tables_tool(search),
-             make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval, policy=policy),
+             make_summarize_stat_tool(cfg.stat_llm, retry_interval=cfg.stat_retry_interval, policy=policy,
+                                      region_check=agent_region_check(), calc_kinds=agent_calc_check(),
+                                      sigungu=getattr(getattr(search, "resources", None), "sigungu", None),
+                                      regions_of=default_regions_of(search)),
              make_chart_tool()]
     return graph, {t.name: t for t in tools}
 

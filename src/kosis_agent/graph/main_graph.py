@@ -69,6 +69,7 @@ from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
 from kosis_agent.graph import coverage
+from kosis_agent.graph.answer_checks import calc_refused
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
 from kosis_agent.graph.followup import RegionsOf
 from kosis_agent.graph.multiquery import SplitReader
@@ -171,7 +172,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
-                understand: str = "split"):
+                understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = ()):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -199,6 +200,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         understand = T3-108 이어 묻기 판단: split(기본, 지금 동작: understand 판단 → read_turn 해석) | joint(이번 주제 질문들을
             보고 27B 한 번에 행동과 해석을 정함). joint는 judge가 있고 interpreter가 llm일 때만 켜진다(아니면 split).
             topic_questions(대화 상태)는 두 모드 모두 저장한다.
+        region_check·calc_kinds = T3-109 답 직후 검사(graph/answer_checks.py, summarize_stat 툴 안). region_check =
+            질문 시도와 답이 읽은 칸 지역 대조(AGENT_REGION_CHECK), calc_kinds = 거절할 계산 종류(AGENT_CALC_CHECK).
+            기본 꺼짐(지금 동작).
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -209,13 +213,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     search_steps = SearchSteps(search)
     search_tables = make_search_tables_tool(search, search_steps)
     # stat_policy: 실전 1 PlanPolicy (T1-34, backend/app/config.stat_policy). None이면 실전 1 동작은 이전과 같다
+    regions_of = regions_of or default_regions_of(search)
     summarize_stat = make_summarize_stat_tool(stat_llm, retry_interval=retry_interval, summarize=summarize,
-                                              summarize_many=summarize_many, policy=stat_policy)
+                                              summarize_many=summarize_many, policy=stat_policy,
+                                              region_check=region_check, calc_kinds=tuple(calc_kinds),
+                                              sigungu=getattr(getattr(search, "resources", None), "sigungu", None),
+                                              regions_of=regions_of)
     make_chart = make_chart_tool()
     combine_values = make_combine_values_tool()
     retrieve_candidates = make_retrieve_candidates_tool(search_steps)
     parse = parse or default_parser(search)
-    regions_of = regions_of or default_regions_of(search)
     judge = judge if steps != "off" else None
     if understand not in ("split", "joint"):
         raise ValueError(f"understand must be split or joint, not {understand!r}")
@@ -488,7 +495,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 answer = stat.answer
                 attempts.append({"key": "+".join(together), "outcome": answer.outcome,
                                  "reason": answer.refusal.reason if answer.refusal else None})
-                if answer.outcome != "answered":  # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙)
+                # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
+                if answer.outcome != "answered" and not calc_refused(answer):
                     stat = None
             if stat is None:
                 stat = ask(question, key, config, retry=bool(together))
@@ -546,7 +554,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             answer = stat.answer
             reason = answer.refusal.reason if answer.refusal else None
             attempts.append({"key": "+".join(together), "outcome": answer.outcome, "reason": reason})
-            if answer.outcome == "answered":
+            # T3-109 S2 계산 거절은 표를 줄여 다시 물어도 같은 계산이라 그대로 끝낸다
+            if answer.outcome == "answered" or calc_refused(answer):
                 return {**made, "attempts": attempts, "stat": stat, "table_key": together[0],
                         "trace": step(state, "answer", answer.outcome, "phase1", "together " + "+".join(together))}
         stat = ask(question, key, config, retry=bool(attempts))
@@ -562,6 +571,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if last["outcome"] == "answered":
             return "chart"
         mismatch = last["outcome"] == "refused" and last["reason"] in TABLE_MISMATCH
+        if mismatch and calc_refused(state["stat"].answer if state.get("stat") else None):
+            return "finalize"  # T3-109 S2 계산 거절: 표 문제가 아니라 다른 표·재검색으로 풀리지 않는다
         if mismatch and state.get("carried_over") and not state.get("fallback_searched"):
             return "candidates"  # 이월 턴: 직전 표에 그 지역·기간이 없음 → 다시 쓴 문장으로 검색 (candidates_node)
         retry = mismatch and len(state["attempts"]) <= alt_table_budget and next_table(state) is not None

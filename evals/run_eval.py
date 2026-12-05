@@ -117,6 +117,12 @@ def rewrite_record(env) -> dict | None:
             "base_url": env.get("REWRITE_BASE_URL") or env.get("STAGE2_BASE_URL")}
 
 
+def answer_checks_record(env) -> dict:
+    """T3-109 answer checks as asked of the run: AGENT_REGION_CHECK and AGENT_CALC_CHECK (default off)."""
+    return {"region": (env.get("AGENT_REGION_CHECK") or "off").strip().lower(),
+            "calc": (env.get("AGENT_CALC_CHECK") or "off").strip().lower()}
+
+
 def stat_policy_record(env) -> dict | None:
     """T1-34 phase 1 plan policy as it ran (backend.app.config.stat_policy; no key): None when every STAT_* switch is
     unset, else the switches and the planning model's name / server."""
@@ -124,7 +130,7 @@ def stat_policy_record(env) -> dict | None:
              "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
              "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE",
              "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE",
-             "STAT_REGION_SHORT", "STAT_PERIOD_CAP")
+             "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N")
     record = {name.lower(): env.get(name) for name in names if env.get(name)}
     if today := (env.get("STAT_TODAY") or "").strip().lower():
         # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
@@ -278,6 +284,8 @@ def main(argv: list[str] | None = None) -> Path:
                              if args.layer in ("agent", "e2e") else None),  # T3-108
         "agent_multi_search": ((os.environ.get("AGENT_MULTI_SEARCH") or "off").strip().lower()
                                if args.layer in ("agent", "e2e") else None),  # T3-73
+        # T3-109: answer checks in the summarize_stat tool (l3 runs the tool too); a runner without them ran off
+        "answer_checks": answer_checks_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,
         "stat_policy": stat_policy_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,  # T1-34, T3-79: l3
         # the default l3 graph does not split questions (multiturn_dev.build); a regrade runs no graph
         "l3_split": "off" if args.layer == "l3" and not args.agent and not args.from_run else None,

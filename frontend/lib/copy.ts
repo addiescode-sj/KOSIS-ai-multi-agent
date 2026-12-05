@@ -175,6 +175,11 @@ export const COPY = {
     missing_value: "해당 칸은 값이 공개되지 않았어요",
     out_of_scope: "지금 가진 KOSIS 통계표에서는 찾기 어려운 내용이에요",
   } as Record<string, string>,
+  // T3-109: refusals the agent's answer check made (same reasons as above, a different situation)
+  checkRefusals: {
+    region: "질문하신 지역의 값을 이 통계표에서 읽지 못했어요",
+    calc: "이 계산은 아직 할 수 없어요",
+  },
   refused: {
     unknown: "이 질문에는 정확한 숫자로 답하기 어려워요",
     available: "대신 확인할 수 있는 범위:",

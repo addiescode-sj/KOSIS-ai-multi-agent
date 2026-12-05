@@ -101,6 +101,9 @@ export const ChatResult = z.looseObject({
   chart_note: z.string().nullish(),
   sub_results: z.array(SubResult).nullish(),
   key_fact_id: z.string().nullish(), // the fact the question asks for, picked by the backend's light judge (12/3 QA)
+  // the backend's review of the answer (graph/step_tools.py review): numbers = false when the numbers were not checked
+  // against the table (T3-109 S1b: the badge and the notice follow this one verdict)
+  review: z.looseObject({ numbers: z.boolean().nullish() }).nullish(),
 });
 export type ChatResult = z.infer<typeof ChatResult>;
 

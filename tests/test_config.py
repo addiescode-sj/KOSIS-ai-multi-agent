@@ -13,7 +13,8 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_MODEL", "STAGE2_BASE_URL", "STAGE2_API_KEY", "STAGE2_MAX_TOKENS", "COND_SCOPE",
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP")
+         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
+         "STAT_RANK_N", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK")
 
 
 @pytest.fixture
@@ -197,6 +198,36 @@ def test_agent_understand_defaults_split_and_warns_when_joint_cannot_run(env):
     env.setenv("AGENT_UNDERSTAND", "both")
     with pytest.raises(ValueError):
         config.agent_understand()
+
+
+def test_answer_check_switches_default_off(env):
+    """T3-109: AGENT_REGION_CHECK off | on, AGENT_CALC_CHECK off | on (= count, streak) | a comma list of kinds."""
+    assert config.agent_region_check() is False and config.agent_calc_check() == ()
+    env.setenv("AGENT_REGION_CHECK", "ON")
+    env.setenv("AGENT_CALC_CHECK", "on")
+    assert config.agent_region_check() is True and config.agent_calc_check() == ("count", "streak")
+    env.setenv("AGENT_CALC_CHECK", "count, ratio")
+    assert config.agent_calc_check() == ("count", "ratio")
+    env.setenv("AGENT_CALC_CHECK", "count,median")
+    with pytest.raises(ValueError):
+        config.agent_calc_check()
+    env.setenv("AGENT_REGION_CHECK", "yes")
+    with pytest.raises(ValueError):
+        config.agent_region_check()
+
+
+def test_stat_rank_n_is_passed_only_when_on(env):
+    """T3-109 S2b: STAT_RANK_N unset or off adds nothing (a phase 1 pin without PlanPolicy.rank_n still loads); on
+    reaches PlanPolicy.rank_n once phase 1 has it (plans/T3-109-phase1.patch)."""
+    from kosis_chat.schemas.resources import PlanPolicy
+
+    assert config.stat_policy() is None
+    env.setenv("STAT_RANK_N", "off")
+    assert config.stat_policy() is None
+    env.setenv("STAT_RANK_N", "on")
+    if "rank_n" not in PlanPolicy.model_fields:
+        pytest.skip("phase 1 pin without the T3-109 patch")
+    assert config.stat_policy().rank_n == "on"
 
 
 def test_stat_today_is_a_date_today_or_nothing(env):
