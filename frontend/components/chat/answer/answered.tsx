@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { cardHeadlines, displayText, STEPS, unverified } from "@/lib/chat/answer";
+import { cardHeadlines, displayText, STEPS, unverifiedNotice } from "@/lib/chat/answer";
 import type { ChatResult } from "@/lib/chat/schemas";
 import { CountUp } from "@/components/motion/count-up";
 import { RevealText } from "@/components/motion/reveal-text";
@@ -39,7 +39,7 @@ export function Answered({ result, live = false }: { result: ChatResult; live?: 
         <Label>{COPY.result.answer}</Label>
         <p className="text-[15px] leading-relaxed whitespace-pre-wrap"><RevealText text={displayText(result.answer)} live={live} /></p>
       </div>
-      {unverified(result) && (
+      {unverifiedNotice(result) && (
         <div role="note" className="rounded-xl bg-warning-wash px-4 py-3 text-[13px] text-warning">
           <p className="font-semibold">{COPY.unverified.title}</p>
           <p className="mt-0.5">{COPY.unverified.text}</p>

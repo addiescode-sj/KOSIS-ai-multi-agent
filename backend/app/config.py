@@ -55,6 +55,13 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     (ranking category, comparison, difference, share; off | on, default off)
     STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
+    AGENT_REGION_CHECK                              T3-109 S1: after phase 1 answers, code compares the asked 시도 with the
+                                                    places the answer read: another 시도 or only 전국 -> refuse (off | on)
+    AGENT_CALC_CHECK                                T3-109 S2: a calculation phase 1's plan cannot do (count, N years in a row)
+                                                    answered by the nearest lookup -> refuse and say what it can show
+                                                    (off | on = count,streak | a comma list of count,streak,per_day,ratio,district_avg)
+    STAT_RANK_N                                     T3-109 S2b: phase 1 reads "상위 N" and says and charts N places (off | on;
+                                                    passed only when on: the phase 1 pin needs the T3-109 patch)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
     INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
@@ -244,7 +251,9 @@ def stat_policy() -> PlanPolicy | None:
                         single_mode=_choice("STAT_SINGLE_MODE", "plan", ("plan", "chain")),
                         ask_shape=_choice("STAT_ASK_SHAPE", "off", switch),
                         region_short=_choice("STAT_REGION_SHORT", "off", switch),
-                        period_cap=_choice("STAT_PERIOD_CAP", "off", switch))
+                        period_cap=_choice("STAT_PERIOD_CAP", "off", switch),
+                        # T3-109 S2b: only when on, so a phase 1 pin without PlanPolicy.rank_n still loads when off
+                        **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}))
     return None if policy == PlanPolicy() else policy
 
 
@@ -320,6 +329,20 @@ def agent_understand() -> str:
     if mode == "joint" and (agent_steps() == "off" or (_env("INTERPRETER") or "llm").strip().lower() != "llm"):
         warnings.warn("AGENT_UNDERSTAND=joint needs AGENT_STEPS a|b and INTERPRETER=llm; running split", stacklevel=2)
     return mode
+
+
+def agent_region_check() -> bool:
+    """T3-109 S1: AGENT_REGION_CHECK on | off (default off). on = the summarize_stat tool compares the asked 시도 with
+    the places the answer read (src/kosis_agent/graph/answer_checks.py) and refuses on a mismatch."""
+    return _choice("AGENT_REGION_CHECK", "off", ("off", "on")) == "on"
+
+
+def agent_calc_check() -> tuple[str, ...]:
+    """T3-109 S2: AGENT_CALC_CHECK off (default) | on (= count,streak) | a comma list of kinds (answer_checks.CALC_KINDS).
+    The kinds whose question gets a refusal with what can be shown instead when phase 1 answered without that calculation."""
+    from kosis_agent.graph.answer_checks import parse_calc_check
+
+    return parse_calc_check(_env("AGENT_CALC_CHECK") or "off")
 
 
 def agent_prefetch() -> bool:

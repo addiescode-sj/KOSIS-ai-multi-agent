@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 
 import type { ChatMessage } from "../../types/chat.ts";
 import {
-  announcement, answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, cardHeadlines, citations, displayText, questionLabel,
+  announcement, answerKind, cardHeadline, citation, copyText, formatValue, headline, resultOf, progress, refusalReason, refusalTitle, REFUSALS, requestIdOf, threadIdOf, unverified, unverifiedNotice, cardHeadlines, citations, displayText, questionLabel,
   GeneratingStatus,
   nowStep,
   numberSlot,
@@ -76,6 +76,16 @@ test("refusal reasons: phase 1 reason first, then the search reason; every phase
     expect(REFUSALS[r]).toBeDefined();
   }
   expect(refusalTitle("something_new").title).toBe(COPY.refused.unknown);
+});
+
+test("T3-109: a refusal the answer check made gets its own title; other messages keep the reason's title", () => {
+  // the messages are backend answer_checks REGION_REFUSAL / CALC_REFUSAL as they are sent
+  const region = "질문하신 지역(대구광역시)의 값을 이 표에서 읽지 못해 답하지 않았습니다.";
+  const calc = "'조건에 맞는 곳이 몇 개인지 세기'는 아직 계산하지 못해 답하지 않았습니다.";
+  expect(refusalTitle("class_mismatch", region).title).toBe(COPY.checkRefusals.region);
+  expect(refusalTitle("out_of_scope", calc).title).toBe(COPY.checkRefusals.calc);
+  expect(refusalTitle("class_mismatch", "표에 그 구분이 없습니다.").title).toBe(COPY.refusals.class_mismatch);
+  expect(refusalTitle("out_of_scope", null).title).toBe(COPY.refusals.out_of_scope);
 });
 
 test("progress follows the stream: search nodes, stat, result", () => {
@@ -182,15 +192,33 @@ test("resultOf finds the turn's result part, none while it streams", () => {
   expect(resultOf({ parts: [{ type: "data-meta", data: { threadId: "t" } }] } as unknown as ChatMessage)).toBeNull();
 });
 
-test("unverified: only an answered turn whose numbers the model wrote and nobody checked", () => {
+test("unverified: an answered turn whose numbers nobody checked, by the backend's rule when review is missing", () => {
   const withNumbers = (origin: string | null, verified: boolean | null, base: typeof ANSWERED | typeof REFUSED = ANSWERED) =>
     parse({ ...base, stat_answer: { ...base.stat_answer, numbers_origin: origin, numbers_verified: verified } });
   expect(unverified(withNumbers("model", false))).toBe(true);
   expect(unverified(withNumbers("model", null))).toBe(true);
-  expect(unverified(withNumbers("model", true))).toBe(false);
-  expect(unverified(withNumbers("code", false))).toBe(false);
+  expect(unverified(withNumbers("code", false))).toBe(true); // T3-109 S1b: was "검증된 수치" beside the backend's notice
+  expect(unverified(withNumbers("code", true))).toBe(false);
+  expect(unverified(withNumbers("code", null))).toBe(false);
   expect(unverified(withNumbers(null, false))).toBe(false); // records before v2
   expect(unverified(withNumbers("model", false, REFUSED))).toBe(false);
+});
+
+test("unverified: the backend's review.numbers decides when it is there", () => {
+  const withReview = (numbers: boolean, origin: string) =>
+    parse({ ...ANSWERED, review: { source: true, numbers }, stat_answer: { ...ANSWERED.stat_answer, numbers_origin: origin, numbers_verified: true } });
+  expect(unverified(withReview(false, "code"))).toBe(true);
+  expect(unverified(withReview(true, "model"))).toBe(false);
+});
+
+test("unverifiedNotice: one notice per answer, none when the answer text already carries the backend's", () => {
+  const unchecked = { ...ANSWERED, review: { numbers: false } };
+  expect(unverifiedNotice(parse(unchecked))).toBe(true);
+  const said = { ...unchecked, answer: `${ANSWERED.answer}
+
+※ 이 답의 숫자는 코드 검증을 거치지 않았어요. 출처 통계표의 원자료로 확인해 주세요.` };
+  expect(unverifiedNotice(parse(said))).toBe(false);
+  expect(unverified(parse(said))).toBe(true); // the badge still says 원표 확인 필요
 });
 
 test("a multi-question turn: a headline and a source per answered sub-question, links out of the shown text", () => {

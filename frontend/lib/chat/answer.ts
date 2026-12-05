@@ -13,11 +13,22 @@ export function answerKind(result: ChatResult): AnswerKind {
   return outcome;
 }
 
-// The sentence's numbers were written by the model and not checked against the table (phase 1 numbers_origin
-// "model" without numbers_verified): the card says so and points to the original table.
+// The answer's numbers were not checked against the table: the card says so and points to the original table.
+// T3-109 S1b: one verdict, the backend's (review.numbers, graph/step_tools.py review). A result without it (older
+// records) is judged by the same rule: numbers the model wrote, or code's numbers whose check failed.
 export function unverified(result: ChatResult): boolean {
+  if (answerKind(result) !== "answered") return false;
+  const checked = result.review?.numbers;
+  if (typeof checked === "boolean") return !checked;
   const stat = result.stat_answer;
-  return answerKind(result) === "answered" && stat?.numbers_origin === "model" && stat.numbers_verified !== true;
+  return stat?.numbers_origin === "model" || (stat?.numbers_origin === "code" && stat.numbers_verified === false);
+}
+
+// The backend already appends its notice to the answer text when it judged the numbers unchecked (UNVERIFIED_TEXT,
+// graph/step_tools.py): the card then draws no second notice box (T3-109 S1b: one notice per answer).
+const UNVERIFIED_LINE = "코드 검증을 거치지 않았어요";
+export function unverifiedNotice(result: ChatResult): boolean {
+  return unverified(result) && !result.answer.includes(UNVERIFIED_LINE);
 }
 
 // The number the question asks for: the fact the backend picked (key_fact_id, 12/3 QA: a share's result, not its
@@ -213,8 +224,16 @@ export const REFUSALS: Record<string, { title: string; tone: Tone }> = {
 };
 export const UNKNOWN_REFUSAL = { title: COPY.refused.unknown, tone: "gray" as Tone };
 
-export function refusalTitle(reason: string | null): { title: string; tone: Tone } {
-  return (reason && REFUSALS[reason]) || UNKNOWN_REFUSAL;
+// T3-109: the agent's answer check refuses with an existing reason (class_mismatch / out_of_scope) and its own message
+// (backend answer_checks REGION_REFUSAL / CALC_REFUSAL); its title says that situation, not the reason's usual one.
+const CHECK_REFUSALS: [RegExp, { title: string; tone: Tone }][] = [
+  [/^질문하신 지역\(.+\)의 값을 이 표에서 읽지 못해 답하지 않았습니다\.$/, { title: COPY.checkRefusals.region, tone: "amber" }],
+  [/^'.+'는 아직 계산하지 못해 답하지 않았습니다\.$/, { title: COPY.checkRefusals.calc, tone: "gray" }],
+];
+
+export function refusalTitle(reason: string | null, message?: string | null): { title: string; tone: Tone } {
+  const check = message ? CHECK_REFUSALS.find(([pattern]) => pattern.test(message.trim())) : undefined;
+  return check?.[1] || (reason && REFUSALS[reason]) || UNKNOWN_REFUSAL;
 }
 
 // What a screen reader hears once when a turn's card arrives (T3-78): what the card says, as the card says it.
@@ -226,7 +245,7 @@ export function announcement(result: ChatResult): string {
     answered: COPY.a11y.arrived,
     partial: COPY.a11y.partArrived,
     clarify: COPY.a11y.clarify,
-    refused: refusalTitle(refusalReason(result)).title,
+    refused: refusalTitle(refusalReason(result), result.stat_answer?.refusal?.message).title,
     failed: COPY.failed.title,
   }[kind];
   return [lead, text].filter(Boolean).join(" ");
