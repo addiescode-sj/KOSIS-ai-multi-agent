@@ -142,16 +142,25 @@ def place_follow(placed: str, previous: str | None, parse: Callable[[str], Parse
     cur, prev = parse(placed), parse(previous or "")
     if not (cur.period_start or cur.period_end or cur.recent or OWN_PERIOD.search(placed)) and (year := single_year(prev)):
         placed = f"{year}년 {placed}"
-    return placed, bool(cur.measures) and not set(cur.measures) <= set(prev.measures)
+    # PR #120 리뷰: 지표 사전에 없는 낱말("거기 고용률은?")도 지표가 바뀐 것으로 본다. 같은 지표로 확인될 때만(사전 지표가
+    # 직전 질문 안에 있음, 또는 시도·연도·조사 말고 남는 말이 없음: "거기는?") 직전 표를 다시 쓴다
+    same = set(cur.measures) <= set(prev.measures) if cur.measures else not leftover(placed)
+    return placed, not same
 
 
 # 직전 대화가 없는데 앞 내용을 가리키는 말만 있는 질문("작년 거랑 비교해줘", "그거 얼마야?")은 무엇을 찾는지 알 수 없다 (T3-110 R4)
-DANGLING = re.compile(r"(?<![가-힣])(그거|이거|저거|그것|이것|거기|그때|아까|방금|거(?=랑|와|하고|보다|에\s*비해|\s*대비))")
+# 시점 낱말(그때·아까·방금)은 "방금 발표된 고용률"처럼 새 질문에도 쓰여 넣지 않는다 (PR #120 리뷰)
+DANGLING = re.compile(r"(?<![가-힣])(그거|이거|저거|그것|이것|거기|거(?=랑|와|하고|보다|에\s*비해|\s*대비))")
+# 가리키는 말 말고 남아도 무엇을 찾는지 알 수 없는 말: 상대 연도·비교·요청 표현
+_ASK_ONLY = re.compile(r"재작년|작년|올해|전년|비교|얼마|어때|어떻|알려|보여|해\s*줘|줘|야|돼|랑|와|하고|보다|대비|에\s*비해")
 
 
 def dangling_reference(question: str, parse: Callable[[str], ParsedQuery]) -> bool:
-    """지표 없이 앞 내용을 가리키는 말이 있는가. 직전 질문이 없을 때만 부른다(있으면 이어 묻기 해석이 정함)."""
-    return not parse(question).measures and DANGLING.search(question) is not None
+    """지표 없이 앞 내용을 가리키는 말만 있는가. 직전 질문이 없을 때만 부른다(있으면 이어 묻기 해석이 정함).
+    지표 사전에 없는 낱말이 남으면("그거 고용률이랑 비교해줘") 27B의 검색 판단을 따른다."""
+    if parse(question).measures or not DANGLING.search(question):
+        return False
+    return len(leftover(_ASK_ONLY.sub(" ", DANGLING.sub(" ", question)))) < 2
 
 
 def region_gap(resolved: str, table_key: str | None, parse: Callable[[str], ParsedQuery],

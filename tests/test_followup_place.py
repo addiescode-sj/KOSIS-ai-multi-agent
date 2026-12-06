@@ -1,6 +1,6 @@
 """T3-110 R3·R4: "거기" = 직전 답의 시도, 직전 대화 없는 가리키는 말은 되묻기 (QA55 M2-3, D06)."""
 
-from kosis_agent.graph.followup import answer_place, dangling_reference, fill_place
+from kosis_agent.graph.followup import answer_place, dangling_reference, fill_place, place_follow
 from kosis_agent.graph.main_graph import build_graph
 from kosis_agent.graph.state import new_checkpointer
 from kosis_rag.parse.node import parse_query as parse
@@ -31,6 +31,18 @@ def test_dangling_reference():
     assert dangling_reference("그거 얼마야?", parse)
     assert not dangling_reference("2023년 출생아 수 비교해줘", parse)  # 지표가 있음
     assert not dangling_reference("거제시 인구", parse)  # 낱말의 일부
+    # PR #120 리뷰: 시점 낱말은 지시어가 아니고, 사전에 없는 지표가 남으면 27B 검색 판단을 따른다
+    assert not dangling_reference("방금 발표된 고용률 알려줘", parse)
+    assert not dangling_reference("그때 실업률은?", parse)
+    assert not dangling_reference("그거 고용률이랑 비교해줘", parse)
+
+
+def test_place_follow_reuses_the_table_only_for_the_same_measure():
+    prev = "2023년 시도별 혼인 건수 중 가장 많은 곳은?"
+    assert place_follow("경기도 이혼 건수는?", prev, parse) == ("2023년 경기도 이혼 건수는?", True)
+    assert place_follow("경기도 고용률은?", prev, parse)[1]  # 사전에 없는 지표도 바뀐 것으로 본다
+    assert not place_follow("경기도 혼인 건수는?", prev, parse)[1]
+    assert not place_follow("경기도는?", prev, parse)[1]  # 남는 말이 없으면 같은 지표
 
 
 def test_first_turn_pointing_back_is_asked_back_without_search():
