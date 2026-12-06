@@ -63,6 +63,9 @@ class AgentState(MessagesState):
     # T3-101: 직전 답이 표가 다른 하위 질문 둘 이상(multi)이었나. 그러면 active_question은 원 질문 전체이고,
     # 이어 묻기는 직전 표(마지막 하위 질문의 표)를 바로 쓰지 않는다. 예전 대화에는 키가 없으므로 get(..., False)로 읽는다
     active_multi: bool
+    # T3-110: 직전 답의 핵심 값이 가리킨 시도 하나(parquet 셀 라벨). 다음 턴의 "거기"를 이 시도로 읽는다. 없으면 None
+    active_place: str | None
+    placed: bool  # T3-110: 이번 턴 "거기"를 직전 답의 시도로 바꾼 독립 문장으로 읽음 (재작성 단계가 그 문장을 쓴다)
     # T3-108: 이번 주제의 사용자 원문 질문들(오래된 순, 최대 TOPIC_MAX개). 새 질문이면 [이번 질문]으로 비우고, 이어 묻기면 더한다.
     # 즉답·되묻기·차트만 턴은 바꾸지 않는다(finalize). joint 모드(AGENT_UNDERSTAND=joint)의 understand 판단이 읽는다.
     # 예전 대화에는 키가 없으므로 topic_of(state)로 읽는다

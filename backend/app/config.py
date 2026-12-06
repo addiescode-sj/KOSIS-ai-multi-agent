@@ -60,6 +60,9 @@ then reads os.environ. In the container compose passes the same file as `env_fil
     AGENT_CALC_CHECK                                T3-109 S2: a calculation phase 1's plan cannot do (count, N years in a row)
                                                     answered by the nearest lookup -> refuse and say what it can show
                                                     (off | on = count,streak | a comma list of count,streak,per_day,ratio,district_avg)
+    AGENT_SHAPE_CHECK                               T3-110 C: the answer's shape against the question (시도별, 상위 N,
+                                                    difference/ratio computed, the indicator asked): a miss -> phase 1
+                                                    once more in chain mode, then a partial-answer note or a refusal (off | on)
     STAT_RANK_N                                     T3-109 S2b: phase 1 reads "상위 N" and says and charts N places (off | on;
                                                     passed only when on: the phase 1 pin needs the T3-109 patch)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
@@ -335,6 +338,12 @@ def agent_region_check() -> bool:
     """T3-109 S1: AGENT_REGION_CHECK on | off (default off). on = the summarize_stat tool compares the asked 시도 with
     the places the answer read (src/kosis_agent/graph/answer_checks.py) and refuses on a mismatch."""
     return _choice("AGENT_REGION_CHECK", "off", ("off", "on")) == "on"
+
+
+def agent_shape_check() -> bool:
+    """T3-110 C: AGENT_SHAPE_CHECK on | off (default off). on = the summarize_stat tool checks the answer's shape against
+    the question (src/kosis_agent/graph/answer_checks.shape_gap) and asks phase 1 once more in chain mode on a miss."""
+    return _choice("AGENT_SHAPE_CHECK", "off", ("off", "on")) == "on"
 
 
 def agent_calc_check() -> tuple[str, ...]:
