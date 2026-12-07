@@ -13,7 +13,7 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_MODEL", "STAGE2_BASE_URL", "STAGE2_API_KEY", "STAGE2_MAX_TOKENS", "COND_SCOPE",
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
+         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
          "STAT_RANK_N", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK")
 
 
@@ -69,6 +69,31 @@ def test_phase1_mock_needs_no_key(env):
     llm = config.stat_llm()
     assert llm.provider == "mock" and llm.api_key is None and llm.require_key() is None
     assert llm.model == "HCX-DASH-002"  # as the mock baseline run recorded it
+
+
+def test_phase1_light_writes_the_sentence_on_the_light_qwen_with_thinking_off(env):
+    """T3-115: STAT_PROVIDER=light = the light Qwen (AGENT_*) for the answer sentence, thinking off on every request;
+    planning must keep its own model (STAT_PLAN_MODEL), so light without it is an error."""
+    from kosis_agent.services.openai_stat import LIGHT_PROVIDER, OpenAILightClient
+
+    for name in ("AGENT_MODEL", "AGENT_BASE_URL", "AGENT_API_KEY"):
+        env.delenv(name, raising=False)
+    env.setenv("STAT_PROVIDER", "light")
+    with pytest.raises(ValueError, match="AGENT_MODEL"):
+        config.stat_llm()
+    env.setenv("AGENT_MODEL", "qwen3-8b")
+    env.setenv("AGENT_BASE_URL", "http://10.0.0.9:8004/v1")
+    with pytest.raises(ValueError, match="STAT_PLAN_MODEL"):
+        config.stat_llm()
+    env.setenv("STAT_PLAN_MODEL", "stage2")
+    env.setenv("STAGE2_API_KEY", "vllm-key")
+    env.setenv("STAT_MODEL", "HCX-DASH-002")  # 12/7 review: an HCX model name left set must not reach the Qwen server
+    llm = config.stat_llm()
+    assert (llm.provider, llm.model, llm.base_url) == (LIGHT_PROVIDER, "qwen3-8b", "http://10.0.0.9:8004/v1")
+    assert llm.api_key.get_secret_value() == "vllm-key"  # no AGENT_API_KEY: the same vLLM key
+    client = OpenAILightClient(llm)
+    thinking = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    assert client.extra == thinking and client.limited(200).extra == thinking
 
 
 def test_multiturn_reader_and_judge_default_to_the_27b(env, monkeypatch):
@@ -184,6 +209,13 @@ def test_agent_rewrite_defaults_off_and_reads_the_mode(env):
         config.agent_rewrite()
 
 
+def test_agent_rewrite_calc_runs_off_with_a_warning(env):
+    """T3-113: the calculation sentence is gone; AGENT_REWRITE=calc runs off and says so."""
+    env.setenv("AGENT_REWRITE", "calc")
+    with pytest.warns(UserWarning, match="T3-113"):
+        assert config.agent_rewrite() == "off"
+
+
 def test_agent_understand_defaults_split_and_warns_when_joint_cannot_run(env):
     """T3-108: AGENT_UNDERSTAND split | joint. joint without the step judge or INTERPRETER=llm runs split (a warning)."""
     env.delenv("AGENT_UNDERSTAND", raising=False)
@@ -261,7 +293,8 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_ASK_KIND", "ask_kind", "label"), ("STAT_ASK_KIND", "ask_kind", "full"),
     ("STAT_JSON_PLAN", "json_plan", "shadow"), ("STAT_JSON_PLAN", "json_plan", "fallback"),
     ("STAT_JSON_PLAN", "json_plan", "first"), ("STAT_JSON_CHECKS", "json_checks", "off"),
-    ("STAT_PLAN_SHAPE", "plan_shape", "on"),
+    ("STAT_PLAN_CHECK", "plan_check", "on"), ("STAT_PLAN_CHECK", "plan_check", "shadow"),
+    ("STAT_TABLE_REWRITE", "table_rewrite", "always"), ("STAT_TABLE_REWRITE", "table_rewrite", "on"),
     ("STAT_CONF_GATE", "conf_gate", "on"),
     ("STAT_MULTI_NAMES", "multi_names", "on"),
     ("STAT_MULTI_MODE", "multi_mode", "per_table"),

@@ -26,7 +26,9 @@ then reads os.environ. In the container compose passes the same file as `env_fil
     HQ_BUILD HQ_WEIGHT HQ_BM25                      reverse HyDE question index (empty HQ_BUILD = off)
     BM25_WEIGHT                                     RRF weight of the BM25 list (default 1 = phase 2 default; 0 = dense order only, T3-23)
     HCX_API_KEY HCX_THINKING OPENAI_API_KEY         stage 2 keys (clova / hcx: HCX_API_KEY, gpt: OPENAI_API_KEY)
-    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | mock), seconds before a retry
+    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | light | mock), seconds before a retry
+                                                    (T3-115 light = the answer sentence on the light Qwen AGENT_MODEL / AGENT_BASE_URL,
+                                                    thinking off; needs STAT_PLAN_MODEL so planning stays on its model)
     STAT_CONFIDENCE STAT_FALLBACK STAT_PLAN_LAYOUT STAT_PLAN_MODEL    T1-34: phase 1 plan policy (stat_policy below; unset = as before)
     STAT_GROUP_SUM STAT_FILL_LOG                    T3-79: the same policy, sums of a group of ages and the fill step
                                                     (unset = as before)
@@ -51,8 +53,13 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     question, and a code a table lacks comes back with its nearest names (off | on)
     STAT_CONF_GATE                                  T3-100 G0: phase 1 doubts a rules' plan that leaves out a word only labels
                                                     hold, or reads a rate of one group of ages as a multiple (off | on, default off)
-    STAT_PLAN_SHAPE                                 T3-95: phase 1 checks the shape of a plan's answer against the question
-                                                    (ranking category, comparison, difference, share; off | on, default off)
+    STAT_PLAN_CHECK                                 T3-112: phase 1 checks every computed answer by one model call (question,
+                                                    rewrite, plan, facts, the table's names) and, when it fails, plans it
+                                                    once more by the model (off | shadow | on, default off; passed only
+                                                    when not off: the phase 1 pin needs PlanPolicy.plan_check)
+    STAT_TABLE_REWRITE                              T3-104/T3-112: phase 1 rewrites a one-table question in the table's names
+                                                    (off | on | slot | both: only what the rules left unresolved | always:
+                                                    every question; passed only when not off)
     STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
     AGENT_REGION_CHECK                              T3-109 S1: after phase 1 answers, code compares the asked 시도 with the
@@ -162,8 +169,24 @@ OPENAI_STAT = {"openai": ("gpt-4o-mini", "OPENAI_API_KEY", None),
 def stat_llm() -> StatLLMConfig:
     """The phase 1 model, HCX-DASH-002 by default (STAT_PROVIDER hcx, HCX_API_KEY). Keys are SecretStr (never in repr,
     logs or dumps); mock needs none and keeps that model name, as the phase 1 mock baseline (s0-mock-c) recorded it.
-    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28)."""
+    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28).
+    light (T3-115): the light Qwen of AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY (no key = STAGE2_API_KEY, the same
+    vLLM key), thinking off. This model writes the answer sentence (and the legacy chatbot, STAT_FALLBACK=chatbot); the
+    planning steps keep STAT_PLAN_MODEL, which light requires (without it planning would move to the light model too)."""
     provider = (_env("STAT_PROVIDER") or "hcx").strip().lower()
+    if provider == "light":
+        from kosis_agent.services.openai_stat import LIGHT_PROVIDER, register
+
+        model, base_url = _env("AGENT_MODEL"), _env("AGENT_BASE_URL")
+        if not model or not base_url:
+            raise ValueError("STAT_PROVIDER=light needs AGENT_MODEL and AGENT_BASE_URL (the light Qwen server)")
+        if not (_env("STAT_PLAN_MODEL") or "").strip():
+            raise ValueError("STAT_PROVIDER=light needs STAT_PLAN_MODEL (e.g. stage2): planning must not move to the light model")
+        register()
+        key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"
+        # STAT_MODEL is not read here: a server that names HCX-DASH-002 there would send that name to the Qwen server
+        return StatLLMConfig(api_key=SecretStr(key), model=model, provider=LIGHT_PROVIDER,
+                             base_url=base_url)
     if provider in OPENAI_STAT:
         from kosis_agent.services.openai_stat import PROVIDER, register
 
@@ -224,6 +247,11 @@ def stat_today() -> date | None:
         raise ValueError(f"STAT_TODAY must be YYYY-MM-DD, today or empty, not {value!r}") from None
 
 
+def _unless_off(field: str, value: str) -> dict:
+    """T3-112: {field: value} when the switch is set, {} at its default "off" (an older phase 1 pin has no such field)."""
+    return {} if value == "off" else {field: value}
+
+
 def stat_policy() -> PlanPolicy | None:
     """T1-34: how phase 1 chooses a question's plan (kosis_chat PlanPolicy), from STAT_CONFIDENCE (off | note | model),
     STAT_FALLBACK (chatbot | refuse), STAT_PLAN_LAYOUT (v1 | v2) and STAT_PLAN_MODEL (stat_plan_llm); T3-79:
@@ -248,7 +276,6 @@ def stat_policy() -> PlanPolicy | None:
                         ask_kind=_choice("STAT_ASK_KIND", "off", ("off", "label", "full")),
                         json_plan=_choice("STAT_JSON_PLAN", "off", ("off", "shadow", "fallback", "first")),
                         json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")),
-                        plan_shape=_choice("STAT_PLAN_SHAPE", "off", switch),
                         conf_gate=_choice("STAT_CONF_GATE", "off", switch),
                         multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
                         multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
@@ -259,7 +286,11 @@ def stat_policy() -> PlanPolicy | None:
                         # T3-109 S2b: only when on, so a phase 1 pin without PlanPolicy.rank_n still loads when off
                         **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}),
                         # T3-110 R5: only when on, so a phase 1 pin without PlanPolicy.unit_label still loads when off
-                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}))
+                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}),
+                        # T3-112: only when not off, so a phase 1 pin without them still loads when off
+                        **_unless_off("plan_check", _choice("STAT_PLAN_CHECK", "off", ("off", "shadow", "on"))),
+                        **_unless_off("table_rewrite", _choice("STAT_TABLE_REWRITE", "off",
+                                                               ("off", "on", "slot", "both", "always"))))
     return None if policy == PlanPolicy() else policy
 
 
@@ -361,11 +392,16 @@ def agent_prefetch() -> bool:
 
 
 def agent_rewrite() -> str:
-    """T3-72: AGENT_REWRITE off | search | calc | both (default off). Which stage replaces the question by the
-    rewritten sentence of src/kosis_agent/graph/queries.py: the table search, the phase 1 calculation, or both."""
+    """T3-72: AGENT_REWRITE off | search | calc | both (default off): whether the table search uses the rewritten
+    sentence of src/kosis_agent/graph/queries.py. T3-113: there is no calculation sentence any more (phase 1 rewrites the
+    question in the chosen table's names, STAT_TABLE_REWRITE): both is search, and calc is off (a warning). With it on,
+    set STAT_TODAY=today too, so that phase 1 reads "작년" from today as the search does."""
     mode = (_env("AGENT_REWRITE") or "off").strip().lower()
     if mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"AGENT_REWRITE must be off, search, calc or both, not {mode!r}")
+    if mode == "calc":
+        warnings.warn("AGENT_REWRITE=calc: there is no calculation sentence since T3-113; running off", stacklevel=2)
+        return "off"
     return mode
 
 
@@ -391,7 +427,7 @@ def agent_composite() -> bool:
 
 
 def agent_rewriter():
-    """T3-72: the model that writes the search / calculation sentences, on an OpenAI-compatible server:
+    """T3-72: the model that writes the search sentences, on an OpenAI-compatible server:
     REWRITE_MODEL / REWRITE_BASE_URL / REWRITE_API_KEY, each defaulting to the stage 2 re-ranker's STAGE2_* (the 27B
     Qwen; AGENT_MODEL, the light step judge, is not the default). None with AGENT_REWRITE=off or without a model and
     base URL: every stage then keeps the original sentence."""

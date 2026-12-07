@@ -75,7 +75,8 @@ from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, plac
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
-from kosis_agent.graph.step_tools import make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools
+from kosis_agent.graph.step_tools import (make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools,
+                                          region_clarify_text)
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
                                           make_search_tables_tool, operand_keys, together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
@@ -187,8 +188,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         steps = off(판단 LLM 안 씀) | a(이해 + 검색 거절 후 재작성) | b(a + 재작성 충분성 판단 + 분해 검토, 기본).
         prefetch = understand 판단과 동시에 원문으로 검색 후보 몫을 미리 돌린다(T3-60, 서비스는 AGENT_PREFETCH 기본 켬).
         regions_of = 표 키 → 표의 시도(None이면 default_regions_of(search)). 직전 표에 없는 시도면 새로 찾는다.
-        rewrite_mode = T3-72 검색용 · 계산용 문장(graph/queries.py): off(기본, 지금 동작) | search(검색만 대체) |
-            calc(계산만 대체) | both. off가 아니면 rewrite_queries 툴을 턴당 한 번 부르고, 지금의 재작성 LLM · 충분성 판단 ·
+        rewrite_mode = T3-72 검색용 문장(graph/queries.py): off(기본, 지금 동작) | search(검색 문장 대체) | both(= search,
+            서버 설정 호환) | calc(= off, T3-113에서 계산용 문장을 없앴다 — 실전 1이 표 이름으로 다시 쓴다). off가 아니면 rewrite_queries 툴을 턴당 한 번 부르고, 지금의 재작성 LLM · 충분성 판단 ·
             거절 뒤 재검색은 돌지 않는다(되묻기 답 합치기는 규칙으로 남는다). 하위 질문으로 나눈 턴(multi)에는 쓰지 않는다.
         composite = T3-100 복합표 경로(기본 꺼짐). 켜면 (1) 규칙 분해 턴은 하위 질문마다 찾은 표가 서로 다른 2~3개일 때
             원문과 table_keys로 실전 1 다중 표 경로를 먼저 한 번 묻고, (2) 단일 턴은 지표별 검색(search_parts, multi_search와
@@ -228,26 +229,30 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         raise ValueError(f"understand must be split or joint, not {understand!r}")
     # T3-108: joint는 판단 모델이 있고 이어 묻기를 27B가 읽는 모드(llm)일 때만. 아니면 split(지금 동작)으로 간다(재검토 2 4번)
     joint = understand == "joint" and judge is not None and interpreter == "llm"
+    # T3-114: "작년 · 올해"를 셀 날짜 = 실전 1과 같은 STAT_TODAY(PlanPolicy.today). 없으면 그 말은 연도로 바꾸지 않는다
+    today = getattr(stat_policy, "today", None)
     if rewrite_mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"rewrite_mode must be off, search, calc or both, not {rewrite_mode!r}")
+    # T3-113: 계산용 문장(calc_query)은 없다. both는 search와 같고 calc는 off와 같다(config가 경고를 남긴다)
+    rewrite_mode = {"both": "search", "calc": "off"}.get(rewrite_mode, rewrite_mode)
     classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint)
+        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint, today=today)
     pick_key_fact = make_pick_key_fact_tool(key_judge)  # 12/3 QA: key_judge(가벼운 8B)가 없으면 부르지 않는다
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
-    # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 · 계산 문장은 원문).
+    # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 문장은 원문).
     # T3-100 composite도 지표별 검색 문장과 후보 합치기를 쓴다(합친 후보 안에서 지표마다 표를 고름)
     parts_on = multi_search or composite
-    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True) if parts_on
-                       else make_rewrite_queries_tool(rewriter, parse))
+    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True, today=today) if parts_on
+                       else make_rewrite_queries_tool(rewriter, parse, today=today))
 
     def queries(state: AgentState, config: RunnableConfig) -> dict:
-        """T3-72: 이번 턴의 검색용 · 계산용 문장을 한 번 만든다(이미 만들었거나 꺼져 있으면 빈 dict).
+        """T3-72: 이번 턴의 검색용 문장을 한 번 만든다(이미 만들었거나 꺼져 있으면 빈 dict).
 
         - 새 질문: 원문만 넘긴다. 되묻기 답을 합친 턴은 합친 문장을 넘긴다.
-        - 이어 묻는 턴(이월 · 지시어 · 다시 찾는 이월): 원문 + 직전 질문을 넘긴다. 검사에 걸리면 각 단계는 지금처럼
-          이월 해석이 만든 resolved_question을 쓴다.
-        꺼 둔 쪽(search만 · calc만)의 문장은 상태에 넣지 않는다.
+        - 이어 묻는 턴(이월 · 지시어 · 다시 찾는 이월): 원문 + 직전 질문을 넘긴다.
+        T3-113: 검사(queries.broken)에 걸려도 문장을 쓰고 이유는 trace에만 남긴다(form만 버림 → 검색은 resolved_question).
+        계산(실전 1)은 이 문장을 받지 않는다 — resolved_question을 받아 고른 표의 이름으로 다시 쓴다(T3-112).
         """
         if (rewrite_mode == "off" and not parts_on) or state.get("queries_done"):
             return {}
@@ -259,19 +264,18 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         # T3-110: "거기"를 시도로 바꾼 문장은 혼자 선 질문이라 직전 질문을 넘기지 않는다(넘기면 "가장 많은 시도"로 되돌림, M2-3)
         previous = state.get("active_question") if follows and not state.get("placed") else None
         got = call_tool(rewrite_queries, {"question": source, "previous_question": previous}, config).artifact
-        search_query = got["search_query"] if rewrite_mode in ("search", "both") else None
-        calc_question = got["calc_query"] if rewrite_mode in ("calc", "both") else None
-        dropped = [f"{name} 버림({why})" for name, why in (("search", got["search_dropped"]), ("calc", got["calc_dropped"]))
-                   if why]
-        thought = " · ".join([got["thought"], *dropped]).strip(" ·")
-        action = "rewritten" if (search_query or calc_question) else "original"
-        made = {"queries_done": True, "search_query": search_query, "calc_question": calc_question,
+        search_query = got["search_query"] if rewrite_mode == "search" else None
+        flagged = got.get("search_flagged")
+        note = (f"search 버림({flagged})" if flagged == "form" else f"search 검사 걸림({flagged}) · 사용") if flagged else ""
+        thought = " · ".join([got["thought"], note]).strip(" ·")
+        action = "rewritten" if search_query else "original"
+        made = {"queries_done": True, "search_query": search_query,
                 "trace": step(state, "queries", action, got["by"], thought)}
         if parts_on:  # 새 질문에만: 이어 묻는 턴은 직전 표를 쓰거나 이월 문장으로 찾는다
             search_parts = None if follows else got.get("search_parts")
-            if got.get("parts_dropped"):
-                made["trace"] = [*made["trace"], {"step": "queries", "action": "parts_dropped", "by": "rule",
-                                                  "thought": got["parts_dropped"]}]
+            if why := got.get("parts_flagged"):  # form · count면 버렸고, 나머지는 쓰고 이유만 남긴다(T3-113)
+                action = "parts_dropped" if why in ("form", "count") else "parts_flagged"
+                made["trace"] = [*made["trace"], {"step": "queries", "action": action, "by": "rule", "thought": why}]
             made["search_parts"] = search_parts
         return made
 
@@ -286,9 +290,12 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "sub_questions": [], "combine_op": None, "split_by": None, "sub_results": None, "combined": None,
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
-                 "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
+                 "refusal_reason": None, "pending_clarify": None, "region_clarify": None, "clarify_question": None,
+                 "topic_entry": None,
+                 "search_question": None,
+                 "queries_done": False,
                  "key_fact_id": None,
-                 "search_query": None, "calc_question": None, "search_parts": None, "operand_keys": None, "route": None,
+                 "search_query": None, "search_parts": None, "operand_keys": None, "route": None,
                  "plan_keys": None, "multi_answered": False,
                  "trace": []}
         pending = state.get("pending_clarify")
@@ -304,6 +311,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         args = {"question": placed or question, "previous_question": state.get("active_question"),
                 "previous_table": state.get("active_table"), "pending_question": pending,
                 "previous_multi": bool(state.get("active_multi", False))}
+        if pending and (region := state.get("region_clarify")):  # T3-114: 지역 오타 되묻기의 답 턴
+            args["pending_region"] = {"unclear": region.get("unclear"), "guess": region.get("guess")}
         if joint and (topic := topic_of(state)):  # T3-108: 이번 주제 질문들 + 직전 결과(이번 턴 상태를 비우기 전 값)
             args.update(history=topic, previous_outcome=state.get("outcome"))
         decided = call_tool(classify_question, args, config).artifact
@@ -317,7 +326,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         elif state.get("active_question") and unclear_place(question, state.get("active_place"), parse):
             # T3-110: "거기"가 가리킬 시도가 하나로 정해지지 않으면 판단과 관계없이 되묻는다(직전 표 재사용·전국 답 금지)
             note = {"step": "context", "action": "clarify", "by": "rule", "thought": "가리키는 곳이 하나로 정해지지 않음 → 되묻기"}
-            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False,
+            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False, "region_clarify": None,
                        "trace": [*decided.get("trace", []), note]}
         return {**fresh, **decided}
 
@@ -375,7 +384,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             call_tool(retrieve_candidates, {"question": question}, config)
         update: dict = {**made, "search_question": question}
         if parts_on and (search_parts := state.get("search_parts")):
-            # T3-73: 지표마다 후보를 더 찾아 원래 질문 후보와 합친다. search_tables는 합친 후보를 원래 질문으로 고른다
+            # T3-73: 지표마다 후보를 더 찾아 이번 검색 문장 후보와 합친다. search_tables는 합친 후보를 이번 검색 문장(재작성이 있으면
+            # 재작성 문장, 12/7 사용자 결정)으로 고른다
             for part in search_parts:
                 if part != question:
                     call_tool(retrieve_candidates, {"question": part}, config)
@@ -454,7 +464,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         keys(T3-61)가 있으면 표 여러 개를 함께 넘긴다(첫 표 = key). 없으면 인자는 예전과 같다.
         부르기 직전에 `reading` 이벤트(읽을 표 이름 + 읽은 조건, T3-105)를 낸다. 실전 1을 부르는 곳은 여기 한 곳이라
         단일·다중 표·분해·직전 표 재사용·재시도 턴이 모두 이 이벤트를 낸다. retry = 이 턴에서 다른 표로 다시 묻는 중.
-        asked = 계산용 문장(T3-72)으로 물을 때 사용자 쪽 문장(해석된 질문). 툴이 입력 초과 재시도에 쓴다(T3-110)."""
+        asked = 사용자 쪽 문장(해석된 질문). 툴이 입력 초과 재시도에 쓴다(T3-110). T3-113 뒤로는 question과 같다."""
         parsed = parse(question)
         if writer := stream_writer():
             writer(("reading", reading_event(keys or [key], parsed, retry=retry)))
@@ -484,8 +494,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
             # 이어 묻기 원문("2020년은?")에는 연도·지표가 빠져 있으므로 understand가 정한 문장으로 묻는다 (T3-101).
-            # 계산용 재작성 문장(T3-72, AGENT_REWRITE calc·both)이 있으면 단일 경로(statistics)처럼 그 문장으로 묻는다
-            stat = ask(state.get("calc_question") or state.get("resolved_question") or state["question"], keys[0], config,
+            # T3-113: 계산용 재작성 문장은 없다. 실전 1이 고른 표의 이름으로 다시 쓴다(T3-112)
+            stat = ask(state.get("resolved_question") or state["question"], keys[0], config,
                        asked=state.get("resolved_question") or state["question"])
             answer = stat.answer
             return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0],
@@ -496,7 +506,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # T3-100: 하위 질문마다 찾은 표가 모두 다르면, 원문(공통 조건·계산 의도가 다 있음)과 그 표들을 실전 1 다중 표 경로에
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
             # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
-            whole = state.get("calc_question") or state.get("resolved_question") or state["question"]  # T3-72 계산용 문장 우선
+            whole = state.get("resolved_question") or state["question"]
             stat = ask(whole, keys[0], config, keys=keys, asked=state.get("resolved_question") or state["question"])
             answer = stat.answer
             attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
@@ -557,10 +567,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
 
         질문은 해석된 문장(resolved_question): 이월 턴이면 조건을 채운 독립 질문, 재작성 턴이면 다시 쓴 문장.
         """
-        made = queries(state, config) if rewrite_mode in ("calc", "both") else {}  # 검색을 건너뛴 턴(직전 표 재사용)
-        state = {**state, **made}
+        # T3-113: 검색을 건너뛴 턴(직전 표 재사용)에서 계산용 문장만을 위해 rewrite_queries를 부르던 것을 없앴다
         key = next_table(state)
-        question = state.get("calc_question") or state.get("resolved_question") or state["question"]
+        question = state.get("resolved_question") or state["question"]
         asked = state.get("resolved_question") or state["question"]  # T3-110: 사용자 쪽 문장 (입력 초과 재시도)
         attempts = list(state["attempts"])
         # T3-61: 새 검색의 첫 시도이고 2차가 "함께 읽어야 할 표"를 냈으면 그 표들을 한 번에 묻는다.
@@ -579,14 +588,14 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             attempts.append({"key": "+".join(together), "outcome": answer.outcome, "reason": reason})
             # T3-109 S2 계산 거절은 표를 줄여 다시 물어도 같은 계산이라 그대로 끝낸다
             if answer.outcome == "answered" or calc_refused(answer):
-                return {**made, "attempts": attempts, "stat": stat, "table_key": together[0],
+                return {"attempts": attempts, "stat": stat, "table_key": together[0],
                         "trace": step(state, "answer", answer.outcome, "phase1", "together " + "+".join(together))}
         stat = ask(question, key, config, retry=bool(attempts), asked=asked)
         answer = stat.answer
         reason = answer.refusal.reason if answer.refusal else None
         attempts = [*attempts, {"key": key, "outcome": answer.outcome, "reason": reason}]
         # 턴은 마지막으로 시도한 표에서 끝난다. 평가 하네스도 "마지막 summarize_stat 호출"을 이 턴의 표·답으로 채점한다.
-        return {**made, "attempts": attempts, "stat": stat, "table_key": key,
+        return {"attempts": attempts, "stat": stat, "table_key": key,
                 "trace": step(state, "answer", answer.outcome, "phase1", reason or "")}
 
     def after_statistics(state: AgentState) -> str:
@@ -648,7 +657,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return {"outcome": "refused", "messages": [AIMessage(TEMPLATES[state["template"]])]}
         # 이해 단계 되묻기 · 재작성 2회 불충분. 검색 거절 뒤 재작성(researched)은 되묻기가 아니라 아래 검색 거절로 끝낸다(T3-103)
         if state.get("intent") in ("clarify", "rewrite") and not state.get("researched"):
-            return {"outcome": "clarify", "pending_clarify": state["question"],
+            if (region := state.get("region_clarify")) and state.get("intent") == "clarify":
+                # T3-114: 지역 오타 되묻기(코드 고정 문장). 원 질문은 오타가 든 그 문장이다
+                return {"outcome": "clarify", "pending_clarify": region.get("question") or state["question"],
+                        "messages": [AIMessage(region_clarify_text(region["unclear"], region.get("guess")))]}
+            return {"outcome": "clarify", "pending_clarify": state.get("clarify_question") or state["question"],
                     "messages": [AIMessage(clarify_text(state.get("missing") or []))]}
         stat: StatOutput | None = state.get("stat")
         if (results := state.get("sub_results")) is not None:  # 멀티쿼리 턴: 하위 답을 순서대로 잇는다

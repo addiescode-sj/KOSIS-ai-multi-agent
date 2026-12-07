@@ -23,8 +23,8 @@
    직전 질문 문장에서 바뀐
    표현(시도 이름, "YYYY년")을 새 값으로 바꿔 끼운 문장을 만든다. 바꿀 표현을 직전 문장에서 못 찾거나 기간이
    범위면 판단하지 않는다(틀린 문장을 만들지 않음).
-   상대 연도("작년은?", "재작년은?", "3년 전은?", "다음 해는?")는 직전 질문의 연도에서 코드가 계산해 "YYYY년"으로
-   바꾼 뒤 같은 이월을 한다(absolute_year). LLM이 계산한 연도는 verify_reading이 막으므로 규칙이 맡는다.
+   상대 연도는 코드가 계산해 "YYYY년"으로 바꾼 뒤 같은 이월을 한다(absolute_year, T3-114): "작년·올해·N년 전"은
+   오늘(STAT_TODAY) 기준, "전년·이듬해·그 N년 뒤·같은 해"는 직전 질문 연도 기준. LLM이 계산한 연도는 verify_reading이 막으므로 규칙이 맡는다.
 6. 그 밖("남자는?")은 판단하지 않는다 → hybrid면 LLM, rules면 원문으로 새 검색.
 
 LLM 결과는 코드가 검사한다(verify_reading): 독립 질문의 시도·분류·지표 낱말과 숫자가 직전 질문 또는 이번 질문에
@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -122,31 +123,49 @@ def single_year(parsed: ParsedQuery) -> str | None:
     return None
 
 
-# 상대 연도 표현 → 직전 질문 연도에서 더할 햇수 (먼저 맞는 것이 이긴다: "재작년"이 "작년"보다 앞).
-# 뒤에 "대비·보다"가 오면 비교("전년 대비 증가율")라서 연도를 바꾸지 않는다.
-NOT_COMPARISON = r"(?!\s*(?:대비|보다))"
-RELATIVE_YEAR: list[tuple[re.Pattern, int]] = [
-    (re.compile(r"재작년" + NOT_COMPARISON), -2),
-    (re.compile(r"(?P<n>\d{1,2})\s*년\s*(?:전|앞)" + NOT_COMPARISON), -1),
-    (re.compile(r"(?P<n>\d{1,2})\s*년\s*(?:뒤|후)" + NOT_COMPARISON), 1),
-    (re.compile(r"(?:작년|전년(?:도)?|지난\s*해|(?:그\s*|직)?전\s*해|한\s*해\s*전)" + NOT_COMPARISON), -1),
-    (re.compile(r"(?:내년|익년|이듬해|(?:그\s*)?다음\s*해|한\s*해\s*(?:뒤|후))" + NOT_COMPARISON), 1),
-    # T3-95: "같은 해 · 그해 · 같은 기간" = 직전 질문의 연도 그대로 (직전 시점이 하나일 때만, absolute_year)
-    (re.compile(r"(?:같은\s*(?:해|기간|연도|년도)|그\s*해|동기간)(?![가-힣])"), 0),
+# T3-114: 상대 연도는 두 묶음이다(한국어 쓰임 그대로).
+# - 오늘 기준(말하는 때): 올해 · 금년 · 작년 · 지난해 · 재작년 · 내년 · "N년 전"("그" 없이). 이어 묻기여도 오늘 기준이다.
+# - 앞 시점 기준(직전 질문 연도): 전년 · 전년도 · 그 전해 · 이듬해 · 다음 해 · "그 N년 전/뒤" · "N년 뒤/후" · 같은 해 · 그해.
+# 비교 기준으로 쓰인 말("작년 대비", "작년에 비해", "작년과 비교", "전년보다")은 연도로 바꾸지 않는다(COMPARED_AFTER, queries도 같은 목록).
+COMPARED_AFTER = r"\s*(?:대비|보다|에\s*비해|[과와]\s*비교)"
+NOT_COMPARISON = rf"(?!{COMPARED_AFTER})"
+# 연도(2070년) 끝자리를 햇수로 읽지 않게 숫자 앞은 숫자가 아니어야 하고, 전국 · 전체 · 후반 · 후기 같은 낱말은 제외한다
+AGO = r"전(?!국|체|부|반|후|년|월|세|기)"
+AFTER = r"(?:뒤|후(?!반|기|년|월))"
+# (패턴, 햇수, 기준) — 먼저 맞는 것이 이긴다: "재작년"이 "작년"보다, "그 3년 전"이 "3년 전"보다 앞
+RELATIVE_YEAR: list[tuple[re.Pattern, int, str]] = [
+    (re.compile(r"그\s*(?P<n>\d{1,2})\s*년\s*(?:" + AGO + "|앞)" + NOT_COMPARISON), -1, "previous"),
+    (re.compile(r"그\s*(?P<n>\d{1,2})\s*년\s*" + AFTER + NOT_COMPARISON), 1, "previous"),
+    (re.compile(r"(?<!\d)(?P<n>\d{1,2})\s*년\s*" + AFTER + NOT_COMPARISON), 1, "previous"),
+    (re.compile(r"재작년" + NOT_COMPARISON), -2, "today"),
+    (re.compile(r"(?<!\d)(?<!그)(?<!그\s)(?P<n>\d{1,2})\s*년\s*(?:" + AGO + "|앞)" + NOT_COMPARISON), -1, "today"),
+    (re.compile(r"(?:작년|지난\s*해)" + NOT_COMPARISON), -1, "today"),
+    (re.compile(r"(?:올해|금년)" + NOT_COMPARISON), 0, "today"),
+    (re.compile(r"내년" + NOT_COMPARISON), 1, "today"),
+    # "전해"만으로는 읽지 않는다("전해 주세요"). "그 전해 · 직전 해"만
+    (re.compile(r"(?:전년(?:도)?|(?:그\s*|직)\s*전\s*해|한\s*해\s*전)" + NOT_COMPARISON), -1, "previous"),
+    (re.compile(r"(?:익년|이듬해|(?:그\s*)?다음\s*해|한\s*해\s*(?:뒤|후))" + NOT_COMPARISON), 1, "previous"),
+    # T3-95: "같은 해 · 그해 · 같은 기간" = 직전 질문의 연도 그대로 (직전 시점이 하나일 때만)
+    (re.compile(r"(?:같은\s*(?:해|기간|연도|년도)|그\s*해|동기간)(?![가-힣])"), 0, "previous"),
 ]
 
 
-def absolute_year(question: str, prev: ParsedQuery) -> str | None:
-    """상대 연도를 직전 질문 연도 기준 "YYYY년"으로 바꾼 질문. 상대 연도 말이 없거나 직전 질문 시점이 하나가 아니면 None.
+def absolute_year(question: str, prev: ParsedQuery | None, today: date | None = None) -> str | None:
+    """상대 연도를 "YYYY년"으로 바꾼 질문(T3-114). 상대 연도 말이 없거나 기준 연도가 없으면 None.
 
-    예: 직전 "2025년 …" + "작년은?" → "2024년은?", "3년 전은?" → "2022년은?"
+    오늘 기준 말은 today(STAT_TODAY)의 연도에서, 앞 시점 기준 말은 직전 질문 연도(시점이 하나일 때)에서 센다.
+    today가 없으면(STAT_TODAY 비움) 오늘 기준 말은 바꾸지 않는다: 실전 1이 그 말을 표의 최신 시점으로 읽는 것과 같게
+    (첫 턴과 이어 묻기가 같은 뜻이 되게, 12/7 리뷰).
+    예: 직전 "2020년 …" + "작년은?" → "2025년은?"(오늘 2026), "전년은?" → "2019년은?", "그 3년 뒤는?" → "2023년은?"
         직전 "2025년 3월 …"(시점 202503)도 연도 2025 기준이다. 월은 carry_over가 직전 문장에 그대로 남긴다.
     """
-    if not prev.period_start or prev.period_start != prev.period_end:
-        return None
-    base = prev.period_start[:4]
-    for pattern, step in RELATIVE_YEAR:
+    base_prev = (prev.period_start[:4] if prev is not None and prev.period_start
+                 and prev.period_start == prev.period_end else None)
+    for pattern, step, basis in RELATIVE_YEAR:
         if m := pattern.search(question):
+            base = (today.year if today is not None else None) if basis == "today" else base_prev
+            if base is None:
+                return None
             year = int(base) + step * int(m.groupdict().get("n") or 1)
             return f"{question[:m.start()]}{year}년{question[m.end():]}"
     return None
@@ -338,7 +357,8 @@ def make_llm_reader(chat_model) -> LLMReader:
 
 # ---------------------------------------------------------------- 해석기
 def read_turn(question: str, *, active_table: str | None, active_question: str | None,
-              parse: Callable[[str], ParsedQuery], mode: Mode = "hybrid", llm: LLMReader | None = None) -> Reading:
+              parse: Callable[[str], ParsedQuery], mode: Mode = "hybrid", llm: LLMReader | None = None,
+              today: date | None = None) -> Reading:
     """이번 턴의 Reading. hybrid: 규칙 → (판단 보류면) LLM → (그래도 없으면) 원문으로 새 검색.
     llm(T3-95 기본): 매 턴 LLM이 먼저 해석하고 코드가 검사한다. LLM이 없거나 장애일 때만 규칙으로 대신한다."""
     wants_chart, kind = chart_request(question)
@@ -347,15 +367,16 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
         return fresh
     if not active_table:
         # 직전 턴이 표 없이 끝남(검색 거절). 직전 질문의 조건은 이어받되 다시 쓸 표는 없다: 채운 문장으로 새로 찾는다
-        got = read_turn(question, active_table="-", active_question=active_question, parse=parse, mode=mode, llm=llm)
+        got = read_turn(question, active_table="-", active_question=active_question, parse=parse, mode=mode, llm=llm,
+                        today=today)
         if got.chart_only:
             return fresh
         return got.model_copy(update={"use_previous_table": False})
     previous = active_question
     if mode == "llm":
-        return (_llm_first(question, previous, parse, llm, wants_chart, kind)
+        return (_llm_first(question, previous, parse, llm, wants_chart, kind, today)
                 or _carried_search(question, previous, parse, kind) or fresh)
-    decided = _rules(question, previous, parse, wants_chart, kind)
+    decided = _rules(question, previous, parse, wants_chart, kind, today)
     if decided is not None:
         return decided
     if mode == "rules" or not previous:
@@ -384,21 +405,21 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
 
 
 def _llm_first(question: str, previous: str, parse: Callable[[str], ParsedQuery], llm: LLMReader | None,
-               wants_chart: bool, kind: ChartType | None) -> Reading | None:
+               wants_chart: bool, kind: ChartType | None, today: date | None = None) -> Reading | None:
     """llm 모드(T3-95): 규칙 필터 없이 LLM(27B)이 이어 묻기를 해석한다. None이면 원문으로 새 검색.
 
-    - 상대 연도("작년은?")는 코드가 직전 연도에서 계산해 LLM 입력에 넣는다(숫자는 코드, absolute_year).
+    - 상대 연도("작년은?", "전년은?")는 코드가 계산해 LLM 입력에 넣는다(숫자는 코드, absolute_year: 오늘 · 직전 연도 기준, T3-114).
     - LLM 문장은 verify_reading이 검사한다(직전·이번 질문에 없는 숫자·시도·낱말이면 버리고 원문 검색).
     - use_previous_table=false인데 문장이 원문과 다르면 "지표를 바꾼 이월"이다: 조건을 채운 문장으로 새로 찾는다.
     - LLM이 없거나 장애면 규칙(_rules)으로 대신한다(서비스가 후속 질문을 통째로 잃지 않게).
     """
     if llm is None or not previous:
-        return _rules(question, previous, parse, wants_chart, kind) if previous else None
-    asked = absolute_year(question, parse(previous)) or question
+        return _rules(question, previous, parse, wants_chart, kind, today) if previous else None
+    asked = absolute_year(question, parse(previous), today) or question
     try:
         got = llm(previous, asked)
     except Exception:  # noqa: BLE001 - LLM 장애: 규칙으로 대신한다
-        return _rules(question, previous, parse, wants_chart, kind)
+        return _rules(question, previous, parse, wants_chart, kind, today)
     if got.chart_only:
         return Reading(use_previous_table=True, resolved_question=previous, chart_type=got.chart_type or kind,
                        chart_only=True, by="llm")
@@ -426,7 +447,7 @@ def _carried_search(question: str, previous: str, parse: Callable[[str], ParsedQ
 
 
 def _rules(question: str, previous: str, parse: Callable[[str], ParsedQuery], wants_chart: bool,
-           kind: ChartType | None) -> Reading | None:
+           kind: ChartType | None, today: date | None = None) -> Reading | None:
     """규칙 2~6. 판단하지 못하면 None."""
     rest = leftover(question)
     current = parse(question)
@@ -439,7 +460,7 @@ def _rules(question: str, previous: str, parse: Callable[[str], ParsedQuery], wa
     if len(rest) >= NEW_QUESTION_CHARS or current.measures:  # 규칙 4: 새 질문
         return Reading(resolved_question=question, chart_type=kind, by="rule")
     prev = parse(previous) if previous else None
-    if prev is not None and (absolute := absolute_year(question, prev)):
+    if prev is not None and (absolute := absolute_year(question, prev, today)):
         current = parse(absolute)  # 규칙 5: 상대 연도는 코드가 계산한 연도로 읽는다
     if prev is not None and (current.regions or current.period_start or CORRECTION.search(question)):
         rewritten = carry_over(previous, prev, current)  # 규칙 5: 이월 (남는 내용은 위 규칙 4로 6자 미만)

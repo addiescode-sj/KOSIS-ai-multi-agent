@@ -114,7 +114,7 @@ def test_analysis_counts_match_the_hand_counts(pg):
     assert got["split_by"] == [{"split_by": "llm", "n": 1, "answered": 1, "not_answered": 0},
                                {"split_by": "rule", "n": 1, "answered": 1, "not_answered": 0}]
     assert got["query_rewrites"] == [{"turns": 2, "search_written": 1, "calc_written": 0, "search_dropped": 1,
-                                      "calc_dropped": 1, "no_llm": 1}]
+                                      "calc_dropped": 1, "search_flagged": 0, "no_llm": 1}]
     assert got["query_drop_reasons"] == [{"stage": "calc", "reason": "year", "n": 1},
                                          {"stage": "search", "reason": "region", "n": 1}]
     assert _num(got["rewritten_input_outcomes"]) == [

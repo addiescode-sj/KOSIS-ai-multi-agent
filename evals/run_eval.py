@@ -128,7 +128,7 @@ def stat_policy_record(env) -> dict | None:
     unset, else the switches and the planning model's name / server."""
     names = ("STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL", "STAT_PLAN_BASE_URL",
              "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE",
+             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE",
              "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE",
              "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N")
     record = {name.lower(): env.get(name) for name in names if env.get(name)}

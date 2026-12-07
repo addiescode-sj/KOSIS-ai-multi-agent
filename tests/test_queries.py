@@ -1,10 +1,11 @@
-"""T3-72 검색용 · 계산용 문장: 보존 검사(queries.broken)와 한 번 생성(queries.rewrite_queries).
+"""T3-72 검색용 문장: 보존 검사(queries.broken)와 한 번 생성(queries.rewrite_queries). T3-113: 계산용 문장은 없고,
+검사에 걸린 검색 문장도 쓴다(이유는 search_flagged에 기록, form만 버림).
 
 오프라인 테스트다. Qwen 판단은 정해 둔 QueriesStep을 돌려주는 가짜를 쓴다. 문장은 모두 이 테스트를 위해 새로 쓴 것이다
 (평가 골든 문장 아님). 확인하는 것:
 - 낱말은 바꿔도 되고, 숫자 · 연도 · 지역 · 조건 말은 지켜야 한다
 - 새 연도는 오늘 기준 상대 시점 말 · 두 자리 연도로 설명될 때만 허용된다. 비교 기준("작년 대비")은 바꾸면 안 된다
-- 두 문장은 따로 검사한다. 한쪽이 걸려도 다른 쪽은 쓴다
+- 검사에 걸려도 문장은 쓰고 이유만 남긴다(오타 지역 · 이어 묻기 · 상대 연도, 12/7 QA). 비었거나 여러 줄이면 버린다
 - 멀티턴: 직전 질문의 연도 · 숫자 · 지역은 가져와도 된다. 복합 질문: 지표 둘을 한 문장에 둔다
 """
 
@@ -17,15 +18,15 @@ from kosis_rag.parse.node import parse_query
 TODAY = date(2026, 11, 29)
 
 
-def check(text, source, kind="search", previous=None, years=None):
-    return broken(text, source, parse=parse_query, today=TODAY, kind=kind, previous=previous, years=years)
+def check(text, source, previous=None, years=None):
+    return broken(text, source, parse=parse_query, today=TODAY, previous=previous, years=years)
 
 
 class FakeJudge:
     def __init__(self, step):
         self.step, self.seen = step, []
 
-    def rewrite_queries(self, question, today, previous=None):
+    def rewrite_queries(self, question, today, previous=None, parts=False):
         self.seen.append((question, today, previous))
         if isinstance(self.step, Exception):
             raise self.step
@@ -60,7 +61,6 @@ def test_an_open_comparison_is_written_as_since_the_year_not_with_a_made_up_end_
     지어 넣으면 버린다. 실전 2는 'X년 이후'를 시작 X · 끝 없음으로 읽는다(원문은 시작 = 끝 = X로 읽음)."""
     source = "2010년에 비해 부산 사망자 수 얼마나 늘었어?"
     assert check("2010년 이후 부산 사망자 수", source) is None
-    assert check("2010년 이후 부산 사망자 수는 얼마나 늘었나요?", source, kind="calc") is None
     assert check("2010년 2026년 부산 사망자 수", source) == "year"
     since, said = parse_query("2010년 이후 부산 사망자 수"), parse_query(source)
     assert (since.period_start, since.period_end) == ("2010", None)
@@ -77,7 +77,6 @@ def test_a_year_moved_from_the_previous_question_passes_only_with_a_basis_found_
     good = [YearBasis(year=2006, base="2005년생", phrase="한 살 어린")]
     assert check(text, source, previous=previous) == "year"  # 근거 없음
     assert check(text, source, previous=previous, years=good) is None
-    assert check("2006년생 출생아 수는 몇 명인가요?", source, kind="calc", previous=previous, years=good) is None
     made_up = [YearBasis(year=2006, base="2001년생", phrase="한 살 어린")]  # 기준 연도가 어디에도 없음
     off_question = [YearBasis(year=2006, base="2005년생", phrase="두 살 많은")]  # 질문에 없는 말
     no_year = [YearBasis(year=2006, base="애들", phrase="한 살 어린")]  # 기준에 연도가 없음
@@ -89,12 +88,12 @@ def test_a_year_moved_from_the_previous_question_passes_only_with_a_basis_found_
 def test_the_rewrite_passes_the_stated_bases_to_the_check():
     from kosis_agent.graph.react import YearBasis
 
-    step = QueriesStep(thought="", search_query="2017년 대구 혼인 건수", calc_query=None,
+    step = QueriesStep(thought="", search_query="2017년 대구 혼인 건수",
                        years=[{"year": 2017, "base": "2015년", "phrase": "2년 뒤"}, {"year": "x"}])
     assert step.years == [YearBasis(year=2017, base="2015년", phrase="2년 뒤")]  # 형식이 틀린 근거만 빠진다
     got = rewrite_queries("그 2년 뒤는?", judge=FakeJudge(step), parse=parse_query, today=TODAY,
                           previous="2015년 대구 혼인 건수")
-    assert got["search_query"] == "2017년 대구 혼인 건수" and got["search_dropped"] is None
+    assert got["search_query"] == "2017년 대구 혼인 건수" and got["search_flagged"] is None
 
 
 def test_the_rewrite_prompt_says_an_open_comparison_becomes_since_the_year():
@@ -107,11 +106,12 @@ def test_the_rewrite_prompt_says_an_open_comparison_becomes_since_the_year():
 
         def _ask(self, model, task, human):
             self.task = task
-            return model(thought="", search_query=None, calc_query=None)
+            return model(thought="", search_query=None)
 
     judge = Capture()
     judge.rewrite_queries("2010년에 비해 부산 사망자 수 얼마나 늘었어?", TODAY)
     assert "X년 이후" in judge.task and "2010년 이후 부산 사망자 수" in judge.task
+    assert "calc_query" not in judge.task  # T3-113: 계산용 문장은 만들지 않는다
 
 
 def test_the_year_before_last_is_not_read_as_last_year_compared():
@@ -140,15 +140,6 @@ def test_the_region_set_is_kept():
     assert check("2020년 서울 부산 출생아 수", "2020년 서울 출생아 수") == "region"
 
 
-def test_condition_words_are_kept_in_the_calc_query_only():
-    source = "2020년 서울을 제외한 여자 65세 이상 인구"
-    assert check("2020년 서울 여자 65세 이상 인구", source, kind="calc") == "condition"  # 제외가 빠짐
-    assert check("2020년 서울을 제외한 65세 이상 인구", source, kind="calc") == "condition"  # 여자가 빠짐
-    assert check("2020년 서울을 제외한 여자 65세 인구", source, kind="calc") == "condition"  # 이상이 빠짐
-    assert check("2020년 서울 제외 여성 65세 이상 인구", source, kind="calc") is None
-    assert check("2020년 서울 여자 65세 인구", source, kind="search") is None  # 검색용은 조건 말을 보지 않는다
-
-
 def test_an_empty_multi_line_or_bloated_sentence_is_dropped():
     assert check("  ", "서울 인구") == "form"
     assert check("서울 인구\n부산 인구", "서울 인구") == "form"
@@ -166,37 +157,49 @@ def test_a_follow_up_may_take_year_number_and_region_from_the_previous_question(
 def test_a_compound_question_keeps_both_measures_in_one_sentence():
     source = "2022년 서울 혼인 건수가 이혼 건수의 몇 배야?"
     assert check("2022년 서울 혼인 건수 이혼 건수", source) is None
-    assert check("2022년 서울 혼인 건수는 이혼 건수의 몇 배인가요?", source, kind="calc") is None
 
 
-def test_the_two_sentences_are_checked_separately():
-    judge = FakeJudge(QueriesStep(thought="작년=2025", search_query="2025년 서울 출생아 수",
-                                  calc_query="2024년 서울 출생아 수는 몇 명인가요?"))
-    out = rewrite_queries("작년 서울에서 태어난 아기 수", judge=judge, parse=parse_query, today=TODAY)
-    assert out["search_query"] == "2025년 서울 출생아 수" and out["search_dropped"] is None
-    assert out["calc_query"] is None and out["calc_dropped"] == "year"
-    assert out["by"] == "llm" and judge.seen == [("작년 서울에서 태어난 아기 수", TODAY, None)]
+def run(search_query, question, previous=None):
+    judge = FakeJudge(QueriesStep(thought="", search_query=search_query))
+    return rewrite_queries(question, judge=judge, parse=parse_query, today=TODAY, previous=previous)
+
+
+def test_a_flagged_sentence_is_used_and_its_reason_recorded():
+    """T3-113 (12/7 QA): 검사가 '새 조건'으로 보던 재작성도 검색에 쓴다. 문장은 이 테스트를 위해 지은 것이다."""
+    typo = run("2023년 부산 출생아 수", "2023년 붓산 출생아 수 알려줘")  # 오타 지역: 원문 파싱이 지역을 못 읽음
+    assert typo["search_query"] == "2023년 부산 출생아 수" and typo["search_flagged"] == "region"
+    follow = run("2021년 대전 혼인 건수", "그럼 그 지역에서 혼인 건수는?")  # 이월 표시 없이 직전 지역을 가져옴
+    assert follow["search_query"] == "2021년 대전 혼인 건수" and follow["search_flagged"] == "year"
+    compared = run("2025년 대비 서울 출생아 수 증감", "작년 대비 서울 출생아 수 증감")  # 비교 기준 상대 연도
+    assert compared["search_query"] == "2025년 대비 서울 출생아 수 증감" and compared["search_flagged"] == "year"
+    clean = run("2025년 서울 출생아 수", "작년 서울에서 태어난 아기 수")
+    assert clean["search_query"] == "2025년 서울 출생아 수" and clean["search_flagged"] is None
+    assert "calc_query" not in clean and "search_dropped" not in clean
+
+
+def test_a_broken_form_is_still_dropped():
+    out = run("서울 인구\n부산 인구", "서울 인구 알려줘")
+    assert out["search_query"] is None and out["search_flagged"] == "form"
 
 
 def test_null_or_the_same_sentence_keeps_the_original():
-    judge = FakeJudge(QueriesStep(thought="그대로", search_query=None, calc_query="2015년 경기도 여자 미혼 인구"))
-    out = rewrite_queries("2015년 경기도 여자 미혼 인구", judge=judge, parse=parse_query, today=TODAY)
-    assert out["search_query"] is None and out["calc_query"] is None
-    assert out["search_dropped"] is None and out["calc_dropped"] is None
+    for written in (None, "2015년 경기도 여자 미혼 인구"):
+        out = run(written, "2015년 경기도 여자 미혼 인구")
+        assert out["search_query"] is None and out["search_flagged"] is None
 
 
 def test_no_judge_or_a_judge_failure_keeps_the_original():
     for judge in (None, FakeJudge(RuntimeError("server down"))):
         out = rewrite_queries("서울 인구", judge=judge, parse=parse_query, today=TODAY)
-        assert out["search_query"] is None and out["calc_query"] is None and out["by"] == "none"
+        assert out["search_query"] is None and out["search_flagged"] is None and out["by"] == "none"
 
 
 def test_the_previous_question_reaches_the_judge():
-    judge = FakeJudge(QueriesStep(thought="이어 묻는 말", search_query="2020년 부산 65세 이상 인구", calc_query=None))
+    judge = FakeJudge(QueriesStep(thought="이어 묻는 말", search_query="2020년 부산 65세 이상 인구"))
     out = rewrite_queries("부산은?", judge=judge, parse=parse_query, today=TODAY, previous="2020년 서울 65세 이상 인구")
     assert out["search_query"] == "2020년 부산 65세 이상 인구" and judge.seen[0][2] == "2020년 서울 65세 이상 인구"
 
 
 def test_a_blank_or_null_string_from_the_model_is_read_as_null():
-    step = parse_step('{"thought": "그대로", "search_query": "null", "calc_query": ""}', QueriesStep)
-    assert step.search_query is None and step.calc_query is None
+    step = parse_step('{"thought": "그대로", "search_query": "null", "calc_query": "2020년 인구"}', QueriesStep)
+    assert step.search_query is None and not hasattr(step, "calc_query")  # 옛 키를 내도 판단은 버리지 않는다

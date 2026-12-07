@@ -31,12 +31,16 @@ def test_parts_kept_when_nothing_new():
         ["2022년 서울 초등학교 수", "2022년 서울 중학교 수"], None)
 
 
-def test_parts_dropped_together():
+def test_parts_dropped_together_only_when_broken_and_flagged_otherwise():
+    """T3-113: 개수가 맞지 않거나 한 문장이라도 망가졌으면(form) 전부 버린다. year · region 검사는 기록만 하고 쓴다."""
     assert parts(None) == (None, None)
     assert parts(["2022년 서울 초등학교 수"]) == (None, "count")
     assert parts(["2022년 서울 초등학교 수"] * 2) == (None, "count")  # 같은 문장은 하나로 센다
-    assert parts(["2021년 서울 초등학교 수", "2022년 서울 중학교 수"]) == (None, "year")
-    assert parts(["2022년 부산 초등학교 수", "2022년 서울 중학교 수"]) == (None, "region")
+    assert parts(["2022년 서울 초등학교 수", "서울\n중학교 수"]) == (None, "form")
+    flagged = ["2021년 서울 초등학교 수", "2022년 서울 중학교 수"]
+    assert parts(flagged) == (flagged, "year")
+    flagged = ["2022년 부산 초등학교 수", "2022년 서울 중학교 수"]
+    assert parts(flagged) == (flagged, "region")
 
 
 class FakeJudge:
@@ -49,13 +53,13 @@ class FakeJudge:
 
 
 def test_rewrite_queries_adds_parts_only_when_asked():
-    step = QueriesPartsStep(thought="t", search_query=SOURCE, calc_query=SOURCE,
+    step = QueriesPartsStep(thought="t", search_query=SOURCE,
                             search_parts=["2022년 서울 초등학교 수", "2022년 서울 중학교 수"])
     judge = FakeJudge(step)
     got = rewrite_queries(SOURCE, judge=judge, parse=parse_query, today=TODAY, parts=True)
-    assert got["search_parts"] == step.search_parts and got["parts_dropped"] is None
+    assert got["search_parts"] == step.search_parts and got["parts_flagged"] is None
     assert judge.seen == [{"parts": True}]
-    plain = FakeJudge(QueriesStep(thought="t", search_query=SOURCE, calc_query=SOURCE))
+    plain = FakeJudge(QueriesStep(thought="t", search_query=SOURCE))
     got = rewrite_queries(SOURCE, judge=plain, parse=parse_query, today=TODAY)
     assert "search_parts" not in got and plain.seen == [{}]
 
