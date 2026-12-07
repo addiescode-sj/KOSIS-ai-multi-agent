@@ -26,7 +26,9 @@ then reads os.environ. In the container compose passes the same file as `env_fil
     HQ_BUILD HQ_WEIGHT HQ_BM25                      reverse HyDE question index (empty HQ_BUILD = off)
     BM25_WEIGHT                                     RRF weight of the BM25 list (default 1 = phase 2 default; 0 = dense order only, T3-23)
     HCX_API_KEY HCX_THINKING OPENAI_API_KEY         stage 2 keys (clova / hcx: HCX_API_KEY, gpt: OPENAI_API_KEY)
-    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | mock), seconds before a retry
+    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | light | mock), seconds before a retry
+                                                    (T3-115 light = the answer sentence on the light Qwen AGENT_MODEL / AGENT_BASE_URL,
+                                                    thinking off; needs STAT_PLAN_MODEL so planning stays on its model)
     STAT_CONFIDENCE STAT_FALLBACK STAT_PLAN_LAYOUT STAT_PLAN_MODEL    T1-34: phase 1 plan policy (stat_policy below; unset = as before)
     STAT_GROUP_SUM STAT_FILL_LOG                    T3-79: the same policy, sums of a group of ages and the fill step
                                                     (unset = as before)
@@ -167,8 +169,24 @@ OPENAI_STAT = {"openai": ("gpt-4o-mini", "OPENAI_API_KEY", None),
 def stat_llm() -> StatLLMConfig:
     """The phase 1 model, HCX-DASH-002 by default (STAT_PROVIDER hcx, HCX_API_KEY). Keys are SecretStr (never in repr,
     logs or dumps); mock needs none and keeps that model name, as the phase 1 mock baseline (s0-mock-c) recorded it.
-    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28)."""
+    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28).
+    light (T3-115): the light Qwen of AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY (no key = STAGE2_API_KEY, the same
+    vLLM key), thinking off. This model writes the answer sentence (and the legacy chatbot, STAT_FALLBACK=chatbot); the
+    planning steps keep STAT_PLAN_MODEL, which light requires (without it planning would move to the light model too)."""
     provider = (_env("STAT_PROVIDER") or "hcx").strip().lower()
+    if provider == "light":
+        from kosis_agent.services.openai_stat import LIGHT_PROVIDER, register
+
+        model, base_url = _env("AGENT_MODEL"), _env("AGENT_BASE_URL")
+        if not model or not base_url:
+            raise ValueError("STAT_PROVIDER=light needs AGENT_MODEL and AGENT_BASE_URL (the light Qwen server)")
+        if not (_env("STAT_PLAN_MODEL") or "").strip():
+            raise ValueError("STAT_PROVIDER=light needs STAT_PLAN_MODEL (e.g. stage2): planning must not move to the light model")
+        register()
+        key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"
+        # STAT_MODEL is not read here: a server that names HCX-DASH-002 there would send that name to the Qwen server
+        return StatLLMConfig(api_key=SecretStr(key), model=model, provider=LIGHT_PROVIDER,
+                             base_url=base_url)
     if provider in OPENAI_STAT:
         from kosis_agent.services.openai_stat import PROVIDER, register
 

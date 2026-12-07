@@ -71,6 +71,31 @@ def test_phase1_mock_needs_no_key(env):
     assert llm.model == "HCX-DASH-002"  # as the mock baseline run recorded it
 
 
+def test_phase1_light_writes_the_sentence_on_the_light_qwen_with_thinking_off(env):
+    """T3-115: STAT_PROVIDER=light = the light Qwen (AGENT_*) for the answer sentence, thinking off on every request;
+    planning must keep its own model (STAT_PLAN_MODEL), so light without it is an error."""
+    from kosis_agent.services.openai_stat import LIGHT_PROVIDER, OpenAILightClient
+
+    for name in ("AGENT_MODEL", "AGENT_BASE_URL", "AGENT_API_KEY"):
+        env.delenv(name, raising=False)
+    env.setenv("STAT_PROVIDER", "light")
+    with pytest.raises(ValueError, match="AGENT_MODEL"):
+        config.stat_llm()
+    env.setenv("AGENT_MODEL", "qwen3-8b")
+    env.setenv("AGENT_BASE_URL", "http://10.0.0.9:8004/v1")
+    with pytest.raises(ValueError, match="STAT_PLAN_MODEL"):
+        config.stat_llm()
+    env.setenv("STAT_PLAN_MODEL", "stage2")
+    env.setenv("STAGE2_API_KEY", "vllm-key")
+    env.setenv("STAT_MODEL", "HCX-DASH-002")  # 12/7 review: an HCX model name left set must not reach the Qwen server
+    llm = config.stat_llm()
+    assert (llm.provider, llm.model, llm.base_url) == (LIGHT_PROVIDER, "qwen3-8b", "http://10.0.0.9:8004/v1")
+    assert llm.api_key.get_secret_value() == "vllm-key"  # no AGENT_API_KEY: the same vLLM key
+    client = OpenAILightClient(llm)
+    thinking = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    assert client.extra == thinking and client.limited(200).extra == thinking
+
+
 def test_multiturn_reader_and_judge_default_to_the_27b(env, monkeypatch):
     """T3-95: the follow-up reader (llm mode, no rules first), the multi-query splitter and the understand judge all run
     on the stage 2 server's 27B with thinking off; AGENT_MODEL / AGENT_BASE_URL (the old 8B judge) are ignored."""
