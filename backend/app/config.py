@@ -51,8 +51,13 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     question, and a code a table lacks comes back with its nearest names (off | on)
     STAT_CONF_GATE                                  T3-100 G0: phase 1 doubts a rules' plan that leaves out a word only labels
                                                     hold, or reads a rate of one group of ages as a multiple (off | on, default off)
-    STAT_PLAN_SHAPE                                 T3-95: phase 1 checks the shape of a plan's answer against the question
-                                                    (ranking category, comparison, difference, share; off | on, default off)
+    STAT_PLAN_CHECK                                 T3-112: phase 1 checks every computed answer by one model call (question,
+                                                    rewrite, plan, facts, the table's names) and, when it fails, plans it
+                                                    once more by the model (off | shadow | on, default off; passed only
+                                                    when not off: the phase 1 pin needs PlanPolicy.plan_check)
+    STAT_TABLE_REWRITE                              T3-104/T3-112: phase 1 rewrites a one-table question in the table's names
+                                                    (off | on | slot | both: only what the rules left unresolved | always:
+                                                    every question; passed only when not off)
     STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
     AGENT_REGION_CHECK                              T3-109 S1: after phase 1 answers, code compares the asked 시도 with the
@@ -224,6 +229,11 @@ def stat_today() -> date | None:
         raise ValueError(f"STAT_TODAY must be YYYY-MM-DD, today or empty, not {value!r}") from None
 
 
+def _unless_off(field: str, value: str) -> dict:
+    """T3-112: {field: value} when the switch is set, {} at its default "off" (an older phase 1 pin has no such field)."""
+    return {} if value == "off" else {field: value}
+
+
 def stat_policy() -> PlanPolicy | None:
     """T1-34: how phase 1 chooses a question's plan (kosis_chat PlanPolicy), from STAT_CONFIDENCE (off | note | model),
     STAT_FALLBACK (chatbot | refuse), STAT_PLAN_LAYOUT (v1 | v2) and STAT_PLAN_MODEL (stat_plan_llm); T3-79:
@@ -248,7 +258,6 @@ def stat_policy() -> PlanPolicy | None:
                         ask_kind=_choice("STAT_ASK_KIND", "off", ("off", "label", "full")),
                         json_plan=_choice("STAT_JSON_PLAN", "off", ("off", "shadow", "fallback", "first")),
                         json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")),
-                        plan_shape=_choice("STAT_PLAN_SHAPE", "off", switch),
                         conf_gate=_choice("STAT_CONF_GATE", "off", switch),
                         multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
                         multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
@@ -259,7 +268,11 @@ def stat_policy() -> PlanPolicy | None:
                         # T3-109 S2b: only when on, so a phase 1 pin without PlanPolicy.rank_n still loads when off
                         **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}),
                         # T3-110 R5: only when on, so a phase 1 pin without PlanPolicy.unit_label still loads when off
-                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}))
+                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}),
+                        # T3-112: only when not off, so a phase 1 pin without them still loads when off
+                        **_unless_off("plan_check", _choice("STAT_PLAN_CHECK", "off", ("off", "shadow", "on"))),
+                        **_unless_off("table_rewrite", _choice("STAT_TABLE_REWRITE", "off",
+                                                               ("off", "on", "slot", "both", "always"))))
     return None if policy == PlanPolicy() else policy
 
 
