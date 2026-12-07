@@ -71,7 +71,7 @@ from langgraph.graph import END, START, StateGraph
 from kosis_agent.graph import coverage
 from kosis_agent.graph.answer_checks import calc_refused
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
-from kosis_agent.graph.followup import RegionsOf
+from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, unclear_place
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
@@ -255,8 +255,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         resolved = state.get("resolved_question") or question
         follows = bool(state.get("carried_over") or state.get("reused_table")
                        or (resolved != question and not state.get("rewritten")))
-        source = resolved if state.get("rewritten") else question
-        previous = state.get("active_question") if follows else None
+        source = resolved if state.get("rewritten") or state.get("placed") else question
+        # T3-110: "거기"를 시도로 바꾼 문장은 혼자 선 질문이라 직전 질문을 넘기지 않는다(넘기면 "가장 많은 시도"로 되돌림, M2-3)
+        previous = state.get("active_question") if follows and not state.get("placed") else None
         got = call_tool(rewrite_queries, {"question": source, "previous_question": previous}, config).artifact
         search_query = got["search_query"] if rewrite_mode in ("search", "both") else None
         calc_question = got["calc_query"] if rewrite_mode in ("calc", "both") else None
@@ -279,7 +280,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         분류는 classify_question 툴이 한다(T3-70). 노드는 툴 결과를 이번 턴 상태에 옮긴다."""
         question = state["messages"][-1].content
         fresh = {"question": question, "resolved_question": question, "interpreted_by": "none", "reused_table": False,
-                 "carried_over": False, "fallback_searched": False, "relation": "new", "chart_requested": chart_request(question)[0],
+                 "carried_over": False, "placed": False, "fallback_searched": False, "relation": "new", "chart_requested": chart_request(question)[0],
                  "chart_type": chart_request(question)[1], "chart_only": False, "chart_note": None, "attempts": [],
                  "stat": None, "table_key": None, "chart": None, "outcome": None, "degraded": False,
                  "sub_questions": [], "combine_op": None, "split_by": None, "sub_results": None, "combined": None,
@@ -295,12 +296,29 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             ahead = {**config, "metadata": {**(config.get("metadata") or {}), PREFETCH: True}}
             search_steps.prefetch(question, config,
                                   lambda: call_tool(retrieve_candidates, {"question": question}, ahead).artifact)
-        args = {"question": question, "previous_question": state.get("active_question"),
+        # T3-110 R3: "거기"가 직전 답의 시도를 가리키면 그 시도로 바꾼 문장을 판단에 넘긴다(state의 question은 원문 그대로)
+        placed = fill_place(question, state.get("active_place"), parse) if state.get("active_question") else None
+        new_measure = False
+        if placed:  # 직전 연도를 잇고, 지표가 바뀌었는지 본다 (M2-3)
+            placed, new_measure = place_follow(placed, state.get("active_question"), parse)
+        args = {"question": placed or question, "previous_question": state.get("active_question"),
                 "previous_table": state.get("active_table"), "pending_question": pending,
                 "previous_multi": bool(state.get("active_multi", False))}
         if joint and (topic := topic_of(state)):  # T3-108: 이번 주제 질문들 + 직전 결과(이번 턴 상태를 비우기 전 값)
             args.update(history=topic, previous_outcome=state.get("outcome"))
         decided = call_tool(classify_question, args, config).artifact
+        if placed:
+            note = {"step": "context", "action": "place", "by": "rule", "thought": f"가리키는 곳 = 직전 답의 시도 → {placed}"}
+            decided = {**decided, "trace": [note, *decided.get("trace", [])]}
+            if decided.get("resolved_question") == placed:  # 바꾼 문장이 그대로 쓰였으면 원문과 달라진 이어 묻기다
+                decided |= {"carried_over": True, "relation": "follow_up", "placed": True}
+            if new_measure and decided.get("reused_table"):  # 지표가 바뀌었으면 직전 표가 아니라 새로 찾는다
+                decided |= {"reused_table": False}
+        elif state.get("active_question") and unclear_place(question, state.get("active_place"), parse):
+            # T3-110: "거기"가 가리킬 시도가 하나로 정해지지 않으면 판단과 관계없이 되묻는다(직전 표 재사용·전국 답 금지)
+            note = {"step": "context", "action": "clarify", "by": "rule", "thought": "가리키는 곳이 하나로 정해지지 않음 → 되묻기"}
+            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False,
+                       "trace": [*decided.get("trace", []), note]}
         return {**fresh, **decided}
 
     def after_understand(state: AgentState) -> str:
@@ -431,11 +449,12 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         return next((k for k in candidate_keys(state["search"]) if k not in tried), None)
 
     def ask(question: str, key: str, config: RunnableConfig, keys: list[str] | None = None, *,
-            retry: bool = False) -> StatOutput:
+            retry: bool = False, asked: str | None = None) -> StatOutput:
         """summarize_stat 툴 한 번: 질문 + 표 키 + 그 질문을 실전 2 규칙으로 읽은 조건 4개.
         keys(T3-61)가 있으면 표 여러 개를 함께 넘긴다(첫 표 = key). 없으면 인자는 예전과 같다.
         부르기 직전에 `reading` 이벤트(읽을 표 이름 + 읽은 조건, T3-105)를 낸다. 실전 1을 부르는 곳은 여기 한 곳이라
-        단일·다중 표·분해·직전 표 재사용·재시도 턴이 모두 이 이벤트를 낸다. retry = 이 턴에서 다른 표로 다시 묻는 중."""
+        단일·다중 표·분해·직전 표 재사용·재시도 턴이 모두 이 이벤트를 낸다. retry = 이 턴에서 다른 표로 다시 묻는 중.
+        asked = 계산용 문장(T3-72)으로 물을 때 사용자 쪽 문장(해석된 질문). 툴이 입력 초과 재시도에 쓴다(T3-110)."""
         parsed = parse(question)
         if writer := stream_writer():
             writer(("reading", reading_event(keys or [key], parsed, retry=retry)))
@@ -443,6 +462,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 **{field: getattr(parsed, field) for field in CONDITION_FIELDS}}
         if keys:
             args["table_keys"] = keys
+        if asked and asked != question:
+            args["asked_question"] = asked
         return call_tool(summarize_stat, args, config).artifact
 
     def multi_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -464,7 +485,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
             # 이어 묻기 원문("2020년은?")에는 연도·지표가 빠져 있으므로 understand가 정한 문장으로 묻는다 (T3-101).
             # 계산용 재작성 문장(T3-72, AGENT_REWRITE calc·both)이 있으면 단일 경로(statistics)처럼 그 문장으로 묻는다
-            stat = ask(state.get("calc_question") or state.get("resolved_question") or state["question"], keys[0], config)
+            stat = ask(state.get("calc_question") or state.get("resolved_question") or state["question"], keys[0], config,
+                       asked=state.get("resolved_question") or state["question"])
             answer = stat.answer
             return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0],
                     "attempts": [{"key": keys[0], "outcome": answer.outcome,
@@ -475,7 +497,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
             # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
             whole = state.get("calc_question") or state.get("resolved_question") or state["question"]  # T3-72 계산용 문장 우선
-            stat = ask(whole, keys[0], config, keys=keys)
+            stat = ask(whole, keys[0], config, keys=keys, asked=state.get("resolved_question") or state["question"])
             answer = stat.answer
             attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
                              "reason": answer.refusal.reason if answer.refusal else None})
@@ -539,6 +561,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         state = {**state, **made}
         key = next_table(state)
         question = state.get("calc_question") or state.get("resolved_question") or state["question"]
+        asked = state.get("resolved_question") or state["question"]  # T3-110: 사용자 쪽 문장 (입력 초과 재시도)
         attempts = list(state["attempts"])
         # T3-61: 새 검색의 첫 시도이고 2차가 "함께 읽어야 할 표"를 냈으면 그 표들을 한 번에 묻는다.
         # 멀티 답이 답함이 아니면 지금 경로(첫 표 하나)로 다시 묻는다: 한 표 경로보다 나빠지지 않게.
@@ -550,7 +573,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if not together and first:
             together = state.get("operand_keys") or []
         if together:
-            stat = ask(question, together[0], config, keys=together)
+            stat = ask(question, together[0], config, keys=together, asked=asked)
             answer = stat.answer
             reason = answer.refusal.reason if answer.refusal else None
             attempts.append({"key": "+".join(together), "outcome": answer.outcome, "reason": reason})
@@ -558,7 +581,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             if answer.outcome == "answered" or calc_refused(answer):
                 return {**made, "attempts": attempts, "stat": stat, "table_key": together[0],
                         "trace": step(state, "answer", answer.outcome, "phase1", "together " + "+".join(together))}
-        stat = ask(question, key, config, retry=bool(attempts))
+        stat = ask(question, key, config, retry=bool(attempts), asked=asked)
         answer = stat.answer
         reason = answer.refusal.reason if answer.refusal else None
         attempts = [*attempts, {"key": key, "outcome": answer.outcome, "reason": reason}]
@@ -637,7 +660,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             update = {"outcome": outcome, "messages": [AIMessage("\n\n".join(parts))]}
             if stat is not None:
                 update.update(active_table=state["table_key"], active_question=state["resolved_question"],
-                              active_chart=stat.chart, active_multi=bool(state.get("multi_answered")))
+                              active_chart=stat.chart, active_multi=bool(state.get("multi_answered")), active_place=None)
             return update
         if state["chart_only"]:  # 차트만 다시 그린 턴: 대화 상태(표·질문·차트)는 그대로 둔다
             if state.get("chart") is None:
@@ -650,7 +673,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # 질문은 다음 턴 이어 묻기("그럼 2020년부터는?")의 문맥으로 남기고, 표는 비운다: 거절 뒤에 더 오래된 성공 턴의
             # 표·차트로 암묵적으로 되돌아가지 않게 한다. 그 표를 다시 쓰려면 새로 검색한다
             forget = {"active_question": state.get("resolved_question") or state["question"], "active_table": None,
-                      "active_chart": None, "active_multi": False}
+                      "active_chart": None, "active_multi": False, "active_place": None}
             if out.route == "refuse":
                 return {**forget, "outcome": "refused", "messages": [AIMessage(out.refusal_text or "")]}
             return {**forget, "outcome": "failed", "messages": [AIMessage(NO_TABLE_TEXT)]}
@@ -658,6 +681,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "active_question": state.get("resolved_question") or state["question"],
                 "active_chart": stat.chart if stat.chart is not None else None,
                 "active_multi": bool(state.get("multi_answered")),
+                "active_place": answer_place([f.model_dump() for f in stat.answer.result.facts],
+                                              state.get("key_fact_id"),
+                                              [p.fact_id for p in stat.answer.parts if getattr(p, "fact_id", None)]),
                 "messages": [AIMessage(state.get("answer_text") or stat.answer.text)]}
 
     def finalize_and_remember(state: AgentState, config: RunnableConfig) -> dict:
