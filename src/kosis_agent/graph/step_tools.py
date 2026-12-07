@@ -16,7 +16,9 @@ T3-03까지는 이 단계들이 "툴로 만들면 agent 채점이 extra_call로 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from langchain_core.tools import BaseTool, tool
@@ -53,6 +55,46 @@ def new_question_after_clarify(pending: str, reply: str, parse: Callable[[str], 
     if before.measures or before.regions or before.period_start or before.period_end or before.dimensions:
         return False
     return bool(now.measures and (now.regions or now.period_start or now.period_end))
+
+
+def typo_region(got: UnderstandStep, question: str, parse: Callable[[str], ParsedQuery]) -> dict | None:
+    """T3-114: 27B가 지역 오타로 본 되묻기를 코드가 확인한다. 셋 다 맞을 때만 {"unclear", "guess"}, 아니면 None.
+    (1) unclear_region이 질문에 글자 그대로 있다 (2) 실전 2 파서가 그 말을 지역으로 읽지 못한다(정상 지역을 오타로 몰지 않음)
+    (3) region_guess는 파서가 지역으로 읽는 이름이다. 오타를 코드가 고치지 않는다 — 사용자에게 되묻는다."""
+    unclear, guess = got.unclear_region, got.region_guess
+    if got.action != "clarify" or not unclear or not guess or unclear not in question:
+        return None
+    guessed = parse(guess).regions
+    if len(unclear) < 2 or parse(unclear).regions or not guessed:
+        return None
+    if set(guessed) <= set(parse(question).regions):
+        return None  # 짐작한 지역이 질문에 이미 바르게 있음("광주"의 "주"를 짚은 경우)
+
+    return {"unclear": unclear, "guess": guess}
+
+
+def region_clarify_text(unclear: str, guess: str | None) -> str:
+    """지역 오타 되묻기 문장(코드 고정, T3-114)."""
+    if guess:
+        return f"'{unclear}'은(는) {guess}을(를) 말씀하신 건가요? 맞으면 '네', 아니면 지역 이름을 알려 주세요."
+    return f"'{unclear}'은(는) 어느 지역인지 알려 주세요."
+
+
+YES = re.compile(r"^\s*(?:네|넵|예|응|어|맞아요?|맞습니다|맞아|그래요?|ㅇㅇ)\s*[.!~ ]*$")
+
+
+def region_reply(pending: str, reply: str, region: dict, parse: Callable[[str], ParsedQuery]) -> str | None:
+    """지역 오타 되묻기의 답으로 고친 원 질문. "네" → 짐작한 이름, 지역 이름만 답함 → 그 이름. 그 밖의 답은 None
+    (지금의 되묻기 답 합치기로 간다)."""
+    unclear, guess = region.get("unclear"), region.get("guess")
+    if not unclear or unclear not in pending:
+        return None
+    if YES.match(reply) and guess:
+        return pending.replace(unclear, guess)
+    got = parse(reply)
+    if got.regions and not got.measures and not (got.period_start or got.period_end):
+        return pending.replace(unclear, ", ".join(got.regions))
+    return None
 
 
 def same_text(a: str, b: str) -> bool:
@@ -101,11 +143,31 @@ def joint_reading(got: TurnStep, question: str, *, asked: str, previous: str, so
 def classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
              regions_of: RegionsOf | None, splitter: SplitReader | None = None, previous_multi: bool = False,
-             history: list[str] | None = None, previous_result: str | None = None) -> dict:
-    """이번 턴의 분류에 relation(T3-108: new | follow_up | chart_only, 코드 최종 판정)을 더한다. 필드는 _classify."""
-    out = _classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
-                    interpreter=interpreter, llm=llm, regions_of=regions_of, splitter=splitter,
-                    previous_multi=previous_multi, history=history, previous_result=previous_result)
+             history: list[str] | None = None, previous_result: str | None = None, today: date | None = None,
+             pending_region: dict | None = None) -> dict:
+    """이번 턴의 분류에 relation(T3-108: new | follow_up | chart_only, 코드 최종 판정)을 더한다. 필드는 _classify.
+    pending_region = 직전 턴이 지역 오타로 되물었으면 {"unclear", "guess"}(T3-114)."""
+    kwargs = dict(judge=judge, parse=parse, interpreter=interpreter, llm=llm, regions_of=regions_of, splitter=splitter,
+                  previous_multi=previous_multi, history=history, previous_result=previous_result, today=today)
+    fixed = (region_reply(pending_question, question, pending_region, parse)
+             if pending_question and pending_region else None)
+    if fixed is not None:
+        # T3-114: 지역 오타 되묻기에 "네" · 지역 이름으로 답함 → 고친 원 질문을 처음 받은 질문처럼 다시 판단한다
+        out = _classify(fixed, previous_question, previous_table, None, **kwargs)
+        note = {"step": "understand", "action": "region_fixed", "by": "rule",
+                "thought": f"지역 되묻기 답 → '{pending_region['unclear']}'을(를) 바꾼 원 질문: {fixed}"}
+        out = {**out, "trace": [note, *out.get("trace", [])], "topic_entry": fixed}  # 주제 기록에 "네"가 아니라 고친 질문
+        if out.get("intent") == "search" and not (out.get("carried_over") or out.get("reused_table")
+                                                  or out.get("sub_questions")):
+            # 새 질문 검색: 원문("네")이 아니라 고친 문장으로 찾고 계산한다(되묻기 답을 합친 재작성 턴과 같은 자리)
+            out |= {"resolved_question": fixed, "rewritten": True,
+                    "rewrite_source": f"원래 질문: {pending_question}\n되묻기에 대한 답: {question}"}
+        elif out.get("intent") == "clarify" and not out.get("region_clarify"):
+            out |= {"clarify_question": fixed}  # 또 되물으면 원 질문은 고친 문장이다(finalize의 pending_clarify)
+        if out.get("rewritten") or out.get("intent") == "rewrite":
+            return {**out, "relation": "new"}
+        return {**out, "relation": relation_of(out, question)}
+    out = _classify(question, previous_question, previous_table, pending_question, **kwargs)
     if out.get("intent") == "rewrite" and str(out.get("rewrite_source") or "").startswith("원래 질문"):
         return {**out, "relation": "new"}
     return {**out, "relation": relation_of(out, question)}
@@ -114,7 +176,8 @@ def classify(question: str, previous_question: str | None, previous_table: str |
 def _classify(question: str, previous_question: str | None, previous_table: str | None, pending_question: str | None,
               *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
               regions_of: RegionsOf | None, splitter: SplitReader | None = None, previous_multi: bool = False,
-              history: list[str] | None = None, previous_result: str | None = None) -> dict:
+              history: list[str] | None = None, previous_result: str | None = None,
+              today: date | None = None) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
     previous_multi = 직전 답이 표가 다른 하위 질문들이었나(T3-101). 그러면 previous_question은 원 질문 전체이고,
     이어 묻기가 지표 둘을 이으면 여기서 다시 나눈다(멀티턴 해석, splitter). 새 질문의 분해는 plan_tables가 한다(T3-102).
@@ -133,15 +196,16 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
     got = None
     if history and previous_question and judge and not pending_question and interpreter == "llm":
         # T3-108 joint: 상대 연도는 코드가 직전 연도에서 계산해 넣는다(재검토 2 1번, context._llm_first와 같음)
-        asked = absolute_year(question, parse(previous_question)) or question
+        asked = absolute_year(question, parse(previous_question), today) or question
         turn = safe(lambda: judge.understand_turn(asked, history, previous_question, previous_result))
         if turn is not None:
             # 낱말을 빌려 올 수 있는 곳: 직전 확정 질문 + 최근 원문 2개(오래된 턴의 지표가 이번 지표를 대신하지 않게, Review 3)
             sources = " ".join([previous_question, *history[-2:]])
             joint_reading_ = joint_reading(turn, question, asked=asked, previous=previous_question, sources=sources,
                                            active_table=previous_table, parse=parse)
-            got = UnderstandStep(thought=turn.thought, action=turn.action, kind=turn.kind, missing=turn.missing)
-            if (got.action == "clarify" and turn.relation == "follow_up"
+            got = UnderstandStep(thought=turn.thought, action=turn.action, kind=turn.kind, missing=turn.missing,
+                                 unclear_region=turn.unclear_region, region_guess=turn.region_guess)
+            if (got.action == "clarify" and turn.relation == "follow_up" and not typo_region(got, question, parse)
                     and joint_reading_.resolved_question != question):
                 # 검사를 넘은 이어 묻기("그럼 남자만")는 지표가 없어도 되묻지 않는다(지금 코드 보정에 걸리지 않는 꼴)
                 got = got.model_copy(update={"action": "search", "thought": got.thought + " · 이어 묻기 → 검색"})
@@ -150,6 +214,11 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
         got = safe(lambda: judge.understand(question, previous_question)) if judge else None
     decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
     trace = [*([note] if note else []), {"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
+    if by == "llm" and (typo := typo_region(decided, question, parse)):
+        # T3-114: 지역 오타는 고치지 않고 되묻는다(코드가 확인한 것만). 아래 "지표가 있으면 검색" 보정보다 먼저 본다
+        trace.append({"step": "understand", "action": "clarify", "by": "rule",
+                      "thought": f"지역 오타 확인: '{typo['unclear']}' → {typo['guess']}?"})
+        return {"intent": "clarify", "missing": ["지역"], "region_clarify": {**typo, "question": question}, "trace": trace}
     if decided.action == "clarify" and (not decided.missing or parse(question).measures
                                         or len(leftover(question)) >= NEW_QUESTION_CHARS):
         # 되묻기는 무엇을 세는지 전혀 알 수 없는 짧은 말("통계 좀 보여줘", "그거 어때?")에만 남긴다. 빠진 슬롯을 말하지
@@ -180,7 +249,7 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
         reading = follow_up(question, previous_question, parse)
     if reading is None:
         reading = read_turn(question, active_table=previous_table, active_question=previous_question, parse=parse,
-                            mode=interpreter, llm=llm)
+                            mode=interpreter, llm=llm, today=today)
     if (reading.use_previous_table and not reading.chart_only
             and region_gap(reading.resolved_question, previous_table, parse, regions_of)):
         reading = reading.model_copy(update={"use_previous_table": False})  # 직전 표에 없는 시도: 새로 찾음
@@ -362,7 +431,7 @@ def make_pick_key_fact_tool(judge: Judge | None) -> BaseTool:
 
 
 def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], ParsedQuery],
-                              parts: bool = False) -> BaseTool:
+                              parts: bool = False, today: date | None = None) -> BaseTool:
     """T3-72 rewrite_queries 툴: 검색용 문장을 만든다(graph/queries.py). 결과와 artifact는 같은 dict다."""
     from kosis_agent.graph.queries import rewrite_queries as run  # queries가 react를 쓰므로 여기서 가져온다
 
@@ -372,9 +441,9 @@ def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], Parsed
         코드 검사가 걸린 이유를 search_flagged에 남긴다(문장이 비었거나 여러 줄이거나 지나치게 길면 "form"으로 버리고 원문을 쓴다).
         계산용 문장은 만들지 않는다(계산은 고른 표의 이름으로 다시 쓴다). previous_question은 이어 묻는 턴의 직전 질문이다."""
         if parts:  # T3-73: 지표별 검색 문장(search_parts)도 같이 만든다
-            out = run(question, judge=judge, parse=parse, previous=previous_question, parts=True)
+            out = run(question, judge=judge, parse=parse, previous=previous_question, parts=True, today=today)
         else:
-            out = run(question, judge=judge, parse=parse, previous=previous_question)
+            out = run(question, judge=judge, parse=parse, previous=previous_question, today=today)
         return out, out
 
     return rewrite_queries
@@ -384,7 +453,7 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
                     regions_of: RegionsOf | None, rewrite_llm: bool = True,
                     describe: Callable[[str], str] | None = None, split: bool = True,
-                    joint: bool = False) -> tuple[BaseTool, BaseTool, BaseTool, BaseTool]:
+                    joint: bool = False, today: date | None = None) -> tuple[BaseTool, BaseTool, BaseTool, BaseTool]:
     """(classify_question, rewrite_question, review_answer, plan_tables). 결과(content)와 artifact는 같은 dict다.
     joint = T3-108 이어 묻기를 행동 판단과 한 번에(AGENT_UNDERSTAND=joint). False면 history를 받아도 쓰지 않는다.
     describe = 표 키 → 표 계획 판단이 읽는 표 카드(None이면 키 그대로).
@@ -395,13 +464,15 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
     @tool("classify_question", response_format="content_and_artifact")
     def classify_question(question: str, previous_question: str | None = None, previous_table: str | None = None,
                           pending_question: str | None = None, previous_multi: bool = False,
-                          history: list[str] | None = None, previous_outcome: str | None = None) -> tuple[dict, dict]:
+                          history: list[str] | None = None, previous_outcome: str | None = None,
+                          pending_region: dict | None = None) -> tuple[dict, dict]:
         """사용자 질문을 분류한다: template(즉답: 통계와 무관) · clarify(되묻기: 무엇을 찾는지 모름, missing = 빠진 지표·지역·기간) ·
         search(검색. 다듬어야 검색 가능하면 rewrite). 직전 표를 다시 쓰는 턴(지시어·이월·차트만)인지도 정한다.
         표가 몇 개 필요한지(나눌지)는 정하지 않는다(plan_tables). relation은 이번 턴이 이전 질문들을 잇는가다(new · follow_up · chart_only).
         previous_question·previous_table은 직전 턴의 질문·표, pending_question은 직전 턴에 되물은 질문이다.
         previous_multi는 직전 답이 표가 다른 하위 질문들로 나뉘었는지다(그 이어 묻기는 여기서 다시 나눈다, T3-101).
-        history·previous_outcome은 이번 주제의 사용자 질문들(오래된 순)과 직전 턴 결과다(있으면 이어 묻기를 한 번에 판단, T3-108)."""
+        history·previous_outcome은 이번 주제의 사용자 질문들(오래된 순)과 직전 턴 결과다(있으면 이어 묻기를 한 번에 판단, T3-108).
+        pending_region은 직전 턴이 지역 오타로 되물었을 때의 {"unclear", "guess"}다(T3-114)."""
         result = None
         if history:
             table = (describe(previous_table) if describe else previous_table) if previous_table else None
@@ -409,7 +480,8 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
             result = " ".join(x for x in (previous_outcome or "", f"(표: {name})" if name else "") if x) or None
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
                        interpreter=interpreter, llm=llm, splitter=splitter, regions_of=regions_of,
-                       previous_multi=previous_multi, history=history if joint else None, previous_result=result)
+                       previous_multi=previous_multi, history=history if joint else None, previous_result=result,
+                       today=today, pending_region=pending_region)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")

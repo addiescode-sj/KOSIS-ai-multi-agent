@@ -55,6 +55,18 @@ def clarify_text(missing: list[str]) -> str:
 
 
 # ---------------------------------------------------------------- LLM 출력 계약
+# T3-114 지역 오타 되묻기: 모델은 낱말만 짚고, 정말 오타인지는 step_tools가 파서로 확인한다
+UNCLEAR_REGION = "지역 이름 자리에 실제 지역 이름이 아닌 말(오타로 보임)이 있을 때만: 질문에 쓰인 그 말 그대로. 아니면 null"
+REGION_GUESS = "unclear_region이 있을 때만: 가장 가까운 실제 시도·시군구 이름 하나. 모르면 null"
+
+
+def _name(value) -> str | None:
+    """빈 값 · "null" · 문자열 아닌 값은 None(판단 전체를 버리지 않는다)."""
+    if not isinstance(value, str) or value.strip().lower() in ("", "null", "none"):
+        return None
+    return value.strip()
+
+
 class UnderstandStep(BaseModel):
     thought: str = Field(description="판단 근거 한 줄")
     action: Literal["template", "clarify", "rewrite", "search"] = Field(
@@ -64,8 +76,11 @@ class UnderstandStep(BaseModel):
     kind: Literal["greeting", "not_statistics"] | None = Field(default=None, description="template일 때만: greeting 또는 not_statistics")
     missing: list[Slot] = Field(default_factory=list,
                                 description="clarify일 때 반드시 채운다: 질문에 없는 것만 지표, 지역, 기간 중에서")
+    unclear_region: str | None = Field(default=None, description=UNCLEAR_REGION)
+    region_guess: str | None = Field(default=None, description=REGION_GUESS)
 
     _missing = field_validator("missing", mode="before")(lambda cls, v: _slots(v))
+    _names = field_validator("unclear_region", "region_guess", mode="before")(lambda cls, v: _name(v))
 
 
 Relation = Literal["new", "follow_up", "chart_only"]
@@ -92,8 +107,11 @@ class TurnStep(BaseModel):
     use_previous_table: bool = Field(
         default=False, description="follow_up이고 직전 질문과 같은 지표를 지역·연도·분류만 바꿔 묻거나 '그 표'를 가리키면 true. 지표가 다르면 false")
     chart_type: ChartType | None = Field(default=None, description="차트를 요청했으면 bar, line, pie, stacked 중 하나. 아니면 null")
+    unclear_region: str | None = Field(default=None, description=UNCLEAR_REGION)
+    region_guess: str | None = Field(default=None, description=REGION_GUESS)
 
     _missing = field_validator("missing", mode="before")(lambda cls, v: _slots(v))
+    _names = field_validator("unclear_region", "region_guess", mode="before")(lambda cls, v: _name(v))
 
     @field_validator("kind", mode="before")
     @classmethod
@@ -137,6 +155,12 @@ UNDERSTAND_TASK = (
     "clarify는 '통계 좀 알려줘', '그거 어때?'처럼 무엇을 세는지 전혀 알 수 없을 때만 고른다. 애매하면 search를 고른다. "
     "missing은 질문에 정말 없는 것의 이름만 [\"지표\", \"지역\", \"기간\"] 중에서 목록으로 쓴다(설명 문장 금지). "
     "kind는 template일 때만 쓰고 아니면 null.\n"
+    "지역 오타: 지역 이름 자리에 실제 시도·시군구 이름이 아닌 말(오타로 보이는 말)이 있으면 고치지 말고 action은 clarify, "
+    "missing은 [\"지역\"], unclear_region에 질문에 쓰인 그 말을 글자 그대로, region_guess에 가장 가까운 실제 지역 이름 하나"
+    "(모르면 null)를 쓴다. 실제 지역 이름(서울·부산 같은 줄임말 포함)이나 지역이 아닌 낱말이면 이 규칙이 아니다. "
+    "이 규칙이 아니면 unclear_region과 region_guess는 null.\n"
+    "예: \"2022년 광쥬 혼인 건수\" → {\"thought\": \"'광쥬'는 실제 지역 이름이 아님\", \"action\": \"clarify\", \"kind\": null, "
+    "\"missing\": [\"지역\"], \"unclear_region\": \"광쥬\", \"region_guess\": \"광주광역시\"}\n"
     "예: \"2010년 경상남도 동남아 출신 결혼이민자 수\" → "
     "{\"thought\": \"지표(결혼이민자 수)·지역·기간이 있음\", \"action\": \"search\", \"kind\": null, \"missing\": []}\n"
     "예: \"통계 좀 보여줘\" → {\"thought\": \"무엇을 세는지 없음\", \"action\": \"clarify\", \"kind\": null, \"missing\": [\"지표\"]}\n"
@@ -306,6 +330,7 @@ def role() -> str:
             "색인에는 인구·출생·사망·혼인·가구·고용·물가·소득 등 국가 통계표가 있고, 장래인구추계처럼 먼 미래 연도"
             "(예: 2070년대)의 추계·전망 표와 시나리오(고위·중위·저위 등)도 있다. "
             "통계 용어·분류명이 낯설어도 오타나 없는 말로 보지 마라(KOSIS 표 이름·항목은 전문 용어가 많다). "
+            "지역 이름도 고쳐 쓰지 마라(지역 오타는 이해 단계가 사용자에게 되묻는다). "
             "숫자를 만들거나 질문에 없는 지역·연도·지표를 덧붙이지 마라. "
             "다른 말 없이 JSON 객체 한 줄로만 답하라. 키:\n")
 
@@ -361,17 +386,20 @@ class Judge:
             "공통 규칙:\n"
             "- 질문에 있는 숫자 · 연도 · 지역 · 조건은 하나도 빼지 않는다. 질문에 없는 숫자 · 연도 · 지역 · 조건 · 지표는 덧붙이지 않는다.\n"
             f"- 오늘 기준 상대 시점만 연도로 바꾼다: 올해 → {y}년, 작년·지난해 → {y - 1}년, 재작년 → {y - 2}년, 내년 → {y + 1}년, "
-            f"N년 전 → {y}에서 N을 뺀 연도. 두 자리 연도는 네 자리로 쓴다(95년 → 1995년, 05년 → 2005년).\n"
-            "- \"작년 대비\", \"전년 대비\"처럼 비교 기준으로 쓰인 말과 \"최근\", \"요즘\", \"지금까지\", \"현재까지\"는 "
+            f"(\"그\" 없는) N년 전 → {y}에서 N을 뺀 연도. 이어 묻는 말이어도 이 말들은 오늘 기준이다. "
+            "두 자리 연도는 네 자리로 쓴다(95년 → 1995년, 05년 → 2005년).\n"
+            "- \"작년 대비\", \"작년에 비해\", \"작년과 비교\", \"전년 대비\", \"전년보다\"처럼 비교 기준으로 쓰인 말과 \"최근\", \"요즘\", \"지금까지\", \"현재까지\"는 "
             "연도로 바꾸지 않고 그대로 둔다(끝 시점은 표의 최신 시점이다).\n"
             "- 질문에 숫자로 쓴 연도(X) 하나와 비교 말만 있고 다른 쪽 시점이 없으면(\"2008년에 비해 늘었어\", \"2010년 대비\", "
             "\"2000년보다\") 다른 쪽은 표의 최신 시점이다. 연도를 지어 넣지 말고 \"X년 이후\"로 쓴다. "
             "\"작년 대비\" 같은 상대 시점 비교는 이 규칙이 아니다(위 규칙대로 그대로 둔다).\n"
+            "- 전년 · 전년도 · 그 전해 · 이듬해 · 다음 해 · \"그 N년 전/뒤\" · \"N년 뒤/후\" · 같은 해 · 그해는 오늘이 아니라 "
+            "원문이나 직전 질문의 연도가 기준이다(기준 연도가 없으면 바꾸지 않고 그대로 둔다).\n"
             "- 질문의 말이 원문이나 직전 질문의 연도를 기준으로 시점을 옮기면(\"한 살 어린\", \"3년 뒤\", \"그 이듬해\") 그 연도를 "
             "계산해 쓰고, years에 연도마다 {\"year\": 새 연도, \"base\": 기준 연도가 든 말 그대로, \"phrase\": 옮긴 질문의 말 그대로}를 "
             "적는다. 나이로 옮기면 출생연도는 반대로 움직인다(N살 어리면 N년 늦게, N살 많으면 N년 일찍 태어남). "
             "오늘 기준 상대 시점(올해·작년·N년 전)과 두 자리 연도는 years에 적지 않는다. 새 연도가 없으면 years는 [].\n"
-            "- 지역 이름은 질문에 쓰인 그대로 둔다. 오타는 고친다. 고칠 것이 없으면 search_query는 null로 둔다.\n"
+            "- 지역 이름은 질문에 쓰인 그대로 둔다(고쳐 쓰지 않는다). 고칠 것이 없으면 search_query는 null로 둔다.\n"
             "search_query (표 검색용): 조사 없이 낱말을 나열한 한 문장, 명사로 끝낸다. 순서는 "
             "\"연도 + 지역(또는 시도별·시군구별) + 조건 + 지표\". 인사말 · 부탁하는 말 · 군말은 뺀다. "
             "지표는 분명한 통계 용어가 있을 때만 그 말로 바꾼다(아기 수 → 출생아 수). "

@@ -44,7 +44,7 @@ def remember_topic(state: dict, update: dict) -> dict:
     되묻기 답을 합친 턴은 원문(답 조각) 대신 합친 문장을 새 주제의 첫 질문으로 둔다."""
     if state.get("intent") == "template" or update.get("outcome") == "clarify" or state.get("chart_only"):
         return update
-    entry = state.get("question") or ""
+    entry = state.get("topic_entry") or state.get("question") or ""  # T3-114: 지역 되묻기 답("네")은 고친 질문으로
     if state.get("rewritten") and str(state.get("rewrite_source") or "").startswith("원래 질문"):
         entry = state.get("resolved_question") or entry
     if not entry:
@@ -97,6 +97,9 @@ class AgentState(MessagesState):
     combined: dict | None  # combine_values 툴 결과 {"op", "value", "unit", "inputs", "reason"}
     # ReAct 단계 판단 (T3-03, graph/react.py)
     pending_clarify: str | None  # 대화 상태: 이해 단계가 되물은 원 질문. 다음 턴 답과 합쳐 재작성한 뒤 비운다
+    clarify_question: str | None  # T3-114: 되물을 원 질문이 이번 원문과 다를 때(지역 되묻기 답으로 고친 문장이 또 되묻기)
+    topic_entry: str | None  # T3-114: 이번 턴을 주제 질문으로 남길 문장이 원문과 다를 때(지역 되묻기 답으로 고친 질문)
+    region_clarify: dict | None  # T3-114 대화 상태: 지역 오타로 되물었으면 {"unclear", "guess", "question"}. 다음 턴 답에 쓰고 비운다
     intent: str  # 이해 단계 Action: template | clarify | rewrite | search
     template: str | None  # 템플릿 즉시 답변 종류 greeting | not_statistics
     missing: list[str]  # 되묻기에서 빠졌다고 본 슬롯 (지표·지역·기간)

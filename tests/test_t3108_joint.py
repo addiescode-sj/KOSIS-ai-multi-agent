@@ -84,8 +84,8 @@ def test_a_measureless_follow_up_is_searched_not_clarified():
 
 def test_the_relative_year_is_computed_by_code_before_the_judge():
     judge = FakeJudge(follow("2020년 광주 고용률 알려줘"))
-    out = run("작년은?", judge, history=[PREV])
-    assert judge.joint_inputs[0][0] != "작년은?" and "2020" in judge.joint_inputs[0][0]
+    out = run("전년은?", judge, history=[PREV])  # T3-114: 전년 = 직전 연도 기준(작년은 오늘 기준)
+    assert judge.joint_inputs[0][0] != "전년은?" and "2020" in judge.joint_inputs[0][0]
     assert out["resolved_question"] == "2020년 광주 고용률 알려줘"
 
 

@@ -75,7 +75,8 @@ from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, plac
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
-from kosis_agent.graph.step_tools import make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools
+from kosis_agent.graph.step_tools import (make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools,
+                                          region_clarify_text)
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
                                           make_search_tables_tool, operand_keys, together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
@@ -228,20 +229,22 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         raise ValueError(f"understand must be split or joint, not {understand!r}")
     # T3-108: joint는 판단 모델이 있고 이어 묻기를 27B가 읽는 모드(llm)일 때만. 아니면 split(지금 동작)으로 간다(재검토 2 4번)
     joint = understand == "joint" and judge is not None and interpreter == "llm"
+    # T3-114: "작년 · 올해"를 셀 날짜 = 실전 1과 같은 STAT_TODAY(PlanPolicy.today). 없으면 그 말은 연도로 바꾸지 않는다
+    today = getattr(stat_policy, "today", None)
     if rewrite_mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"rewrite_mode must be off, search, calc or both, not {rewrite_mode!r}")
     # T3-113: 계산용 문장(calc_query)은 없다. both는 search와 같고 calc는 off와 같다(config가 경고를 남긴다)
     rewrite_mode = {"both": "search", "calc": "off"}.get(rewrite_mode, rewrite_mode)
     classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint)
+        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint, today=today)
     pick_key_fact = make_pick_key_fact_tool(key_judge)  # 12/3 QA: key_judge(가벼운 8B)가 없으면 부르지 않는다
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 문장은 원문).
     # T3-100 composite도 지표별 검색 문장과 후보 합치기를 쓴다(합친 후보 안에서 지표마다 표를 고름)
     parts_on = multi_search or composite
-    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True) if parts_on
-                       else make_rewrite_queries_tool(rewriter, parse))
+    rewrite_queries = (make_rewrite_queries_tool(rewriter, parse, parts=True, today=today) if parts_on
+                       else make_rewrite_queries_tool(rewriter, parse, today=today))
 
     def queries(state: AgentState, config: RunnableConfig) -> dict:
         """T3-72: 이번 턴의 검색용 문장을 한 번 만든다(이미 만들었거나 꺼져 있으면 빈 dict).
@@ -287,7 +290,10 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "sub_questions": [], "combine_op": None, "split_by": None, "sub_results": None, "combined": None,
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
-                 "refusal_reason": None, "pending_clarify": None, "search_question": None, "queries_done": False,
+                 "refusal_reason": None, "pending_clarify": None, "region_clarify": None, "clarify_question": None,
+                 "topic_entry": None,
+                 "search_question": None,
+                 "queries_done": False,
                  "key_fact_id": None,
                  "search_query": None, "search_parts": None, "operand_keys": None, "route": None,
                  "plan_keys": None, "multi_answered": False,
@@ -305,6 +311,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         args = {"question": placed or question, "previous_question": state.get("active_question"),
                 "previous_table": state.get("active_table"), "pending_question": pending,
                 "previous_multi": bool(state.get("active_multi", False))}
+        if pending and (region := state.get("region_clarify")):  # T3-114: 지역 오타 되묻기의 답 턴
+            args["pending_region"] = {"unclear": region.get("unclear"), "guess": region.get("guess")}
         if joint and (topic := topic_of(state)):  # T3-108: 이번 주제 질문들 + 직전 결과(이번 턴 상태를 비우기 전 값)
             args.update(history=topic, previous_outcome=state.get("outcome"))
         decided = call_tool(classify_question, args, config).artifact
@@ -318,7 +326,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         elif state.get("active_question") and unclear_place(question, state.get("active_place"), parse):
             # T3-110: "거기"가 가리킬 시도가 하나로 정해지지 않으면 판단과 관계없이 되묻는다(직전 표 재사용·전국 답 금지)
             note = {"step": "context", "action": "clarify", "by": "rule", "thought": "가리키는 곳이 하나로 정해지지 않음 → 되묻기"}
-            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False,
+            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False, "region_clarify": None,
                        "trace": [*decided.get("trace", []), note]}
         return {**fresh, **decided}
 
@@ -649,7 +657,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             return {"outcome": "refused", "messages": [AIMessage(TEMPLATES[state["template"]])]}
         # 이해 단계 되묻기 · 재작성 2회 불충분. 검색 거절 뒤 재작성(researched)은 되묻기가 아니라 아래 검색 거절로 끝낸다(T3-103)
         if state.get("intent") in ("clarify", "rewrite") and not state.get("researched"):
-            return {"outcome": "clarify", "pending_clarify": state["question"],
+            if (region := state.get("region_clarify")) and state.get("intent") == "clarify":
+                # T3-114: 지역 오타 되묻기(코드 고정 문장). 원 질문은 오타가 든 그 문장이다
+                return {"outcome": "clarify", "pending_clarify": region.get("question") or state["question"],
+                        "messages": [AIMessage(region_clarify_text(region["unclear"], region.get("guess")))]}
+            return {"outcome": "clarify", "pending_clarify": state.get("clarify_question") or state["question"],
                     "messages": [AIMessage(clarify_text(state.get("missing") or []))]}
         stat: StatOutput | None = state.get("stat")
         if (results := state.get("sub_results")) is not None:  # 멀티쿼리 턴: 하위 답을 순서대로 잇는다

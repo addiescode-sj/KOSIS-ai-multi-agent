@@ -16,18 +16,21 @@ import re
 from collections.abc import Callable
 from datetime import date
 
+from kosis_agent.graph.context import COMPARED_AFTER, absolute_year
 from kosis_agent.graph.react import Judge, safe
 from kosis_rag.parse.schemas import ParsedQuery
 
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d\d)(?!\d)")
 # 오늘 기준 상대 시점. "최근" · "요즘"은 표의 최신 시점 기준이라 연도로 바꾸지 않는다(실전 2 parse.RECENT와 같은 해석).
-_FIXED = ((re.compile(r"올해|금년"), 0), (re.compile(r"(?<!재)작년|지난해|전년도"), -1), (re.compile(r"재작년"), -2),
+# T3-114: 전년 · 전년도 · 이듬해 · "그 N년 전/뒤" · "N년 뒤"는 직전 질문 연도 기준이다(_anchored, context.absolute_year).
+_FIXED = ((re.compile(r"올해|금년"), 0), (re.compile(r"(?<!재)작년|지난\s*해"), -1), (re.compile(r"재작년"), -2),
           (re.compile(r"내년"), 1))
 _AGO = r"전(?!국|체|부|반|후|년|월|세|기)"  # "N년 전"의 전. 전국 · 전체 · 전반기 같은 낱말의 첫 글자는 아니다
-_YEARS_AGO = re.compile(rf"(?<!\d)(\d{{1,3}})\s*년\s*{_AGO}")
+_YEARS_AGO = re.compile(rf"(?<!그)(?<!그\s)(?<!\d)(\d{{1,3}})\s*년\s*{_AGO}")  # "그 3년 전"은 직전 연도 기준
+_SHIFTED = re.compile(rf"(?<!\d)(\d{{1,2}})\s*년\s*(?:{_AGO}|앞|뒤|후)")  # 연도로 바뀌며 사라져도 되는 햇수
 # 비교 기준으로 쓰인 상대 시점("작년 대비", "전년보다"): 기준 기간에 대한 상대값이라 오늘 기준 연도로 바꾸면 뜻이 달라진다.
 # "재작년과 비교"의 "작년과 비교"는 이 말이 아니다(재작년은 _FIXED가 연도로 읽는다).
-_COMPARED = re.compile(r"((?<!재)작년|지난해|전년도?|전월|전분기|전기)\s*(대비|보다|에\s*비해|과\s*비교|와\s*비교)")
+_COMPARED = re.compile(r"((?<!재)작년|지난\s*해|전년도?|전월|전분기|전기)" + COMPARED_AFTER)  # context와 같은 목록(T3-114)
 # 두 자리 연도. 기간(20년 동안) · 경과(20년 전) · 범위(20년 이상)는 연도가 아니다.
 _TWO_DIGIT = re.compile(rf"(?<!\d)'?(\d{{2}})년(?!\s*(?:{_AGO}|간|동안|째|차|이상|이하|미만|초과|마다|만에|넘|가량|정도))")
 
@@ -40,6 +43,14 @@ def relative_years(source: str, today: date) -> set[int]:
     for yy in _TWO_DIGIT.findall(source):
         out.add((2000 if int(yy) <= today.year % 100 else 1900) + int(yy))
     return out
+
+
+def _anchored(source: str, previous: str | None, parse: Callable[[str], ParsedQuery], today: date) -> set[int]:
+    """직전 질문 연도 기준 말("전년", "그 3년 뒤")이 가리키는 연도(T3-114). 이어 묻는 턴만, 계산은 context.absolute_year."""
+    if not previous:
+        return set()
+    resolved = absolute_year(source, parse(previous), today)
+    return set(map(int, YEAR.findall(resolved))) - set(map(int, YEAR.findall(source))) if resolved else set()
 
 
 def _bare(text: str) -> str:
@@ -64,7 +75,7 @@ def grounded(years, source: str, previous: str | None) -> list:
 
 def _consumed(source: str) -> set[str]:
     """연도로 바뀌면서 사라져도 되는 원문 숫자: 'N년 전'의 N, 두 자리 연도."""
-    return set(_YEARS_AGO.findall(source)) | set(_TWO_DIGIT.findall(source))
+    return set(_SHIFTED.findall(source)) | set(_TWO_DIGIT.findall(source))
 
 
 def broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], today: date,
@@ -87,6 +98,7 @@ def broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], today
     if not text or "\n" in text or len(text) > 2 * (len(source) + len(before)) + 10:
         return "form"
     allowed = relative_years(source, today) | relative_years(before, today) | set(map(int, YEAR.findall(before)))
+    allowed |= _anchored(source, previous, parse, today)
     bases = grounded(years, source, previous)
     allowed |= {int(b.year) for b in bases}
     src_years, new_years = set(map(int, YEAR.findall(source))), set(map(int, YEAR.findall(text)))
@@ -118,6 +130,7 @@ def part_broken(text: str, source: str, *, parse: Callable[[str], ParsedQuery], 
     if not text or "\n" in text or len(text) > len(source) + len(before) + 10:
         return "form"
     allowed = relative_years(source, today) | relative_years(before, today) | set(map(int, YEAR.findall(before)))
+    allowed |= _anchored(source, previous, parse, today)
     allowed |= {int(b.year) for b in grounded(years, source, previous)}
     if not set(map(int, YEAR.findall(text))) - set(map(int, YEAR.findall(source))) <= allowed:
         return "year"
