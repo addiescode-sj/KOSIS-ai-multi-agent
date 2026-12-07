@@ -62,6 +62,10 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     (off | on = count,streak | a comma list of count,streak,per_day,ratio,district_avg)
     STAT_RANK_N                                     T3-109 S2b: phase 1 reads "상위 N" and says and charts N places (off | on;
                                                     passed only when on: the phase 1 pin needs the T3-109 patch)
+    STAT_UNIT_LABEL                                 T3-110 R5: phase 1 writes a unit after its number as its own label
+                                                    ("4.5(천명당)", 1B81A23 "명 가임여자 1명당 명" -> the item's unit,
+                                                    "47천명명" -> "47천명") (off | on; passed only when on: the phase 1
+                                                    pin needs PlanPolicy.unit_label)
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
     INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
@@ -253,7 +257,9 @@ def stat_policy() -> PlanPolicy | None:
                         region_short=_choice("STAT_REGION_SHORT", "off", switch),
                         period_cap=_choice("STAT_PERIOD_CAP", "off", switch),
                         # T3-109 S2b: only when on, so a phase 1 pin without PlanPolicy.rank_n still loads when off
-                        **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}))
+                        **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}),
+                        # T3-110 R5: only when on, so a phase 1 pin without PlanPolicy.unit_label still loads when off
+                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}))
     return None if policy == PlanPolicy() else policy
 
 

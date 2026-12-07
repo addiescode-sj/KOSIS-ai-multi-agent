@@ -24,7 +24,7 @@ from langchain_core.tools import BaseTool, tool
 from kosis_agent.graph.context import (NEW_QUESTION_CHARS, LLMReader, LLMReading, Mode, Reading, _carried_search,
                                        absolute_year, chart_request, leftover, read_turn, refers_to_previous_table,
                                        verify_reading)
-from kosis_agent.graph.followup import RegionsOf, follow_up, region_gap
+from kosis_agent.graph.followup import RegionsOf, dangling_reference, follow_up, region_gap
 from kosis_agent.graph.multiquery import SplitReader, split_question
 from kosis_agent.graph.react import Judge, Steps, TurnStep, UnderstandStep, grounded, safe
 from kosis_agent.retrieval.search import MAX_TOGETHER
@@ -159,6 +159,13 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
                else "지표 낱말이 있는 clarify → 검색" if parse(question).measures else "풀어 쓴 질문의 clarify → 검색")
         decided = decided.model_copy(update={"action": "search"})
         trace.append({"step": "understand", "action": "search", "by": "rule", "thought": why})
+    if (decided.action == "search" and not previous_question and not pending_question
+            and dangling_reference(question, parse)):
+        # T3-110 R4: 대화가 처음인데 앞 내용을 가리키는 말만 있음("작년 거랑 비교해줘"). 27B가 없는 직전 질문을 있다고 읽고
+        # 검색하면 엉뚱한 표를 찾거나 "표를 찾지 못함"으로 끝난다(QA55 D06). 무엇을 찾는지 되묻는다.
+        # 27B가 rewrite로 본 턴은 재작성·충분성 판단이 정한다(그 경로의 되묻기)
+        decided = decided.model_copy(update={"action": "clarify", "missing": ["지표"]})
+        trace.append({"step": "understand", "action": "clarify", "by": "rule", "thought": "직전 대화 없이 가리키는 말 → 되묻기"})
     if decided.action == "template":
         # 거절 이유는 실전 2 gate와 같은 out_of_scope(색인 밖). 종류는 template에 둔다
         return {"intent": "template", "template": decided.kind or "not_statistics", "refusal_reason": "out_of_scope",

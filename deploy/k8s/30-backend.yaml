@@ -44,6 +44,8 @@ spec:
             - { name: AGENT_KEY_FACT, value: "on" }
             - { name: AGENT_MODEL, value: qwen3-8b }
             - { name: AGENT_BASE_URL, value: "http://gpu.example.invalid:8004/v1" }   # 실제 GPU 주소는 deploy/overlay (scripts/05-make-site.sh)
+            # T3-110: 실전 1 단위 표기(두 단위 나눔·'…당' 괄호·겹친 단위 제거). 단위 셋 off 3/11 → on 9/11. 실전 1 54ae137 이상 필요
+            - { name: STAT_UNIT_LABEL, value: "on" }
           ports: [{ containerPort: 8000 }]
           startupProbe:
             httpGet: { path: /health, port: 8000 }
