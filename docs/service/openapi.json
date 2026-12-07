@@ -2001,17 +2001,6 @@
             ],
             "title": "Search Question"
           },
-          "calc_question": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Calc Question"
-          },
           "key_fact_id": {
             "anyOf": [
               {

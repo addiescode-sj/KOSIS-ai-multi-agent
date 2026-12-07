@@ -374,11 +374,16 @@ def agent_prefetch() -> bool:
 
 
 def agent_rewrite() -> str:
-    """T3-72: AGENT_REWRITE off | search | calc | both (default off). Which stage replaces the question by the
-    rewritten sentence of src/kosis_agent/graph/queries.py: the table search, the phase 1 calculation, or both."""
+    """T3-72: AGENT_REWRITE off | search | calc | both (default off): whether the table search uses the rewritten
+    sentence of src/kosis_agent/graph/queries.py. T3-113: there is no calculation sentence any more (phase 1 rewrites the
+    question in the chosen table's names, STAT_TABLE_REWRITE): both is search, and calc is off (a warning). With it on,
+    set STAT_TODAY=today too, so that phase 1 reads "작년" from today as the search does."""
     mode = (_env("AGENT_REWRITE") or "off").strip().lower()
     if mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"AGENT_REWRITE must be off, search, calc or both, not {mode!r}")
+    if mode == "calc":
+        warnings.warn("AGENT_REWRITE=calc: there is no calculation sentence since T3-113; running off", stacklevel=2)
+        return "off"
     return mode
 
 
@@ -404,7 +409,7 @@ def agent_composite() -> bool:
 
 
 def agent_rewriter():
-    """T3-72: the model that writes the search / calculation sentences, on an OpenAI-compatible server:
+    """T3-72: the model that writes the search sentences, on an OpenAI-compatible server:
     REWRITE_MODEL / REWRITE_BASE_URL / REWRITE_API_KEY, each defaulting to the stage 2 re-ranker's STAGE2_* (the 27B
     Qwen; AGENT_MODEL, the light step judge, is not the default). None with AGENT_REWRITE=off or without a model and
     base URL: every stage then keeps the original sentence."""

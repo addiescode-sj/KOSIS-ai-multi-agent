@@ -337,17 +337,33 @@ def _rewrite(args: dict, out: dict) -> tuple[dict, list[str]]:
 
 
 QUERY_DROPS = ("form", "year", "number", "region", "condition", "count")  # kosis_agent.graph.queries check codes
+QUERY_USED_NOT = ("form", "count")  # T3-113: the codes for which the sentence is still dropped
 
 
 def _rewrite_queries(args: dict, out: dict) -> tuple[dict, list[str]]:
     """T3-98: the search / calc sentences of #93 (graph/queries.py). Which of them the graph then used depends on
-    AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it."""
+    AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it.
+
+    T3-113: there is no calc sentence any more, and a sentence the check flags is used: the tool says search_flagged /
+    parts_flagged. *_dropped keeps its meaning (the sentence was not used: "form", or "count" for parts, and every
+    reason in records before T3-113); *_flagged is a reason for a sentence that was used anyway."""
     parts = out.get("search_parts") if isinstance(out.get("search_parts"), list) else []
     drop = lambda v: v if v in QUERY_DROPS else None  # noqa: E731 - a closed code list, never free text
+
+    def split(name: str) -> tuple[str | None, str | None]:
+        """(dropped, flagged) of one sentence from the new key or the old one."""
+        if f"{name}_flagged" not in out:
+            return drop(out.get(f"{name}_dropped")), None
+        why = drop(out.get(f"{name}_flagged"))
+        return (why, None) if why in QUERY_USED_NOT else (None, why)
+
+    search_dropped, search_flagged = split("search")
+    parts_dropped, parts_flagged = split("parts")
     detail = {**_pick(out, "by"), "had_previous": bool(args.get("previous_question")),
               "search_written": bool(out.get("search_query")), "calc_written": bool(out.get("calc_query")),
-              "n_parts": len(parts), "search_dropped": drop(out.get("search_dropped")),
-              "calc_dropped": drop(out.get("calc_dropped")), "parts_dropped": drop(out.get("parts_dropped"))}
+              "n_parts": len(parts), "search_dropped": search_dropped, "search_flagged": search_flagged,
+              "calc_dropped": drop(out.get("calc_dropped")), "parts_dropped": parts_dropped,
+              "parts_flagged": parts_flagged}
     texts = [f"{k}: {out[k]}" for k in ("search_query", "calc_query") if isinstance(out.get(k), str) and out[k]]
     texts += [f"search_part {i + 1}: {p}" for i, p in enumerate(parts) if isinstance(p, str)]
     if out.get("thought"):
@@ -429,7 +445,7 @@ OUTPUT_KEYS = {
                           "sub_questions", "combine_op", "split_by", "relation", "trace"),
     "rewrite_question": ("question", "by", "thought", "sufficiency", "sufficiency_by", "sufficiency_thought", "missing"),
     "rewrite_queries": ("search_query", "calc_query", "search_parts", "search_dropped", "calc_dropped", "parts_dropped",
-                        "by", "thought"),
+                        "search_flagged", "parts_flagged", "by", "thought"),
     "search_tables": ("route", "refusal_reason", "picked", "candidates"),
     "review_answer": ("review", "ok", "thought"),
     "plan_tables": ("route", "plan_keys", "sub_questions", "combine_op", "split_by", "by", "thought", "tables"),

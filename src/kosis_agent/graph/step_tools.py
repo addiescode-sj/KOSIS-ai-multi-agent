@@ -363,14 +363,14 @@ def make_pick_key_fact_tool(judge: Judge | None) -> BaseTool:
 
 def make_rewrite_queries_tool(judge: Judge | None, parse: Callable[[str], ParsedQuery],
                               parts: bool = False) -> BaseTool:
-    """T3-72 rewrite_queries 툴: 검색용 · 계산용 문장을 한 번에 만든다(graph/queries.py). 결과와 artifact는 같은 dict다."""
+    """T3-72 rewrite_queries 툴: 검색용 문장을 만든다(graph/queries.py). 결과와 artifact는 같은 dict다."""
     from kosis_agent.graph.queries import rewrite_queries as run  # queries가 react를 쓰므로 여기서 가져온다
 
     @tool("rewrite_queries", response_format="content_and_artifact")
     def rewrite_queries(question: str, previous_question: str | None = None) -> tuple[dict, dict]:
-        """질문을 표 검색용 문장(search_query)과 계산용 문장(calc_query)으로 한 번에 다시 쓴다. 숫자 · 연도 · 지역 · 조건을
-        지키지 못한 문장은 코드 검사가 버리고(search_dropped · calc_dropped에 이유), 그 단계는 원문을 쓴다.
-        previous_question은 이어 묻는 턴의 직전 질문이다."""
+        """질문을 표 검색용 문장(search_query)으로 다시 쓴다. 숫자 · 연도 · 지역을 원문과 다르게 쓴 문장도 검색에 쓰고,
+        코드 검사가 걸린 이유를 search_flagged에 남긴다(문장이 비었거나 여러 줄이거나 지나치게 길면 "form"으로 버리고 원문을 쓴다).
+        계산용 문장은 만들지 않는다(계산은 고른 표의 이름으로 다시 쓴다). previous_question은 이어 묻는 턴의 직전 질문이다."""
         if parts:  # T3-73: 지표별 검색 문장(search_parts)도 같이 만든다
             out = run(question, judge=judge, parse=parse, previous=previous_question, parts=True)
         else:

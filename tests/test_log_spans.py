@@ -231,10 +231,21 @@ def test_the_rewrite_queries_step_keeps_its_sentences_and_only_closed_drop_codes
     tools = _write(store, [("rewrite_queries", {"question": "작년 서울 아기 몇 명?"}, out)], "작년 서울 아기 몇 명?")
     q = tools["rewrite_queries"]
     assert q.detail == {"by": "llm", "had_previous": False, "search_written": True, "calc_written": False, "n_parts": 1,
-                        "search_dropped": None, "calc_dropped": "year", "parts_dropped": None}
+                        "search_dropped": None, "search_flagged": None, "calc_dropped": "year", "parts_dropped": None,
+                        "parts_flagged": None}
     assert q.text.splitlines()[:3] == ["search_query: 2023년 서울 출생아 수", "search_part 1: 2023년 서울 출생아 수",
                                        "thought: 지표 출생아 수 [전화번호]"]
     assert json.loads(q.text.splitlines()[3].removeprefix("@@output@@ "))["parts_dropped"] == "free text that is not a code"
+
+
+def test_the_rewrite_queries_step_records_flagged_sentences_apart_from_dropped(store):  # noqa: F811
+    """T3-113: a flagged sentence was used (search_flagged); only form (count for parts) is still dropped."""
+    out = {"search_query": "2023년 부산 출생아 수", "search_flagged": "region", "by": "llm", "thought": "",
+           "search_parts": None, "parts_flagged": "form"}
+    tools = _write(store, [("rewrite_queries", {"question": "작년 붓산 아기 몇 명?"}, out)], "작년 붓산 아기 몇 명?")
+    q = tools["rewrite_queries"].detail
+    assert (q["search_written"], q["search_flagged"], q["search_dropped"]) == (True, "region", None)
+    assert (q["parts_flagged"], q["parts_dropped"]) == (None, "form")
 
 
 def test_internal_turns_keep_the_new_keys_but_no_text():

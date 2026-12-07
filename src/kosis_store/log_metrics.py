@@ -359,20 +359,23 @@ ANALYSIS = {
         FROM turns t JOIN request_spans s USING (request_id)
         WHERE {_CLASSIFY} AND s.detail->>'split_by' IS NOT NULL
         GROUP BY 1 ORDER BY n DESC, 1""",
-    # 4. the search / calc sentences of #93: written, and dropped by the code check (closed reason codes)
+    # 4. the search / calc sentences of #93: written, dropped by the code check, and (T3-113) flagged but used
     "query_rewrites": f"""
         SELECT count(*) AS turns,
                count(*) FILTER (WHERE (s.detail->>'search_written')::boolean) AS search_written,
                count(*) FILTER (WHERE (s.detail->>'calc_written')::boolean) AS calc_written,
                count(*) FILTER (WHERE s.detail->>'search_dropped' IS NOT NULL) AS search_dropped,
                count(*) FILTER (WHERE s.detail->>'calc_dropped' IS NOT NULL) AS calc_dropped,
+               count(*) FILTER (WHERE s.detail->>'search_flagged' IS NOT NULL) AS search_flagged,
                count(*) FILTER (WHERE s.detail->>'by' = 'none') AS no_llm
         FROM turns t JOIN request_spans s USING (request_id) WHERE {_QUERIES}""",
     "query_drop_reasons": f"""
         SELECT x.stage, x.reason, count(*) AS n
         FROM turns t JOIN request_spans s USING (request_id),
              LATERAL (VALUES ('search', s.detail->>'search_dropped'), ('calc', s.detail->>'calc_dropped'),
-                             ('parts', s.detail->>'parts_dropped')) AS x(stage, reason)
+                             ('parts', s.detail->>'parts_dropped'),
+                             ('search_flagged', s.detail->>'search_flagged'),
+                             ('parts_flagged', s.detail->>'parts_flagged')) AS x(stage, reason)
         WHERE {_QUERIES} AND x.reason IS NOT NULL
         GROUP BY 1, 2 ORDER BY n DESC, 1, 2""",
     # 5. turns whose steps ran on another sentence than the question (sub-question or rewrite) and how they ended
@@ -465,6 +468,7 @@ def turn_steps(session: Session, request_id: str) -> dict | None:
         "search_query": (_lines(queries.get("text"), "search_query:") or [None])[0],
         "calc_query": (_lines(queries.get("text"), "calc_query:") or [None])[0],
         "query_dropped": {k: qdetail.get(f"{k}_dropped") for k in ("search", "calc", "parts") if qdetail.get(f"{k}_dropped")},
+        "query_flagged": {k: qdetail.get(f"{k}_flagged") for k in ("search", "parts") if qdetail.get(f"{k}_flagged")},
         "query_rewrite_used": bool(differs and (qdetail.get("search_written") or qdetail.get("calc_written"))),
         "failed_steps": [s["name"] for s in steps if s["status"] == "error"],
     }

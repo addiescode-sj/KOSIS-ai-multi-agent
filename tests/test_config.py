@@ -184,6 +184,13 @@ def test_agent_rewrite_defaults_off_and_reads_the_mode(env):
         config.agent_rewrite()
 
 
+def test_agent_rewrite_calc_runs_off_with_a_warning(env):
+    """T3-113: the calculation sentence is gone; AGENT_REWRITE=calc runs off and says so."""
+    env.setenv("AGENT_REWRITE", "calc")
+    with pytest.warns(UserWarning, match="T3-113"):
+        assert config.agent_rewrite() == "off"
+
+
 def test_agent_understand_defaults_split_and_warns_when_joint_cannot_run(env):
     """T3-108: AGENT_UNDERSTAND split | joint. joint without the step judge or INTERPRETER=llm runs split (a warning)."""
     env.delenv("AGENT_UNDERSTAND", raising=False)
