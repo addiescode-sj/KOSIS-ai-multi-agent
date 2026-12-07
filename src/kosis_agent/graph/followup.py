@@ -134,6 +134,12 @@ def fill_place(question: str, place: str | None, parse: Callable[[str], ParsedQu
     return PLACE_REF.sub(place, question, count=1)
 
 
+def unclear_place(question: str, place: str | None, parse: Callable[[str], ParsedQuery]) -> bool:
+    """"거기·그곳·그 지역"이 있는데 시도를 말하지 않았고 직전 답이 가리킨 시도도 하나가 아니다(17곳 나열, 1·2위를 함께 인용,
+    전국, 직전 답 없음). 어느 곳인지 추측하면 직전 표·전국으로 엉뚱한 값을 답하므로(T3-110 측정 P11·P04) 되묻는다."""
+    return place is None and PLACE_REF.search(question) is not None and not parse(question).regions
+
+
 def place_follow(placed: str, previous: str | None, parse: Callable[[str], ParsedQuery]) -> tuple[str, bool]:
     """시도로 바꾼 문장에 직전 연도를 붙이고(기간을 말하지 않았을 때), 지표가 직전 질문과 다른지 알려 준다.
     지표가 다르면 직전 표를 다시 쓰면 안 된다 (QA55 M2-3: 혼인 표로 "경기도 이혼 건수"를 답함).

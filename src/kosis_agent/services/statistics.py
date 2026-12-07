@@ -27,7 +27,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
-from kosis_agent.graph.answer_checks import apply_checks, check_span, shape_fallback, shape_gap
+from kosis_agent.graph.answer_checks import apply_checks, check_span
 from kosis_agent.runtime import stream_writer, without_checkpointer
 from kosis_agent.services.parquet_repository import table_names
 from kosis_ai.schemas import Refusal, StatAnswer
@@ -72,8 +72,7 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
                              summarize_many: Callable[..., StatOutput] = summarize_stats_run,
                              policy: PlanPolicy | None = None, region_check: bool = False,
                              calc_kinds: tuple[str, ...] = (), sigungu: dict[str, list[str]] | None = None,
-                             regions_of: Callable[[str], set[str] | None] | None = None,
-                             shape_check: bool = False) -> BaseTool:
+                             regions_of: Callable[[str], set[str] | None] | None = None) -> BaseTool:
     """실전 1을 감싼 summarize_stat 툴을 만든다.
 
     In: stat_llm = 실전 1의 LLMConfig (실전 2와 다른 클래스); retry_interval = HCX 429 때 두 번째 호출 전 대기 초;
@@ -86,8 +85,6 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
         계획이 담지 못하는 계산 종류(count·streak 등)를 물었는데 답했으면 거절 + 안내. 걸리면 답·차트를 바꾸고
         spans에 answer_check 기록을 붙인다. 둘 다 꺼져 있으면 기존과 같다.
         sigungu = 시군구 → 시도 사전(지역 라벨 읽기); regions_of = 표 키 → 표가 가진 시도(없으면 지역 대조를 하지 않음).
-        shape_check (T3-110 C, 기본 꺼짐, AGENT_SHAPE_CHECK): 답 꼴 검사(answer_checks.shape_gap). 어긋나면 실전 1을
-        single_mode=chain으로 한 번 더 부르고(한 표 질문만), 그래도 어긋나면 부분 답 안내 또는 거절(shape_fallback).
     Out: summarize_stat 툴. 실행이 끝나면 ("stat", {"seconds", "key", "spans"}) 이벤트를 stream writer로 내보낸다
         (리팩토링 전 stat_agent 노드가 내던 것과 같은 이름·내용).
     Errors: LookupError(표 키가 tables.csv에 없음)만 거절 답으로 바꾼다. LLMKeyMissing·RuntimeError(키 없음·모델
@@ -105,7 +102,7 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
         dimensions는 분류(예: "성", "연령")다. 질문에 없으면 비워 둔다.
         table_keys는 질문 하나에 표 여러 개를 함께 읽어야 할 때만 2~3개를 넣는다(첫 표 = table_key). 그때 숫자와 표
         사이 계산(단위 환산 포함)도 코드가 하고, 답의 출처는 표 전부다.
-        asked_question은 question을 계산용으로 다시 쓴 경우의 사용자 쪽 문장이다(답 검수용, 없으면 비워 둔다)."""
+        asked_question은 question을 계산용으로 다시 쓴 경우의 사용자 쪽 문장이다(입력 초과 재질문용, 없으면 비워 둔다)."""
         # 선택 인자 4개는 기록·채점용이다. 실전 1은 question에서 조건을 직접 읽는다(모듈 docstring 참고).
         # regions만 T3-109 답 직후 지역 대조에 쓴다(켜져 있을 때).
         del period_start, period_end, dimensions
@@ -134,8 +131,6 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
                 raise
             narrow = policy.model_copy(update={"ask_shape": "off"}) if policy is not None else None
             stat = run({"policy": narrow} if narrow is not None else {}, asked_question or question)
-        if shape_check:
-            stat = reshaped(stat, asked_question or question, many, run)
         if region_check or calc_kinds:
             stat = checked(stat, question, regions, keys or [table_key], (time.perf_counter() - started) * 1000)
         writer = stream_writer()
@@ -143,30 +138,6 @@ def make_summarize_stat_tool(stat_llm: StatLLMConfig, *, retry_interval: float =
             label = "+".join(keys) if many else table_key
             writer(("stat", {"seconds": time.perf_counter() - started, "key": label, "spans": stat.spans}))
         return stat.answer.model_dump(mode="json"), stat
-
-    def reshaped(stat: StatOutput, question: str, many: bool, run: Callable[[dict], StatOutput]) -> StatOutput:
-        """T3-110 C: 답 꼴 검사 → chain으로 1회 다시 → 그래도 어긋나면 부분 답·거절. 각 단계를 answer_check로 남긴다."""
-        kind = shape_gap(question, stat.answer, sigungu)
-        if kind is None:
-            return stat
-        spans = [*stat.spans, check_span({"kind": f"shape_{kind}", "retry": "chain"}, 0.0)]
-        base = policy or PlanPolicy()
-        if not many and base.single_mode != "chain":
-            try:
-                again = run({"policy": base.model_copy(update={"single_mode": "chain"})})
-            except RuntimeError as error:  # 다시 묻기가 넘치면(input_too_long) 첫 답으로 안내·거절만 한다
-                if "input_too_long" not in str(error):
-                    raise
-                again = stat
-            spans += [] if again is stat else again.spans
-            if again is not stat and again.answer.outcome == "answered":
-                stat = again
-                kind = shape_gap(question, stat.answer, sigungu)
-                if kind is None:
-                    return StatOutput(answer=stat.answer, chart=stat.chart, spans=spans)
-        answer, record = shape_fallback(stat.answer, kind)
-        chart = stat.chart if answer.outcome == "answered" else None
-        return StatOutput(answer=answer, chart=chart, spans=[*spans, check_span(record, 0.0)])
 
     def checked(stat: StatOutput, question: str, regions: list[str] | None, keys: list[str],
                 at_ms: float) -> StatOutput:

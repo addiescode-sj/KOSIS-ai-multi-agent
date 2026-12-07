@@ -71,7 +71,7 @@ from langgraph.graph import END, START, StateGraph
 from kosis_agent.graph import coverage
 from kosis_agent.graph.answer_checks import calc_refused
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
-from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow
+from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, unclear_place
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
@@ -172,8 +172,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
-                understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = (),
-                shape_check: bool = False):
+                understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = ()):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -204,8 +203,6 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         region_check·calc_kinds = T3-109 답 직후 검사(graph/answer_checks.py, summarize_stat 툴 안). region_check =
             질문 시도와 답이 읽은 칸 지역 대조(AGENT_REGION_CHECK), calc_kinds = 거절할 계산 종류(AGENT_CALC_CHECK).
             기본 꺼짐(지금 동작).
-        shape_check = T3-110 C 답 꼴 검사(AGENT_SHAPE_CHECK, 기본 꺼짐): 시도별·상위 N·차이·비율·지표가 질문과 어긋나면
-            실전 1을 chain으로 한 번 더 부르고, 그래도 어긋나면 부분 답 안내 또는 거절.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -221,7 +218,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                                               summarize_many=summarize_many, policy=stat_policy,
                                               region_check=region_check, calc_kinds=tuple(calc_kinds),
                                               sigungu=getattr(getattr(search, "resources", None), "sigungu", None),
-                                              regions_of=regions_of, shape_check=shape_check)
+                                              regions_of=regions_of)
     make_chart = make_chart_tool()
     combine_values = make_combine_values_tool()
     retrieve_candidates = make_retrieve_candidates_tool(search_steps)
@@ -317,6 +314,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 decided |= {"carried_over": True, "relation": "follow_up", "placed": True}
             if new_measure and decided.get("reused_table"):  # 지표가 바뀌었으면 직전 표가 아니라 새로 찾는다
                 decided |= {"reused_table": False}
+        elif state.get("active_question") and unclear_place(question, state.get("active_place"), parse):
+            # T3-110: "거기"가 가리킬 시도가 하나로 정해지지 않으면 판단과 관계없이 되묻는다(직전 표 재사용·전국 답 금지)
+            note = {"step": "context", "action": "clarify", "by": "rule", "thought": "가리키는 곳이 하나로 정해지지 않음 → 되묻기"}
+            decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False,
+                       "trace": [*decided.get("trace", []), note]}
         return {**fresh, **decided}
 
     def after_understand(state: AgentState) -> str:
@@ -452,7 +454,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         keys(T3-61)가 있으면 표 여러 개를 함께 넘긴다(첫 표 = key). 없으면 인자는 예전과 같다.
         부르기 직전에 `reading` 이벤트(읽을 표 이름 + 읽은 조건, T3-105)를 낸다. 실전 1을 부르는 곳은 여기 한 곳이라
         단일·다중 표·분해·직전 표 재사용·재시도 턴이 모두 이 이벤트를 낸다. retry = 이 턴에서 다른 표로 다시 묻는 중.
-        asked = 계산용 문장(T3-72)으로 물을 때 사용자 쪽 문장(해석된 질문). 툴이 답 꼴 검사·입력 초과 재시도에 쓴다(T3-110)."""
+        asked = 계산용 문장(T3-72)으로 물을 때 사용자 쪽 문장(해석된 질문). 툴이 입력 초과 재시도에 쓴다(T3-110)."""
         parsed = parse(question)
         if writer := stream_writer():
             writer(("reading", reading_event(keys or [key], parsed, retry=retry)))
@@ -559,7 +561,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         state = {**state, **made}
         key = next_table(state)
         question = state.get("calc_question") or state.get("resolved_question") or state["question"]
-        asked = state.get("resolved_question") or state["question"]  # T3-110: 사용자 쪽 문장 (꼴 검사·입력 초과 재시도)
+        asked = state.get("resolved_question") or state["question"]  # T3-110: 사용자 쪽 문장 (입력 초과 재시도)
         attempts = list(state["attempts"])
         # T3-61: 새 검색의 첫 시도이고 2차가 "함께 읽어야 할 표"를 냈으면 그 표들을 한 번에 묻는다.
         # 멀티 답이 답함이 아니면 지금 경로(첫 표 하나)로 다시 묻는다: 한 표 경로보다 나빠지지 않게.

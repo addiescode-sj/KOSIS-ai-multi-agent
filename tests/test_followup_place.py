@@ -1,6 +1,6 @@
 """T3-110 R3·R4: "거기" = 직전 답의 시도, 직전 대화 없는 가리키는 말은 되묻기 (QA55 M2-3, D06)."""
 
-from kosis_agent.graph.followup import answer_place, dangling_reference, fill_place, place_follow
+from kosis_agent.graph.followup import answer_place, dangling_reference, fill_place, place_follow, unclear_place
 from kosis_agent.graph.main_graph import build_graph
 from kosis_agent.graph.state import new_checkpointer
 from kosis_rag.parse.node import parse_query as parse
@@ -50,3 +50,21 @@ def test_first_turn_pointing_back_is_asked_back_without_search():
     graph = build_graph(search, STAT_LLM, summarize=stat, checkpointer=new_checkpointer(), parse=parse)
     out = graph.invoke({"messages": [("user", "작년 거랑 비교해줘")]}, {"configurable": {"thread_id": "t"}})
     assert out["outcome"] == "clarify" and search.questions == [] and stat.calls == []
+
+
+def test_unclear_place():
+    assert unclear_place("거기 사망자 수는?", None, parse)  # 직전 답이 시도 하나를 가리키지 않음
+    assert not unclear_place("거기 사망자 수는?", "경기도", parse)
+    assert not unclear_place("부산 사망자 수는?", None, parse)  # 시도를 말함
+    assert not unclear_place("사망자 수는?", None, parse)  # 가리키는 말 없음
+
+
+def test_unclear_place_is_asked_back_not_answered_from_the_previous_table():
+    """T3-110 측정 P11: 17개 시도 나열 뒤 "거기 사망자 수는?"이 직전 출생 표의 값을 사망자 수로 답했다."""
+    search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
+    graph = build_graph(search, STAT_LLM, summarize=stat, checkpointer=new_checkpointer(), parse=parse)
+    config = {"configurable": {"thread_id": "t"}}
+    graph.invoke({"messages": [("user", "2023년 시도별 출생아 수")]}, config)  # 답의 값에 시도 하나가 없음
+    out = graph.invoke({"messages": [("user", "거기 사망자 수는?")]}, config)
+    assert out["outcome"] == "clarify" and len(stat.calls) == 1
+    assert "지역" in out["messages"][-1].content
