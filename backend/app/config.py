@@ -397,6 +397,15 @@ def agent_prefetch() -> bool:
     return value in ("1", "true", "on")
 
 
+def agent_sub_workers() -> int:
+    """T3-118: AGENT_SUB_WORKERS (default 4) = how many sub-questions of a decomposed turn run at once (search, then
+    phase 1). 1 runs them one after another (the behaviour before T3-118)."""
+    value = (_env("AGENT_SUB_WORKERS") or "4").strip()
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"AGENT_SUB_WORKERS must be a whole number of at least 1, not {value!r}")
+    return int(value)
+
+
 def agent_rewrite() -> str:
     """T3-72: AGENT_REWRITE off | search | calc | both (default off): whether the table search uses the rewritten
     sentence of src/kosis_agent/graph/queries.py. T3-113: there is no calculation sentence any more (phase 1 rewrites the

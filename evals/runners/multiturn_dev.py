@@ -109,6 +109,10 @@ def build(known: dict[str, str] | None = None):
         kwargs.update(region_check=agent_region_check(), calc_kinds=agent_calc_check())
         if kwargs["region_check"]:  # the golden search has no table list: the 시도 of a table come from tables.jsonl
             kwargs.update(regions_of=table_regions_of())
+    if "sub_workers" in params:  # T3-118: sub-questions of a decomposed turn at once (AGENT_SUB_WORKERS, 1 = one by one)
+        from backend.app.config import agent_sub_workers
+
+        kwargs.update(sub_workers=agent_sub_workers())
     if known is not None and "split" in params:  # l3: a part of a split golden question finds the distractor table
         kwargs.update(split=False)
     return build_graph(GoldenLookupSearch(known=known), stat_llm(), checkpointer=new_checkpointer(), **kwargs)

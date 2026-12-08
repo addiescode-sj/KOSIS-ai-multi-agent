@@ -42,6 +42,7 @@ OUT = DATASETS / "agent_scenarios_multiquery_dev.jsonl"
 OUT_STRUCTURE = DATASETS / "agent_scenarios_multiquery_dev_structure.jsonl"
 OUT_PARAPHRASE = DATASETS / "agent_scenarios_multiquery_paraphrase_structure.jsonl"
 OUT_REFUSAL = DATASETS / "agent_scenarios_multiquery_dev_refusal.jsonl"
+OUT_LATENCY = DATASETS / "agent_scenarios_multiquery_latency.jsonl"  # L (T3-118): decompose-only latency set
 
 JOINS = ["{a} 그리고 {b}", "{a}, {b}", "{a} 또 {b}"]
 COMBINE = [("{a} 그리고 {b} 둘을 더하면?", "sum"), ("{a} 그리고 {b} 둘의 차이는?", "diff")]
@@ -155,6 +156,34 @@ def partial_refusals(calc_path=CALC, seed: int = 0) -> list[AgentScenario]:
     return out
 
 
+def latency_set(calc_path=CALC, seed: int = 1, pairs: int = 20, triples: int = 10) -> list[AgentScenario]:
+    """L: decompose-only turns for the sub-question latency run (T3-118). Each part is one golden question that does not
+    split itself, every part on its own table, so the plan has to decompose and the multi node runs. Pairs that are
+    already a B scenario (build, seed 0) are left out."""
+    rng = random.Random(seed)
+    items = [CalcItem.model_validate_json(line) for line in calc_path.read_text(encoding="utf-8").splitlines()
+             if line.strip()]
+    clean = [i for i in items if i.kind == "answerable" and not SPLITS_ITSELF.search(i.question)]
+    seen = {s.turns[0].question for s in build(calc_path) if s.notes == "B"}
+    alt = alternates()
+    out: list[AgentScenario] = []
+    for size, count in ((2, pairs), (3, triples)):
+        groups = [g for g in itertools.permutations(clean, size) if len({x.table_key for x in g}) == size]
+        rng.shuffle(groups)
+        for g in groups:
+            if sum(s.notes == f"L{size}" for s in out) == count:
+                break
+            q = " 그리고 ".join(x.question for x in g)
+            if q in seen or any(set(x.qid for x in g) == set(s.turns[0].expect.calc_qids) for s in out):
+                continue
+            keys = [x.table_key for x in g]
+            other = set().union(*(alt.get(x.qid, set()) for x in g)) - set(keys)
+            out.append(scenario(f"MQ-L{size}-{sum(s.notes == f'L{size}' for s in out) + 1:03d}", f"L{size}", q,
+                                {"tools": part_calls(keys), "table_key": keys[-1], "alt_table_keys": sorted(other),
+                                 "calc_qids": [x.qid for x in g]}))
+    return out
+
+
 def paraphrased() -> list[AgentScenario]:
     out = []
     for n, p in enumerate(PARAPHRASE, 1):
@@ -187,6 +216,7 @@ def main(argv: list[str] | None = None) -> None:
     write(paraphrased(), OUT_PARAPHRASE)
     refusals = partial_refusals(seed=args.seed)
     write(refusals, OUT_REFUSAL)
+    write(latency_set(), OUT_LATENCY)
     kinds = {k: sum(s.notes == k for s in rows) for k in ("B", "K", "N")}
     print(f"{OUT.name}: {len(rows)} {kinds}; {OUT_PARAPHRASE.name}: {len(PARAPHRASE)}; {OUT_REFUSAL.name}: {len(refusals)}")
 

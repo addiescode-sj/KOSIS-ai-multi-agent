@@ -82,7 +82,7 @@ from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
-from kosis_agent.runtime import stream_writer
+from kosis_agent.runtime import CALL_ORDER, call_order, fan_out, stream_writer
 from kosis_agent.services.statistics import make_summarize_stat_tool, reading_event
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
@@ -121,8 +121,10 @@ def call_tool(tool: BaseTool, args: dict, config: RunnableConfig) -> ToolMessage
 
     ToolCall(id 포함)로 불러야 content_and_artifact 툴이 ToolMessage(content, artifact)를 돌려준다. dict 인자만
     넘기면 artifact가 버려진다. 노드의 config를 넘겨야 이 턴의 콜백(OTel span) 아래에서 툴 span이 열린다.
+    T3-118: 부른 순서 키(runtime.call_order)를 metadata에 넣어 span 속성으로 남긴다. 툴은 모두 여기서 부르므로 모든 툴 span에 키가 있다.
     """
     call = {"name": tool.name, "args": args, "id": f"call_{uuid.uuid4().hex[:12]}", "type": "tool_call"}
+    config = {**config, "metadata": {**(config.get("metadata") or {}), CALL_ORDER: call_order()}}
     return tool.invoke(call, config)
 
 
@@ -173,7 +175,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 regions_of: RegionsOf | None = None, rewriter: Judge | None = None,
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
-                understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = ()):
+                understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = (),
+                sub_workers: int = 4):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -204,6 +207,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         region_check·calc_kinds = T3-109 답 직후 검사(graph/answer_checks.py, summarize_stat 툴 안). region_check =
             질문 시도와 답이 읽은 칸 지역 대조(AGENT_REGION_CHECK), calc_kinds = 거절할 계산 종류(AGENT_CALC_CHECK).
             기본 꺼짐(지금 동작).
+        sub_workers = T3-118 질의 분해 턴(multi)에서 하위 질문을 동시에 돌리는 수(AGENT_SUB_WORKERS, 기본 4). 1이면 차례로
+            (T3-118 이전 동작). 검색 단계와 계산 단계를 각각 동시에 돌리고, 그 사이(같은 표 되돌림·composite)는 모두 끝난 뒤 본다.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -211,6 +216,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     """
     if alt_table_budget < 0:
         raise ValueError("alt_table_budget cannot be negative")
+    if sub_workers < 1:
+        raise ValueError("sub_workers must be at least 1")
     search_steps = SearchSteps(search)
     search_tables = make_search_tables_tool(search, search_steps)
     # stat_policy: 실전 1 PlanPolicy (T1-34, backend/app/config.stat_policy). None이면 실전 1 동작은 이전과 같다
@@ -481,12 +488,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
 
         - 같은 표 되돌림: 하위 질문이 모두 같은 표를 찾으면 나누지 않은 것으로 보고 원문 한 번으로 묻는다.
         - 하위 질문 하나가 검색 거절·실전 1 거절이면 나머지는 답하고, 그 하위 질문에는 거절 문장을 붙인다(지어내지 않음).
+        - T3-118: 하위 질문끼리는 기대지 않으므로 검색 단계와 계산 단계를 각각 동시에 돌린다(fan_out, sub_workers개).
+          결과는 하위 질문 순서로 모으고, 같은 표 되돌림·composite 판단은 검색이 모두 끝난 뒤 한 번 본다.
         """
         subs = state["sub_questions"]
-        searches: list[SearchOutput] = []
-        for q in subs:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
+
+        def find(q: str) -> SearchOutput:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
             call_tool(retrieve_candidates, {"question": q}, config)
-            searches.append(call_tool(search_tables, {"question": q}, config).artifact)
+            return call_tool(search_tables, {"question": q}, config).artifact
+
+        searches: list[SearchOutput] = fan_out([lambda q=q: find(q) for q in subs], sub_workers)
         keys = [(candidate_keys(o) or [None])[0] if o.route == "found" else None for o in searches]
         degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searches for s in o.spans)
         base = {"search": searches[-1], "degraded": degraded,
@@ -514,27 +525,28 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             if answer.outcome == "answered":
                 return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
                         "attempts": attempts}
-        results, last = [], None
-        for question, out, key in zip(subs, searches, keys):
+
+        def answer_sub(question: str, out: SearchOutput, key: str | None) -> tuple[dict, list[dict], StatOutput | None]:
+            """하위 질문 하나의 답: (sub_results 항목, 이 하위 질문의 attempts, 답했으면 StatOutput). 공유 상태를 고치지 않는다."""
             if key is None:
                 text = (out.refusal_text or NO_TABLE_TEXT) if out.route == "refuse" else NO_TABLE_TEXT
-                results.append({"question": question, "table_key": None, "outcome": "refused",
-                                "reason": out.refusal_reason, "text": text, "answer": None})
-                continue
+                return ({"question": question, "table_key": None, "outcome": "refused", "reason": out.refusal_reason,
+                         "text": text, "answer": None}, [], None)
+            tried: list[dict] = []
             stat = None
             if together := together_keys(out):  # T3-102: 하위 질문 하나도 2차 리랭커가 함께 읽을 표를 냈으면 먼저 그 표들로
                 stat = ask(question, together[0], config, keys=together)
                 answer = stat.answer
-                attempts.append({"key": "+".join(together), "outcome": answer.outcome,
-                                 "reason": answer.refusal.reason if answer.refusal else None})
+                tried.append({"key": "+".join(together), "outcome": answer.outcome,
+                              "reason": answer.refusal.reason if answer.refusal else None})
                 # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
                 if answer.outcome != "answered" and not calc_refused(answer):
                     stat = None
             if stat is None:
                 stat = ask(question, key, config, retry=bool(together))
                 answer = stat.answer
-                attempts.append({"key": key, "outcome": answer.outcome,
-                                 "reason": answer.refusal.reason if answer.refusal else None})
+                tried.append({"key": key, "outcome": answer.outcome,
+                              "reason": answer.refusal.reason if answer.refusal else None})
             reason = answer.refusal.reason if answer.refusal else None
             text = answer.text
             if answer.outcome == "answered":  # T3-103: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
@@ -542,9 +554,16 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                         "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
                         "chart_drawn": False, "chart_available": False}
                 text = call_tool(review_answer, args, config).artifact["text"]
-            results.append({"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
-                            "text": text, "answer": answer.model_dump(mode="json")})
-            if answer.outcome == "answered":
+            result = {"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
+                      "text": text, "answer": answer.model_dump(mode="json")}
+            return result, tried, stat if answer.outcome == "answered" else None
+
+        done = fan_out([lambda q=q, o=o, k=k: answer_sub(q, o, k) for q, o, k in zip(subs, searches, keys)], sub_workers)
+        results, last = [], None
+        for (result, tried, stat), question, key in zip(done, subs, keys):  # 하위 질문 순서로 합친다(T3-118 전과 같은 순서)
+            results.append(result)
+            attempts.extend(tried)
+            if stat is not None:
                 last = (stat, key, question)
         combined = None
         if state.get("combine_op") and len(results) == 2 and all(r["outcome"] == "answered" for r in results):
