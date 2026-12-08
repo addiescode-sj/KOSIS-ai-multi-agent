@@ -14,7 +14,7 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
          "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
-         "STAT_RANK_N", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK")
+         "STAT_RANK_N", "STAT_ANSWER_PICK", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK")
 
 
 @pytest.fixture
@@ -294,6 +294,7 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_JSON_PLAN", "json_plan", "shadow"), ("STAT_JSON_PLAN", "json_plan", "fallback"),
     ("STAT_JSON_PLAN", "json_plan", "first"), ("STAT_JSON_CHECKS", "json_checks", "off"),
     ("STAT_PLAN_CHECK", "plan_check", "on"), ("STAT_PLAN_CHECK", "plan_check", "shadow"),
+    ("STAT_ANSWER_PICK", "answer_pick", "on"), ("STAT_ANSWER_PICK", "answer_pick", "shadow"),  # T3-117
     ("STAT_TABLE_REWRITE", "table_rewrite", "always"), ("STAT_TABLE_REWRITE", "table_rewrite", "on"),
     ("STAT_CONF_GATE", "conf_gate", "on"),
     ("STAT_MULTI_NAMES", "multi_names", "on"),

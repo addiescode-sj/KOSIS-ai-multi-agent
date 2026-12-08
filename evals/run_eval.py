@@ -130,7 +130,7 @@ def stat_policy_record(env) -> dict | None:
              "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
              "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE",
              "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE",
-             "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N")
+             "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N", "STAT_ANSWER_PICK")
     record = {name.lower(): env.get(name) for name in names if env.get(name)}
     if today := (env.get("STAT_TODAY") or "").strip().lower():
         # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
