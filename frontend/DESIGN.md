@@ -403,6 +403,7 @@ Recharts와 직접 그린 SVG는 CSS 클래스를 못 받는 곳이 있어 hex �
 | 값 라벨 | `#4b5565` / 강조 `#0f172a` 600 | `sub` / `ink` |
 | 툴팁 커서 | `#eef2f8` | `surface-2` |
 | 원형 조각 구분선 | `#ffffff` | `surface` |
+| 원형 강조 조각이 여럿일 때(순서대로) | `#2257e8`, `#0f172a`, `#4b5565` | `primary`, `secondary-foreground`, `muted-foreground` |
 | 운영자 도넛(큰 것부터) | `#2257e8`, `#3b74f6`, `#93b4fd`, `#bfd3fe`, `#dbe7fe` | brand 600→100 |
 | 운영자 영역 차트 | 선 `#2257e8`, 채움 `#3b74f6` 22%→0% | `brand-600`, `brand-500` |
 

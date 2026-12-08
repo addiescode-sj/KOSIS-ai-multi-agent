@@ -10,7 +10,7 @@ import { chartRows, toChartView } from "@/lib/chat/chart";
 import type { ChartView, Point } from "@/types/chart";
 import { COPY } from "@/lib/copy";
 
-import { barTheme, C, HATCHES, hatchOf, lineDot, lineTheme, seriesKey, TICK } from "./chart-theme";
+import { barTheme, C, HATCHES, hatchOf, lineDot, lineTheme, seriesKey, solidOf, TICK } from "./chart-theme";
 import { RowsTable } from "./rows-table";
 
 // Draws ChatResult.chart (phase 1 ChartSpec data, KOS-202: no Vega-Lite) with Recharts through lib/chat/chart.ts. Bar
@@ -154,9 +154,10 @@ function PeriodLine({ points }: { points: Point[] }) {
 }
 
 function Donut({ points }: { points: Point[] }) {
-  // the highlighted slices solid, every other slice the next hatch
+  // the highlighted slices take the next solid tone, every other slice the next hatch
+  let lit = 0;
   let other = 0;
-  const fills = points.map((p) => (p.highlight ? C.solid : hatchOf(other++)));
+  const fills = points.map((p) => (p.highlight ? solidOf(lit++) : hatchOf(other++)));
   const rows = data(points).map((d, i) => ({ ...d, fill: fills[i], stroke: C.edge }));
   return (
     <div className="flex flex-wrap items-center gap-6">
