@@ -309,3 +309,46 @@ def test_a_too_long_output_is_marked_omitted_not_cut(store):  # noqa: F811
     last = tools["search_tables"].text.splitlines()[-1]
     assert json.loads(last.removeprefix("@@output@@ ")) == {"omitted": True, "length": json.loads(last.removeprefix("@@output@@ "))["length"]}
 
+
+
+# ---------------------------------------------------------------- T3-120 R0: phase 1 check / replan / rewrite steps
+def _phase1_steps(attributes: dict[str, dict]) -> list:
+    provider = TracerProvider()
+    kept = []
+
+    class Keep(TurnLogCollector):
+        def on_end(self, span):
+            kept.append(span)
+
+    provider.add_span_processor(Keep(lambda t, r: None))
+    tracer = provider.get_tracer("test")
+    with tracer.start_as_current_span(ROOT_SPAN):
+        for name, attrs in attributes.items():
+            with tracer.start_as_current_span(name, attributes=attrs):
+                pass
+    return kept
+
+
+def test_phase1_check_steps_keep_their_t3_120_decisions_and_masked_texts():
+    kept = _phase1_steps({
+        "plan_check.result": {"check.final": "refused:cell", "replan.why": "skipped:cell",
+                              "check.match": "{'missing': ['sum'], 'same_cell': False}"},
+        "analyze.llm_rewrite": {"gen_ai.operation.name": "chat", "rewrite.text": "2024년 서울 출생아 수",
+                                "rewrite.used": False, "rewrite.route": "lost", "rewrite.lost": "['2024']"},
+    })
+    rows = {r["name"]: r for r in span_rows(kept, "ef" * 16)}
+    assert rows["plan_check.result"]["detail"] == {"check.final": "refused:cell", "replan.why": "skipped:cell"}
+    assert "check.match" in rows["plan_check.result"]["text"]
+    assert rows["analyze.llm_rewrite"]["detail"] == {"rewrite.route": "lost", "rewrite.used": False}
+    assert "rewrite.text: " in rows["analyze.llm_rewrite"]["text"] and "서울 출생아 수" in rows["analyze.llm_rewrite"]["text"]
+    internal = {r["name"]: r for r in span_rows(kept, "ef" * 16, is_internal=True)}
+    assert internal["plan_check.result"]["detail"] and internal["analyze.llm_rewrite"]["text"] is None
+
+
+def test_phase1_steps_without_t3_120_attributes_are_rows_as_before():
+    """스위치 off: 실전 1 단계 span에 T3-120 속성이 없으면 detail·text가 예전처럼 비어 있다."""
+    kept = _phase1_steps({"analyze.plan_check": {"gen_ai.operation.name": "chat", "check.ok": "false",
+                                                 "check.kind": "cell", "check.reason": "다른 칸"},
+                          "analyze.llm_plan": {"gen_ai.operation.name": "chat"}})
+    rows = [r for r in span_rows(kept, "ef" * 16) if r["kind"] != "turn"]
+    assert rows and all(r["detail"] is None and r["text"] is None for r in rows)

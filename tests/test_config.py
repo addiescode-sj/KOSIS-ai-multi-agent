@@ -14,7 +14,8 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
          "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
-         "STAT_RANK_N", "STAT_ANSWER_PICK", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK")
+         "STAT_RANK_N", "STAT_ANSWER_PICK", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK",
+         "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX")  # T3-120
 
 
 @pytest.fixture
@@ -303,6 +304,11 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_ASK_SHAPE", "ask_shape", "on"),
     ("STAT_REGION_SHORT", "region_short", "on"),
     ("STAT_PERIOD_CAP", "period_cap", "on"),
+    # T3-120 (needs vendor/phase1 with PlanPolicy.check_log ... check_asked)
+    ("STAT_CHECK_LOG", "check_log", "on"), ("STAT_YEAR_WIDE", "year_wide", "on"), ("STAT_PROJ_NOTE", "proj_note", "on"),
+    ("STAT_CHECK_FAIL", "check_fail", "on"), ("STAT_CHECK_FAIL", "check_fail", "shadow"),
+    ("STAT_CHECK_ASKED", "check_asked", "on"), ("STAT_CHECK_ASKED", "check_asked", "shadow"),
+    ("STAT_SUBTOTAL_FIX", "subtotal_fix", "on"),
 ])
 def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     """T3-79: every switch unset = None (phase 1 is called as before); one set changes that field alone, and the
@@ -318,3 +324,17 @@ def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     env.setenv(name, "maybe")
     with pytest.raises(ValueError):
         config.stat_policy()
+
+
+def test_agent_check_retable_defaults_off_and_reads_the_three_modes(monkeypatch):
+    """T3-120 RETABLE: AGENT_CHECK_RETABLE off (default) | shadow | on; anything else is an error."""
+    from backend.app.config import agent_check_retable
+
+    monkeypatch.delenv("AGENT_CHECK_RETABLE", raising=False)
+    assert agent_check_retable() == "off"
+    for mode in ("shadow", "on", "off"):
+        monkeypatch.setenv("AGENT_CHECK_RETABLE", mode)
+        assert agent_check_retable() == mode
+    monkeypatch.setenv("AGENT_CHECK_RETABLE", "maybe")
+    with pytest.raises(ValueError):
+        agent_check_retable()

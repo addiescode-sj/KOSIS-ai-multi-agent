@@ -359,6 +359,23 @@ def calc_refused(answer: StatAnswer | None) -> bool:
     return bool(refusal and refusal.reason == "out_of_scope" and _CALC_REFUSAL.match(refusal.message or ""))
 
 
+def check_final(stat) -> str:
+    """T3-120: 실전 1 단계 span "plan_check.result"의 check.final 값 (없으면 ""). 스위치가 꺼져 있으면 언제나 ""."""
+    for span in getattr(stat, "spans", None) or []:
+        if isinstance(span, dict) and span.get("name") == "plan_check.result":
+            return str((span.get("attributes") or {}).get("check.final") or "")
+    return ""
+
+
+def check_refused(stat) -> bool:
+    """T3-120 R1 (STAT_CHECK_FAIL=on): 실전 1이 검사 실패를 종류별로 거절했는가 (실전 1 단계 span "plan_check.result"의
+    check.final이 "refused:"로 시작). 다중 표가 모두 그 값을 갖지 않거나 계획을 고쳐도 검사를 통과하지 못한 것이라,
+    첫 표 하나로 다시 물어도 같은 거절이 되어 다시 묻지 않는다. 스위치가 꺼져 있으면 그 span이 없어 언제나 False."""
+    final = check_final(stat)
+    # refused:calculation = T3-112 계산 거절의 재계획(예전부터 있던 거절)을 기록만 한 것. 예전 경로 그대로 둔다(12/8 리뷰)
+    return final.startswith("refused:") and final != "refused:calculation"
+
+
 def check_span(record: dict, at_ms: float) -> dict:
     """StatOutput.spans에 덧붙이는 단계 기록 (observability/tracing._step_spans가 툴 span 아래 span으로 남김)."""
     return {"name": "answer_check", "start_ms": at_ms, "duration_ms": 0.0, "status": "ok",
