@@ -68,7 +68,8 @@ STEP_NODES = {
     "analyze.llm_fill": ("plan_fill_llm",), "analyze.llm_fill_retry": ("plan_fill_llm",),
     "analyze.llm_plan": ("plan_write_llm", "plan_multi_llm"), "event_lookup": ("plan_write_llm", "plan_multi_llm"),
     "analyze.llm_plan_retry": ("plan_write_llm", "plan_multi_llm"),
-    "compose": ("compose_llm",), "fallback_chatbot": ("fallback_chatbot",),
+    "compose": ("compose_llm",), "answer_pick": ("compose_llm",),  # T3-117: picked inside compose_llm, before compose
+    "fallback_chatbot": ("fallback_chatbot",),
 }
 # Steps whose "error" status means "the rules could not do it, an LLM takes over" (a hand-off, not a failure): drawn
 # without ERROR status, with kosis.step.handoff=true (T3-70: they made span_error_turn_rate read as a failure rate).

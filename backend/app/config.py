@@ -57,6 +57,10 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     rewrite, plan, facts, the table's names) and, when it fails, plans it
                                                     once more by the model (off | shadow | on, default off; passed only
                                                     when not off: the phase 1 pin needs PlanPolicy.plan_check)
+    STAT_ANSWER_PICK                                T3-117: before phase 1 writes the sentence, its sentence model picks the
+                                                    facts the sentence must cite and the key number (off | shadow | on,
+                                                    default off; on: the screen's key number comes from that pick and
+                                                    AGENT_KEY_FACT is not called for it; passed only when not off)
     STAT_TABLE_REWRITE                              T3-104/T3-112: phase 1 rewrites a one-table question in the table's names
                                                     (off | on | slot | both: only what the rules left unresolved | always:
                                                     every question; passed only when not off)
@@ -290,7 +294,9 @@ def stat_policy() -> PlanPolicy | None:
                         # T3-112: only when not off, so a phase 1 pin without them still loads when off
                         **_unless_off("plan_check", _choice("STAT_PLAN_CHECK", "off", ("off", "shadow", "on"))),
                         **_unless_off("table_rewrite", _choice("STAT_TABLE_REWRITE", "off",
-                                                               ("off", "on", "slot", "both", "always"))))
+                                                               ("off", "on", "slot", "both", "always"))),
+                        # T3-117: only when not off (an older phase 1 pin has no PlanPolicy.answer_pick)
+                        **_unless_off("answer_pick", _choice("STAT_ANSWER_PICK", "off", ("off", "shadow", "on"))))
     return None if policy == PlanPolicy() else policy
 
 

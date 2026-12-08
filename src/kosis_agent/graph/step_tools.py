@@ -417,6 +417,22 @@ def key_fact(question: str, answer: dict, *, judge: Judge | None) -> dict:
     return {"fact_id": cards[got.fact - 1][0], "by": "llm", "thought": got.thought}
 
 
+def picked_key(spans: list[dict], answer: dict) -> str | None:
+    """T3-117(STAT_ANSWER_PICK=on): 실전 1이 답 문장을 쓰기 전에 고른 핵심 수치(span "answer_pick"의 pick.key, 적용된 것만).
+    그 fact가 답 문장에 인용되지 않았으면(대체 챗봇 답, 번호를 다시 매긴 per_table 답 등) None — 그때는 pick_key_fact가
+    이전처럼 고른다. 템플릿 답은 main을 모두 인용하므로 고른 핵심 수치를 그대로 쓴다."""
+    attrs = next((s.get("attributes") or {} for s in reversed(spans or []) if s.get("name") == "answer_pick"), {})
+    key = attrs.get("pick.key") if attrs.get("pick.applied") else None
+    cited = {p.get("fact_id") for p in answer.get("parts") or [] if p.get("kind") == "fact"}
+    return key if key in cited else None
+
+
+def compose_reasons(spans: list[dict]) -> list[str]:
+    """T3-117: 실전 1 verify가 답 문장을 돌려보낸 이유(span "verify"의 verify.reasons, STAT_ANSWER_PICK가 off가 아닐 때만 남음)."""
+    return [s["attributes"]["verify.reasons"] for s in spans or []
+            if s.get("name") == "verify" and (s.get("attributes") or {}).get("verify.reasons")]
+
+
 def make_pick_key_fact_tool(judge: Judge | None) -> BaseTool:
     """pick_key_fact 툴(12/3 QA): 답이 인용한 숫자 가운데 질문이 묻는 값 하나. 결과와 artifact는 같은 dict다."""
 

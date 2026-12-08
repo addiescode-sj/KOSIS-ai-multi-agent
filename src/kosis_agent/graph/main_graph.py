@@ -75,8 +75,8 @@ from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, plac
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
-from kosis_agent.graph.step_tools import (make_pick_key_fact_tool, make_rewrite_queries_tool, make_step_tools,
-                                          region_clarify_text)
+from kosis_agent.graph.step_tools import (compose_reasons, make_pick_key_fact_tool, make_rewrite_queries_tool,
+                                          make_step_tools, picked_key, region_clarify_text)
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
                                           make_search_tables_tool, operand_keys, together_keys)
 from kosis_agent.retrieval.search_steps import SearchSteps
@@ -640,9 +640,18 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         got = call_tool(review_answer, args, config).artifact
         made = {"answer_text": got["text"], "review": got["review"],
                 "trace": step(state, "review", "pass" if got["ok"] else "fixed", "code", got["thought"])}
-        if key_judge is not None and answer.outcome == "answered":  # 12/3 QA: 화면의 핵심 수치(질문이 묻는 값 하나)
+        spans = state["stat"].spans
+        if reasons := compose_reasons(spans):  # T3-117: 실전 1이 답 문장을 돌려보낸 이유(강등 사유)
+            made["trace"] = [*made["trace"], {"step": "compose_check", "action": "sent_back", "by": "phase1",
+                                              "thought": " / ".join(reasons)[:600]}]
+        dumped = answer.model_dump(mode="json")
+        if answer.outcome == "answered" and (picked := picked_key(spans, dumped)):  # T3-117: 실전 1이 이미 고름
+            made["key_fact_id"] = picked
+            made["trace"] = [*made["trace"], {"step": "key_fact", "action": picked, "by": "phase1",
+                                              "thought": "답 문장 전에 고른 핵심 수치(answer_pick)"}]
+        elif key_judge is not None and answer.outcome == "answered":  # 12/3 QA: 화면의 핵심 수치(질문이 묻는 값 하나)
             asked = state.get("resolved_question") or state["question"]
-            key = call_tool(pick_key_fact, {"question": asked, "answer": answer.model_dump(mode="json")}, config).artifact
+            key = call_tool(pick_key_fact, {"question": asked, "answer": dumped}, config).artifact
             made["key_fact_id"] = key["fact_id"]
             made["trace"] = [*made["trace"], {"step": "key_fact", "action": key["fact_id"] or "first", "by": key["by"],
                                               "thought": key["thought"]}]
