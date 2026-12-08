@@ -32,6 +32,11 @@ export const HATCHES: readonly RechartsFill[] = [
 ];
 export const hatchOf = (n: number) => HATCHES[n % HATCHES.length];
 
+// solid fills for several highlighted parts side by side (donut slices), so adjacent ones differ in tone and not
+// only by the thin edge: --primary, --secondary-foreground, --muted-foreground
+export const SOLIDS = [C.solid, C.ink, C.sub] as const;
+export const solidOf = (n: number) => SOLIDS[n % SOLIDS.length];
+
 // series key in data order, so the sorted-dataKey palette follows the series order (up to 100 series)
 export const seriesKey = (i: number) => `s${String(i).padStart(2, "0")}`;
 
