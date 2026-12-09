@@ -206,6 +206,7 @@ class Reading(BaseModel):
     chart_type: ChartType | None = None
     chart_only: bool = False
     by: Literal["rule", "llm", "none"] = "none"
+    fault: str | None = None  # T3-131: LLM 문장이 검사(reading_fault)에서 떨어진 이유. 기록용, 판단에 쓰지 않음
 
 
 class LLMReading(BaseModel):
@@ -230,11 +231,31 @@ TOKEN_ENDINGS = re.compile(r"(에서|에게|으로|이에요|예요|이야|인�
 JOINERS = {"와", "과", "및", "랑", "이랑", "하고"}
 
 
-def _new_words(text: str, sources: str) -> list[str]:
-    """text의 한글 낱말 중 sources(직전 질문 + 이번 질문)에 없는 것. 낱말 끝 조사·어미는 떼고 비교한다."""
+# T3-131: 이번 질문이 계산을 말할 때만, LLM 독립 질문이 그 계산을 다른 낱말로 써도 된다("%" → "퍼센트", "합치면" → "합계").
+# 단서가 없는 질문("부산은?", "합계출산율은?", "취업 프로그램은?")에는 허용하지 않고(묻지 않은 계산 금지), 단서 종류별로
+# 그 종류의 낱말만 허용한다(합을 물었는데 비율, 비율을 물었는데 합이 끼어들지 않게). 숫자·시도·지표 검사는 그대로다.
+SUM_CUE = re.compile(r"(?<![종통결조연융적부복화규배접혼집])합(?:치|하|해|쳐|산|계(?!출산))|더하|더해|더한")
+RATE_CUE = re.compile(r"%(?!p)|퍼센트(?!포인트)|(?:몇|\d)\s*프로(?![가-힣])|비율|비중|(?<!노후 )대비|차지")
+_END = r"(?:이야|야|인가요|인가|인지|예요|이에요|은|는|이|가|을|를|의|도|로|으로|에서|과|와)?"
+_COMMON = r"값|얼마"  # "합친 값은 얼마야"
+SUM_TOKEN = re.compile(rf"^(?:합(?:이|은|을|과|이야|으로)?|(?:합계|합산|{_COMMON}){_END}|합(?:친|한|쳐서|해서|치면|하면))$")
+RATE_TOKEN = re.compile(rf"^(?:(?:퍼센트|비율|비중|대비|{_COMMON}){_END}|차지(?:하는|한|해|하는지|하)?)$")
+
+
+def _op_tokens(question: str) -> list[re.Pattern]:
+    """이번 질문의 계산 단서 종류 → 독립 질문에서 넘길 계산 낱말 패턴들(없으면 빈 목록 = 지금 검사)."""
+    return [token for cue, token in ((SUM_CUE, SUM_TOKEN), (RATE_CUE, RATE_TOKEN)) if cue.search(question)]
+
+
+def _new_words(text: str, sources: str, ops: list[re.Pattern] | None = None) -> list[str]:
+    """text의 한글 낱말 중 sources(직전 질문 + 이번 질문)에 없는 것. 낱말 끝 조사·어미는 떼고 비교한다.
+    ops = T3-131 스위치가 켜졌을 때 넘길 계산 낱말 패턴들(_op_tokens, 단서가 없으면 빈 목록). 낱말 전체가 맞을 때만 넘긴다.
+    켜졌으면 조사만 남은 낱말("전국에서"에서 시도 이름을 지운 뒤 남는 "에서")도 넘긴다. None = 꺼짐(지금 동작)."""
     out = []
     for token in re.findall(r"[가-힣]+", text):
         if token in JOINERS:  # "서울과 부산"의 접속 조사는 조건이 아니다 (T3-95: 시도 추가 비교를 LLM이 씀)
+            continue
+        if ops is not None and (TOKEN_ENDINGS.fullmatch(token) or any(pattern.match(token) for pattern in ops)):
             continue
         stem = TOKEN_ENDINGS.sub("", token) or token
         if stem not in sources and token not in sources:
@@ -249,7 +270,8 @@ def _borrowed(standalone: str, question: str) -> list[str]:
     return _new_words(standalone, question)
 
 
-def verify_reading(reading: LLMReading, previous: str, question: str, parse: Callable[[str], ParsedQuery]) -> bool:
+def verify_reading(reading: LLMReading, previous: str, question: str, parse: Callable[[str], ParsedQuery],
+                   ops: bool = False) -> bool:
     """LLM 독립 질문이 직전·이번 질문만으로 만들어졌는가. 하나라도 어기면 False(그 해석은 버림).
 
     - 숫자: 직전·이번 질문에 있는 숫자만 (LLM이 만든 숫자 = 버그)
@@ -257,21 +279,30 @@ def verify_reading(reading: LLMReading, previous: str, question: str, parse: Cal
     - 낱말: 한글 낱말이 직전·이번 질문 어딘가에 있어야 함 (다른 지표·분류로 바꿔 말하지 않음).
       처음에는 실전 2가 읽은 지표·분류 낱말 집합을 비교했지만, "태어난 아이" → "출생아"처럼 같은 뜻을 바꿔 말해도
       걸리고 "남자는?"의 "남자"는 분류로 안 읽혀서, 낱말 자체를 비교하는 쪽으로 바꿨다(tests/test_workflow.py).
+      ops(T3-131, AGENT_READING_OPS): 이번 질문에 계산 단서가 있으면 그 종류의 계산 낱말은 없어도 된다
+      (합 단서 SUM_CUE → 합·합계·합산, 비율 단서 RATE_CUE → 퍼센트·비율·비중·대비·차지).
     - 지표: 이번 질문을 실전 2 파서가 지표로 읽었으면 해석 문장에도 그 지표가 있어야 함 (이번 질문의 지표를 직전 지표로
       바꿔 쓰지 않음, T3-101). 파서가 모르는 지표("관광객")는 이 검사로 못 막는다.
     """
+    return reading_fault(reading, previous, question, parse, ops) is None
+
+
+def reading_fault(reading: LLMReading, previous: str, question: str, parse: Callable[[str], ParsedQuery],
+                  ops: bool = False) -> str | None:
+    """verify_reading이 버리는 이유(T3-131 기록용). None = 통과. region · number · measure · word:<낱말,…>."""
     got, prev, cur = parse(reading.standalone_question), parse(previous), parse(question)
     if not set(got.regions) <= set(prev.regions) | set(cur.regions):
-        return False
+        return "region:" + ",".join(sorted(set(got.regions) - set(prev.regions) - set(cur.regions)))
     if not _numbers(reading.standalone_question) <= _numbers(previous) | _numbers(question):
-        return False
+        return "number:" + ",".join(sorted(_numbers(reading.standalone_question) - _numbers(previous) - _numbers(question)))
     if not set(cur.measures) <= set(got.measures):
-        return False
+        return "measure:" + ",".join(sorted(set(cur.measures) - set(got.measures)))
     # 시도 이름은 위에서 시도 단위로 검사했으므로 낱말 비교에서는 뺀다("부산" → "부산광역시"처럼 공식 이름으로 풀어 써도 됨)
     text = reading.standalone_question
     for alias in REGION_ALIASES:
         text = text.replace(alias, " ")
-    return not _new_words(text, previous + " " + question)
+    words = _new_words(text, previous + " " + question, ops=_op_tokens(question) if ops else None)
+    return "word:" + ",".join(words) if words else None
 
 
 # HCX 프롬프트의 예시. 빌더 시나리오(evals/builders/multiturn.py)와 다른 표·표현으로 쓴다(시나리오를 외우지 않게).
@@ -358,7 +389,7 @@ def make_llm_reader(chat_model) -> LLMReader:
 # ---------------------------------------------------------------- 해석기
 def read_turn(question: str, *, active_table: str | None, active_question: str | None,
               parse: Callable[[str], ParsedQuery], mode: Mode = "hybrid", llm: LLMReader | None = None,
-              today: date | None = None) -> Reading:
+              today: date | None = None, ops: bool = False) -> Reading:
     """이번 턴의 Reading. hybrid: 규칙 → (판단 보류면) LLM → (그래도 없으면) 원문으로 새 검색.
     llm(T3-95 기본): 매 턴 LLM이 먼저 해석하고 코드가 검사한다. LLM이 없거나 장애일 때만 규칙으로 대신한다."""
     wants_chart, kind = chart_request(question)
@@ -368,13 +399,13 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
     if not active_table:
         # 직전 턴이 표 없이 끝남(검색 거절). 직전 질문의 조건은 이어받되 다시 쓸 표는 없다: 채운 문장으로 새로 찾는다
         got = read_turn(question, active_table="-", active_question=active_question, parse=parse, mode=mode, llm=llm,
-                        today=today)
+                        today=today, ops=ops)
         if got.chart_only:
             return fresh
         return got.model_copy(update={"use_previous_table": False})
     previous = active_question
     if mode == "llm":
-        return (_llm_first(question, previous, parse, llm, wants_chart, kind, today)
+        return (_llm_first(question, previous, parse, llm, wants_chart, kind, today, ops)
                 or _carried_search(question, previous, parse, kind) or fresh)
     decided = _rules(question, previous, parse, wants_chart, kind, today)
     if decided is not None:
@@ -390,7 +421,7 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
     if got.chart_only:
         return Reading(use_previous_table=True, resolved_question=previous, chart_type=got.chart_type,
                        chart_only=True, by="llm")
-    verified = verify_reading(got, previous, question, parse)
+    verified = verify_reading(got, previous, question, parse, ops)
     # LLM이 독립 질문에 직전 질문의 낱말을 빌려 썼는데 use_previous_table을 false로 답하는 일이 있다(HCX-005 실측:
     # "울산 쪽 숫자도 알려줘" → "2024년 울산 외국인 주민은 몇 명이야?", false). 문장이 검증을 통과했고 직전 질문에서
     # 빌린 낱말이 있으면, 판단 값보다 문장을 믿고 이월로 본다.
@@ -405,7 +436,7 @@ def read_turn(question: str, *, active_table: str | None, active_question: str |
 
 
 def _llm_first(question: str, previous: str, parse: Callable[[str], ParsedQuery], llm: LLMReader | None,
-               wants_chart: bool, kind: ChartType | None, today: date | None = None) -> Reading | None:
+               wants_chart: bool, kind: ChartType | None, today: date | None = None, ops: bool = False) -> Reading | None:
     """llm 모드(T3-95): 규칙 필터 없이 LLM(27B)이 이어 묻기를 해석한다. None이면 원문으로 새 검색.
 
     - 상대 연도("작년은?", "전년은?")는 코드가 계산해 LLM 입력에 넣는다(숫자는 코드, absolute_year: 오늘 · 직전 연도 기준, T3-114).
@@ -423,7 +454,7 @@ def _llm_first(question: str, previous: str, parse: Callable[[str], ParsedQuery]
     if got.chart_only:
         return Reading(use_previous_table=True, resolved_question=previous, chart_type=got.chart_type or kind,
                        chart_only=True, by="llm")
-    if not verify_reading(got, previous, asked, parse):
+    if not verify_reading(got, previous, asked, parse, ops):
         return None
     standalone = got.standalone_question.strip() or question
     # "그 표에서 출산율"처럼 직전 표를 가리키면 지표가 바뀌어도 직전 표에 묻는다(30시나리오 측정: 27B가 새 검색을 고름)

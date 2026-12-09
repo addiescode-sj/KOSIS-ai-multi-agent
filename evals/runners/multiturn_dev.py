@@ -113,6 +113,10 @@ def build(known: dict[str, str] | None = None):
         from backend.app.config import agent_check_retable
 
         kwargs.update(check_retable=agent_check_retable())
+    if "reading_ops" in params:  # T3-131: calculation words in the follow-up reading check (AGENT_READING_OPS)
+        from backend.app.config import agent_reading_ops
+
+        kwargs.update(reading_ops=agent_reading_ops())
     if "sub_workers" in params:  # T3-118: sub-questions of a decomposed turn at once (AGENT_SUB_WORKERS, 1 = one by one)
         from backend.app.config import agent_sub_workers
 
