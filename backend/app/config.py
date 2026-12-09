@@ -85,6 +85,13 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     시점과 <가정>이 없어 ..." (both defaults named) (off | on)
     STAT_SUBTOTAL_FIX                               T3-120 R8: phase 1 reads 'A(단위): 계(범위)' beside other 'B(…): …' names
                                                     as A's subtotal, not the category's total (off | on; no index change)
+    STAT_CHECK_CLAIMS                               T3-128: a failed check whose reason claims a place or an order among the
+                                                    answer's ranked candidates that the computed values contradict passes
+                                                    (check.final pass:claim_refuted) (off | on)
+    STAT_RATIO_DIR                                  T3-129: 'A 대비 B 비율' keeps A as the reference through the table rewrite and
+                                                    is answered as B / A x 100 % when both are counts (off | level)
+    STAT_RATE_GATE                                  T3-130: a question asking a rate answered with no rate, share or ratio in
+                                                    its main facts is refused (off | on)
     STAT_CHECK_FAIL                                 T3-120 R1: with STAT_PLAN_CHECK=on, a failed check the model's plan does not
                                                     mend is refused by its kind (cell the table lacks: no_item, period:
                                                     no_period, a calculation: out_of_scope with the CALC_REFUSAL words) in
@@ -319,7 +326,11 @@ def stat_policy() -> PlanPolicy | None:
                         **_unless_off("proj_note", _choice("STAT_PROJ_NOTE", "off", switch)),
                         **_unless_off("check_fail", _choice("STAT_CHECK_FAIL", "off", ("off", "shadow", "on"))),
                         **_unless_off("check_asked", _choice("STAT_CHECK_ASKED", "off", ("off", "shadow", "on"))),
-                        **_unless_off("subtotal_fix", _choice("STAT_SUBTOTAL_FIX", "off", switch)))
+                        **_unless_off("subtotal_fix", _choice("STAT_SUBTOTAL_FIX", "off", switch)),
+                        # T3-128 / T3-129 / T3-130: only when not off (an older phase 1 pin has none of them)
+                        **_unless_off("check_claims", _choice("STAT_CHECK_CLAIMS", "off", switch)),
+                        **_unless_off("ratio_dir", _choice("STAT_RATIO_DIR", "off", ("off", "level"))),
+                        **_unless_off("rate_gate", _choice("STAT_RATE_GATE", "off", switch)))
     return None if policy == PlanPolicy() else policy
 
 
