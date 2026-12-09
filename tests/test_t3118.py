@@ -136,11 +136,11 @@ def test_a_refused_sub_question_keeps_its_place():
     assert state["sub_results"][0]["table_key"] is None and state["active_table"] == SECOND
 
 
-def test_an_error_in_one_sub_question_fails_the_turn_after_the_other_finishes():
-    stat = SlowStat({FIRST: answered(FIRST), SECOND: RuntimeError("phase 1 down")}, {FIRST: 0.3})
+def test_an_error_in_every_sub_question_fails_the_turn_after_all_finish():
+    # T3-119: one failing sub-question no longer fails the turn (tests/test_t3119.py); all failing still does
+    stat = SlowStat({FIRST: RuntimeError("phase 1 down"), SECOND: RuntimeError("phase 1 down")}, {FIRST: 0.3})
     with pytest.raises(RuntimeError, match="phase 1 down"):
         graph(stat, 4).invoke({"messages": [("user", QUESTION)]})
-    assert stat.finished == [FIRST]  # not left running after the turn ended
 
 
 def test_progress_events_from_both_sub_questions_reach_the_stream():

@@ -59,6 +59,7 @@ retrieve_candidates(candidates·미리 검색) · plan_tables(plan, T3-102) · r
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any, Literal
@@ -113,7 +114,11 @@ MAX_REWRITES = 2  # 재작성 1회 + 재시도 1회 (Decision: 모든 재시도 
 # T3-102: 표 계획이 보는 1차 리랭커 상위 후보 수
 PLAN_TOP = 5
 
+log = logging.getLogger(__name__)
+
 NO_TABLE_TEXT = "질문에 맞는 통계표를 고르지 못했어요. 지표·지역·기간을 조금 더 구체적으로 물어봐 주세요."
+# T3-119: 분해 턴에서 하위 질문 하나가 처리 중 오류로 끝났을 때 그 자리에 붙이는 문장 (다른 하위 질문 답은 그대로 낸다)
+SUB_FAILED_TEXT = "이 부분은 처리 중 오류가 나서 답하지 못했어요. 이 질문만 따로 다시 물어봐 주세요."
 
 
 def call_tool(tool: BaseTool, args: dict, config: RunnableConfig) -> ToolMessage:
@@ -495,6 +500,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         - 하위 질문 하나가 검색 거절·실전 1 거절이면 나머지는 답하고, 그 하위 질문에는 거절 문장을 붙인다(지어내지 않음).
         - T3-118: 하위 질문끼리는 기대지 않으므로 검색 단계와 계산 단계를 각각 동시에 돌린다(fan_out, sub_workers개).
           결과는 하위 질문 순서로 모으고, 같은 표 되돌림·composite 판단은 검색이 모두 끝난 뒤 한 번 본다.
+        - T3-119: 하위 질문 하나가 예외(실전 1 검증 오류 등)로 끝나면 그 자리에 오류 안내(outcome failed)를 붙이고 나머지 답은 낸다.
+          하위 질문이 모두 예외일 때만 예전처럼 턴 오류다.
         """
         subs = state["sub_questions"]
 
@@ -502,10 +509,24 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             call_tool(retrieve_candidates, {"question": q}, config)
             return call_tool(search_tables, {"question": q}, config).artifact
 
-        searches: list[SearchOutput] = fan_out([lambda q=q: find(q) for q in subs], sub_workers)
-        keys = [(candidate_keys(o) or [None])[0] if o.route == "found" else None for o in searches]
-        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searches for s in o.spans)
-        base = {"search": searches[-1], "degraded": degraded,
+        def guard(task: Callable[[], Any]) -> Callable[[], tuple[Any, Exception | None]]:
+            """T3-119: 하위 질문 하나의 예외가 다른 하위 질문 답을 버리지 않게 (결과, 예외)로 돌려준다."""
+            def run() -> tuple[Any, Exception | None]:
+                try:
+                    return task(), None
+                except Exception as e:  # noqa: BLE001 - 모든 하위 질문이 실패했을 때만 아래에서 다시 던진다
+                    return None, e
+            return run
+
+        found = fan_out([guard(lambda q=q: find(q)) for q in subs], sub_workers)
+        searches: list[SearchOutput | None] = [o for o, _ in found]
+        errors: list[Exception | None] = [e for _, e in found]
+        if all(errors):
+            raise errors[0]  # 모두 실패: 예전처럼 턴 오류(SSE error)
+        keys = [(candidate_keys(o) or [None])[0] if o is not None and o.route == "found" else None for o in searches]
+        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error")
+                       for o in searches if o is not None for s in o.spans)
+        base = {"search": next(o for o in reversed(searches) if o is not None), "degraded": degraded,
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
@@ -523,11 +544,15 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
             # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
             whole = state.get("resolved_question") or state["question"]
-            stat = ask(whole, keys[0], config, keys=keys, asked=state.get("resolved_question") or state["question"])
-            answer = stat.answer
-            attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
-                             "reason": answer.refusal.reason if answer.refusal else None})
-            if answer.outcome == "answered":
+            stat, error = guard(lambda: ask(whole, keys[0], config, keys=keys, asked=whole))()
+            if error is not None:  # T3-119: 다중 표 한 번이 오류면 하위 질문별 답으로 내려간다
+                log.warning("composite ask failed, answering sub-questions one by one", exc_info=error)
+                attempts.append({"key": "+".join(keys), "outcome": "failed", "reason": "error"})
+            else:
+                answer = stat.answer
+                attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
+                                 "reason": answer.refusal.reason if answer.refusal else None})
+            if error is None and answer.outcome == "answered":
                 return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
                         "attempts": attempts}
 
@@ -564,7 +589,23 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                       "text": text, "answer": answer.model_dump(mode="json")}
             return result, tried, stat if answer.outcome == "answered" else None
 
-        done = fan_out([lambda q=q, o=o, k=k: answer_sub(q, o, k) for q, o, k in zip(subs, searches, keys)], sub_workers)
+        def failed(question: str, key: str | None, error: Exception) -> tuple[dict, list[dict], None]:
+            """T3-119: 예외로 끝난 하위 질문. 그 자리에 오류 안내를 붙이고 다른 하위 질문 답은 그대로 낸다(지어내지 않음)."""
+            log.warning("sub-question failed: %r (table %s)", question, key, exc_info=error)
+            tried = [{"key": key, "outcome": "failed", "reason": "error"}] if key else []
+            return ({"question": question, "table_key": key, "outcome": "failed", "reason": "error",
+                     "text": SUB_FAILED_TEXT, "answer": None}, tried, None)
+
+        def answer_or_fail(i: int) -> tuple[tuple[dict, list[dict], StatOutput | None], Exception | None]:
+            if errors[i] is not None:  # 검색에서 이미 실패
+                return failed(subs[i], None, errors[i]), errors[i]
+            got, error = guard(lambda: answer_sub(subs[i], searches[i], keys[i]))()
+            return (got, None) if error is None else (failed(subs[i], keys[i], error), error)
+
+        answered_or_failed = fan_out([lambda i=i: answer_or_fail(i) for i in range(len(subs))], sub_workers)
+        if all(error for _, error in answered_or_failed):
+            raise next(error for _, error in answered_or_failed)  # 모두 실패: 예전처럼 턴 오류
+        done = [got for got, _ in answered_or_failed]
         results, last = [], None
         for (result, tried, stat), question, key in zip(done, subs, keys):  # 하위 질문 순서로 합친다(T3-118 전과 같은 순서)
             results.append(result)
