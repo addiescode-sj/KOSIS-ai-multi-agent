@@ -7,8 +7,8 @@
   regexes (ParsedQuery has no such fields). The gold side is never parsed (evals/builders/decompose.py).
 - A wrong condition is "extra" (gold has none: a condition of another part was attached), "missing" (gold has one, the
   part lost it) or "wrong" (both set, different values).
-- region_from (T5): no splitter today says that a part waits for another part's answer, so such a turn fails on
-  "depends" until one does.
+- region_from (T5): the predicted depends_on (index of the part whose answer decides this part, T3-125) must match the
+  gold region_from part by part; a splitter that gives none fails such a turn on "depends".
 """
 
 from __future__ import annotations
@@ -72,12 +72,16 @@ def grade_sub(gold: DecomposeSub, text: str, parse: Callable) -> dict[str, str]:
     return errors
 
 
-def grade(item: DecomposeItem, subs: list[str], op: str | None, parse: Callable) -> dict:
-    """One turn: predicted sub-questions ([] or one = not split) and op against the gold."""
+def grade(item: DecomposeItem, subs: list[str], op: str | None, parse: Callable,
+          depends: list[int | None] | None = None) -> dict:
+    """One turn: predicted sub-questions ([] or one = not split), op and depends_on against the gold."""
     pred = subs if len(subs) > 1 else []
     want_split = len(item.subs) > 1
+    got_depends = [*(depends or [])[:len(pred)], *[None] * (len(pred) - len(depends or []))]
+    want_depends = [s.region_from for s in item.subs] if want_split else []
     row = {"count_ok": len(pred) == (len(item.subs) if want_split else 0), "op_ok": (op or None) == item.op,
-           "sub_errors": [], "depends_ok": not any(s.region_from is not None for s in item.subs)}
+           "sub_errors": [], "depends_ok": got_depends == want_depends if len(pred) == len(want_depends) else
+           not any(d is not None for d in want_depends)}
     if row["count_ok"] and want_split:
         row["sub_errors"] = [grade_sub(g, text, parse) for g, text in zip(item.subs, pred)]
     row["conditions_ok"] = row["count_ok"] and not any(row["sub_errors"])

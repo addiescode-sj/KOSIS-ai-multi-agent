@@ -249,35 +249,102 @@ def split_by_rules(question: str, parse: Callable[[str], ParsedQuery]) -> Split:
 # ---------------------------------------------------------------- LLM 분해 (판단 보류 턴만)
 class LLMSplit(BaseModel):
     sub_questions: list[str] = Field(description="원문을 표 하나로 답할 수 있는 질문들로 나눈 것. 나눌 필요가 없으면 원문 하나.")
+    # T3-125: 하위 질문마다 (같은 길이, 비거나 짧으면 False·null로 본다)
+    out_of_scope: list[bool] = Field(default_factory=list, description="통계로 답할 수 없는 조각(날씨·주가·맛집 등)이면 true")
+    depends_on: list[int | None] = Field(default_factory=list,
+                                         description="이 질문의 시도·대상이 앞 하위 질문의 답으로 정해지면 그 번호(0부터), 아니면 null")
 
 
 SplitReader = Callable[[str], LLMSplit]  # 질문 -> LLMSplit
 # LLM이 하위 질문 끝에 붙여도 되는 묻는 말("…는 얼마인가요?", "몇 개야?"). 지표·조건 낱말이 아니라서 허용한다
 # (2026-11-10 gpt-4o-mini 실측: "주민등록세대수와 인구밀도를 같이 알려줘" → "…세대수는 몇 개인가요?")
 QUESTION_ENDING = re.compile(r"(?:몇|얼마|개|명|건|가구)?(?:인가요|이에요|예요|이야|야|입니까|나요|돼|요)?")
+# T3-125: 앞 하위 질문의 답을 가리키는 낱말(의존 하위 질문에만 허용)과, 의존을 인정하는 원문의 순위 말
+REFERENCE = re.compile(r"(?:그|해당|그곳|거기|시도|곳|지역|어디|어느)(?:의|에|에서|는|은|가|이|야)?")
+RANK = re.compile(r"가장|제일|최대|최소|최고|최저|\d+\s*위|많은\s*곳|적은\s*곳")
 
-SPLIT_EXAMPLES = [  # 빌더·검증 세트와 다른 표현으로 쓴다(외우지 않게)
+SPLIT_EXAMPLES = [  # 빌더·검증 세트와 다른 표현으로 쓴다(외우지 않게, T3-125 리뷰 5: 골든 지표와도 겹치지 않게)
     ("2022년 대전 사망자는 몇 명이고 혼인은 몇 건이야?",
      {"sub_questions": ["2022년 대전 사망자는 몇 명이야?", "2022년 대전 혼인은 몇 건이야?"]}),
     ("2021년 광주와 울산의 출생아 수 비교해줘", {"sub_questions": ["2021년 광주와 울산의 출생아 수 비교해줘"]}),
+    ("2019년 강원 주택 수와 사업체 수의 차이는?",
+     {"sub_questions": ["2019년 강원 주택 수", "2019년 강원 사업체 수"]}),
+    ("2020년 혼인 건수가 가장 많은 시도의 이혼 건수는?",
+     {"sub_questions": ["2020년 혼인 건수가 가장 많은 시도", "2020년 그 시도의 이혼 건수"], "depends_on": [None, 0]}),
+    ("2018년 전남 사업체 수랑 오늘 주식 시세 알려줘",
+     {"sub_questions": ["2018년 전남 사업체 수", "오늘 주식 시세"], "out_of_scope": [False, True]}),
 ]
 
 
+def _flags(values: list, n: int, empty) -> list:
+    return [*values[:n], *[empty] * (n - len(values[:n]))]
+
+
 def verify_split(split: LLMSplit, question: str, parse: Callable[[str], ParsedQuery]) -> bool:
-    """LLM 하위 질문이 원문만으로 만들어졌는가: 둘 이상, 서로 다름, 숫자·시도·한글 낱말이 모두 원문에 있음."""
+    """LLM 하위 질문이 원문만으로 만들어졌는가: 둘 이상, 서로 다름, 숫자·시도가 모두 원문에 있음, 한글 낱말도 원문에 있음.
+
+    T3-125 예외 둘(코드가 따로 검사):
+    - 범위 밖 조각(out_of_scope): 원문 낱말 검사를 하지 않는 대신 실전 2가 지표 낱말을 하나도 못 읽어야 한다
+      (라벨만 붙여 통계 질문이 검사 없이 검색으로 가는 것을 막음).
+    - 의존 조각(depends_on): 앞 번호만 가리키고, 원문에 순위 말(가장·제일·1위 …)이 있고, 새 낱말은 지시 낱말(그·해당·시도·곳 …)뿐."""
     subs = [s.strip() for s in split.sub_questions if s.strip()]
     if len(subs) < 2 or len(set(subs)) != len(subs):
         return False
     regions, numbers = set(parse(question).regions), _numbers(question)
-    for sub in subs:
-        if not set(parse(sub).regions) <= regions or not _numbers(sub) <= numbers:
+    outside, depends = _flags(split.out_of_scope, len(subs), False), _flags(split.depends_on, len(subs), None)
+    for i, sub in enumerate(subs):
+        parsed = parse(sub)
+        if not set(parsed.regions) <= regions or not _numbers(sub) <= numbers:
+            return False
+        if outside[i]:
+            if parsed.measures:
+                return False
+            continue
+        if depends[i] is not None and not (0 <= depends[i] < i and RANK.search(question)):
             return False
         text = sub
         for alias in REGION_ALIASES:
             text = text.replace(alias, " ")
-        if any(not QUESTION_ENDING.fullmatch(w) for w in _new_words(text, question)):
+        for word in _new_words(text, question):
+            if QUESTION_ENDING.fullmatch(word) or (depends[i] is not None and REFERENCE.fullmatch(word)):
+                continue
             return False
     return True
+
+
+def structure(got: LLMSplit, question: str, parse: Callable[[str], ParsedQuery]) -> tuple[list[str], Op | None, list[int | None]] | None:
+    """LLM 분해 → (하위 질문, op, depends_on). 검사를 통과하지 못하면 None (T3-125).
+
+    op는 LLM이 정하지 않는다(숫자 원칙, 리뷰 4). 규칙 분해와 같은 함수로 코드가 정한다:
+    - 계산만 묻는 조각("둘의 차이는?", 또는 셋 이상으로 나눈 것 중 계산어가 있는 조각)은 하위 질문에서 빼고 op로
+    - 하위 질문 끝에 붙은 계산어("…를 더하면")는 지우고 op로
+    - LLM이 원문의 계산어를 하위 질문에서 뺐으면("A가 B의 몇 배야?" → "A는?", "B는?") 원문의 계산어로
+    op는 하위 질문이 둘일 때만(combine_values 계약)."""
+    subs = [s.strip() for s in got.sub_questions if s.strip()]
+    outside, depends = _flags(got.out_of_scope, len(subs), False), _flags(got.depends_on, len(subs), None)
+    op: Op | None = None
+    keep = []
+    for i, sub in enumerate(subs):
+        parsed = parse(sub)
+        if (found := _op_of(sub)) and not outside[i] and (len(subs) > 2 or (_bare(parsed) and BOTH.search(sub))):
+            op = op or found  # 계산만 묻는 조각(셋 이상으로 나눈 끝의 "A와 B의 차이는?"도 계산 조각)
+            continue
+        if not outside[i] and (found := _op_of(sub)) and parsed.measures:
+            op, sub = op or found, _strip_op(sub) or sub
+        keep.append(i)
+        subs[i] = sub
+    subs, outside, depends = [subs[i] for i in keep], [outside[i] for i in keep], [depends[i] for i in keep]
+    index = {old: new for new, old in enumerate(keep)}
+    depends = [index.get(d) if d is not None else None for d in depends]
+    if op is None and (found := _op_of(question)) and not any(_op_of(s) for s in subs):
+        op = found
+    cleaned = LLMSplit(sub_questions=subs, out_of_scope=outside, depends_on=depends)
+    if not verify_split(cleaned, question, parse):
+        return None
+    measures = [frozenset(parse(sub).measures) for sub, out in zip(subs, outside) if not out]
+    if len(measures) >= 2 and len(set(measures)) == 1 and all(measures) and not any(d is not None for d in depends):
+        return None  # 모두 같은 지표 = 한 표 안의 비교("2020년과 2024년 출생아 수 차이"). 규칙 _weak_split과 같은 원칙
+    return subs, (op if len(subs) == 2 else None), depends
 
 
 def make_llm_splitter(chat_model) -> SplitReader:
@@ -286,7 +353,12 @@ def make_llm_splitter(chat_model) -> SplitReader:
     system = ("너는 국가통계 챗봇의 질문 분해기다. 한 질문에 서로 다른 통계 지표를 묻는 질문이 여러 개 섞여 있으면, 지표마다 "
               "따로 물을 수 있는 질문으로 나눈다. 같은 지표를 여러 지역·기간으로 비교하는 질문은 나누지 않는다. "
               "원문에 있는 낱말과 숫자만 쓰고, 공유하는 연도·지역은 각 질문에 그대로 옮겨 적는다. "
-              f"다른 말 없이 JSON 객체 한 줄로만 답하라. 키: sub_questions (문자열 목록)\n\n예시:\n{examples}")
+              "두 값을 더하거나 빼거나 나누라는 말(차이·합·몇 배)은 하위 질문에 넣지 말고 값을 묻는 질문만 남긴다. "
+              "통계로 답할 수 없는 조각(날씨·주가·추천 등)도 따로 나누고 out_of_scope에 true로 적는다. "
+              "뒤 질문의 시도·대상이 앞 질문의 답(가장 많은 시도 등)으로 정해지면, 앞 질문은 그 순위를 묻는 질문으로 두고 "
+              "뒤 질문은 '그 시도' 같은 말로 가리키며 depends_on에 앞 질문 번호(0부터)를 적는다. "
+              "다른 말 없이 JSON 객체 한 줄로만 답하라. 키: sub_questions (문자열 목록), out_of_scope (불리언 목록, 생략 가능), "
+              f"depends_on (번호 또는 null 목록, 생략 가능)\n\n예시:\n{examples}")
 
     def read(question: str) -> LLMSplit:
         reply = str(chat_model.invoke([("system", system), ("human", f"질문: {question}")]).content)
@@ -300,7 +372,9 @@ def make_llm_splitter(chat_model) -> SplitReader:
 
 
 def split_question(question: str, parse: Callable[[str], ParsedQuery], splitter: SplitReader | None = None) -> Split:
-    """규칙 → (판단 보류이고 splitter가 있으면) LLM 한 번 → 검증. 실패하면 나누지 않는다."""
+    """규칙 → (판단 보류이고 splitter가 있으면) LLM 한 번 → 검사(structure). 실패하면 나누지 않는다.
+
+    T3-125: 앞 답에 의존하는 분해는 나누지 않음으로 되돌린다(multi 노드는 하위 질문을 병렬로 돌려 의존을 실행하지 못함)."""
     split = split_by_rules(question, parse)
     if not split.deferred or splitter is None:
         return split
@@ -308,6 +382,7 @@ def split_question(question: str, parse: Callable[[str], ParsedQuery], splitter:
         got = splitter(question)
     except Exception:  # noqa: BLE001 - LLM 장애면 나누지 않는다(지금 동작)
         return split
-    if not verify_split(got, question, parse):
+    done = structure(got, question, parse)
+    if done is None or any(d is not None for d in done[2]):
         return split
-    return Split(sub_questions=[s.strip() for s in got.sub_questions if s.strip()], by="llm")
+    return Split(sub_questions=done[0], op=done[1], by="llm")

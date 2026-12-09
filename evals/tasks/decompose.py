@@ -47,30 +47,33 @@ def measure_lookup():
 
 
 def split_fn(name: str, parse):
-    """question -> (sub_questions, op, by) for the one-question splitters."""
+    """question -> (sub_questions, op, by, depends_on) for the one-question splitters."""
     from kosis_agent.graph.multiquery import split_by_rules, split_question
 
     if name == "rules":
-        return lambda q: (lambda s: (s.sub_questions, s.op, s.by))(split_by_rules(q, parse))
+        return lambda q: (lambda s: (s.sub_questions, s.op, s.by, []))(split_by_rules(q, parse))
     from backend.app.config import agent_config, splitter_llm
 
     reader = splitter_llm(agent_config())
     if reader is None:
         raise SystemExit(f"--splitter {name}: no splitter model (STAGE2 server not set)")
     if name == "llm":
-        return lambda q: (lambda s: (s.sub_questions, s.op, s.by))(split_question(q, parse, reader))
+        return lambda q: (lambda s: (s.sub_questions, s.op, s.by, []))(split_question(q, parse, reader))
 
-    from kosis_agent.graph.multiquery import verify_split
+    from kosis_agent.graph.multiquery import structure
 
     def direct(q: str):
         try:
             got = reader(q)
         except Exception as exc:  # noqa: BLE001 - a reply that is not JSON = not split
-            return [q], None, f"llm-error: {type(exc).__name__}"
+            return [q], None, f"llm-error: {type(exc).__name__}", []
         subs = [s.strip() for s in got.sub_questions if s.strip()]
         if len(subs) < 2:
-            return [q], None, "llm"
-        return (subs, None, "llm") if verify_split(got, q, parse) else ([q], None, "llm-rejected: " + " / ".join(subs))
+            return [q], None, "llm", []
+        done = structure(got, q, parse)
+        if done is None:
+            return [q], None, "llm-rejected: " + " / ".join(subs), []
+        return done[0], done[1], "llm", done[2]
     return direct
 
 
@@ -95,10 +98,10 @@ def graph_rows(items, parse) -> list[dict]:
     return rows
 
 
-def row_of(item, subs, op, parse, *, by=None, route=None, ms=0.0, error=None) -> dict:
-    graded = dec.grade(item, subs, op, parse)
+def row_of(item, subs, op, parse, *, by=None, route=None, ms=0.0, error=None, depends=None) -> dict:
+    graded = dec.grade(item, subs, op, parse, depends)
     return {"sid": item.id, "turn": len(item.turns) - 1, "type": item.type, "question": item.question,
-            "pred_subs": subs, "pred_op": op, "by": by, "route": route, "error": error, "latency_ms": ms,
+            "pred_subs": subs, "pred_op": op, "pred_depends": depends or [], "by": by, "route": route, "error": error, "latency_ms": ms,
             "gold_subs": [s.model_dump(exclude_defaults=True) for s in item.subs], "gold_op": item.op, **graded}
 
 
@@ -116,8 +119,8 @@ def run(args) -> tuple[list[dict], dict, str]:
             if item.multi_turn:
                 continue
             started = time.perf_counter()
-            subs, op, by = split(item.question)
-            rows.append(row_of(item, subs, op, parse, by=by, ms=(time.perf_counter() - started) * 1000))
+            subs, op, by, depends = split(item.question)
+            rows.append(row_of(item, subs, op, parse, by=by, depends=depends, ms=(time.perf_counter() - started) * 1000))
     summary = dec.summarize(rows)
     summary["splitter"] = args.splitter
     wrong = [r for r in rows if not r["passed"]]
