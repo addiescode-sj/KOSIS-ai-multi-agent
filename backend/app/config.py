@@ -77,6 +77,22 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     ("4.5(천명당)", 1B81A23 "명 가임여자 1명당 명" -> the item's unit,
                                                     "47천명명" -> "47천명") (off | on; passed only when on: the phase 1
                                                     pin needs PlanPolicy.unit_label)
+    STAT_CHECK_LOG                                  T3-120 R0: phase 1 keeps on its spans the model's own plan after a failed
+                                                    check, the table rewrite and why a replan was or was not used (off | on)
+    STAT_YEAR_WIDE                                  T3-120 R3: phase 1 reads a year said as 2100 (or 1000~1899, 2100~2999) as
+                                                    asked, not only 19xx/20xx (off | on)
+    STAT_PROJ_NOTE                                  T3-120 P2: phase 1 says a projection read at its latest period as "질문에
+                                                    시점과 <가정>이 없어 ..." (both defaults named) (off | on)
+    STAT_SUBTOTAL_FIX                               T3-120 R8: phase 1 reads 'A(단위): 계(범위)' beside other 'B(…): …' names
+                                                    as A's subtotal, not the category's total (off | on; no index change)
+    STAT_CHECK_FAIL                                 T3-120 R1: with STAT_PLAN_CHECK=on, a failed check the model's plan does not
+                                                    mend is refused by its kind (cell the table lacks: no_item, period:
+                                                    no_period, a calculation: out_of_scope with the CALC_REFUSAL words) in
+                                                    place of the first answer with a caveat (off | shadow: recorded only | on)
+    STAT_CHECK_ASKED                                T3-120 R2/R7: phase 1's checker writes what was asked (operations, shape,
+                                                    whole, needs) and code compares it with the plan (off | shadow: recorded
+                                                    only | on: an operation asked and not computed fails the check).
+                                                    The five T3-120 switches are passed only when not off
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
     INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
@@ -296,7 +312,14 @@ def stat_policy() -> PlanPolicy | None:
                         **_unless_off("table_rewrite", _choice("STAT_TABLE_REWRITE", "off",
                                                                ("off", "on", "slot", "both", "always"))),
                         # T3-117: only when not off (an older phase 1 pin has no PlanPolicy.answer_pick)
-                        **_unless_off("answer_pick", _choice("STAT_ANSWER_PICK", "off", ("off", "shadow", "on"))))
+                        **_unless_off("answer_pick", _choice("STAT_ANSWER_PICK", "off", ("off", "shadow", "on"))),
+                        # T3-120: only when not off (an older phase 1 pin has none of them)
+                        **_unless_off("check_log", _choice("STAT_CHECK_LOG", "off", switch)),
+                        **_unless_off("year_wide", _choice("STAT_YEAR_WIDE", "off", switch)),
+                        **_unless_off("proj_note", _choice("STAT_PROJ_NOTE", "off", switch)),
+                        **_unless_off("check_fail", _choice("STAT_CHECK_FAIL", "off", ("off", "shadow", "on"))),
+                        **_unless_off("check_asked", _choice("STAT_CHECK_ASKED", "off", ("off", "shadow", "on"))),
+                        **_unless_off("subtotal_fix", _choice("STAT_SUBTOTAL_FIX", "off", switch)))
     return None if policy == PlanPolicy() else policy
 
 
@@ -378,6 +401,13 @@ def agent_region_check() -> bool:
     """T3-109 S1: AGENT_REGION_CHECK on | off (default off). on = the summarize_stat tool compares the asked 시도 with
     the places the answer read (src/kosis_agent/graph/answer_checks.py) and refuses on a mismatch."""
     return _choice("AGENT_REGION_CHECK", "off", ("off", "on")) == "on"
+
+
+def agent_check_retable() -> str:
+    """T3-120 RETABLE: AGENT_CHECK_RETABLE off (default) | shadow | on. When phase 1 refuses the first table because the
+    asked cell is not in it (check.final refused:cell_lacking, needs STAT_CHECK_FAIL=on), on asks the next search
+    candidate once; shadow only records would_retable in the trace."""
+    return _choice("AGENT_CHECK_RETABLE", "off", ("off", "shadow", "on"))
 
 
 def agent_calc_check() -> tuple[str, ...]:
