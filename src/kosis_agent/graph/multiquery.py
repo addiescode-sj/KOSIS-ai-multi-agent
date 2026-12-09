@@ -8,8 +8,8 @@
    나누지 않는다(같은 표 비교는 실전 1 compare가 답함).
 2. 각 조각을 약한 구분자("와·과·랑·이랑·하고·및", 받침 규칙은 3)로 한 번 더 자르되, **잘린 조각마다 실전 2가 지표 낱말(measures)을 읽고
    그 지표가 서로 다를 때만** 나눈다. "서울과 부산 조사망률"은 지표가 하나라 나누지 않는다.
-3. 하위 질문에 없는 공통 조건(기간·시도·성별·추계 조건)을 원문 어디에서든 가져와 코드가 앞에 붙인다(조건 공유, T3-100:
-   예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙였다). 약한 구분자는 조사 받침 규칙으로 가리고("나이랑" = "나이"+"랑"),
+3. 하위 질문에 없는 공통 조건(기간·시도·성별·추계 조건)을 가까운 조각부터 찾아 코드가 앞에 붙인다(조건 공유, T3-100).
+   자기 기간이 있는 완결 질문은 기간 없는 반쪽 조각에서만 빌린다(T3-119: 다른 완결 질문의 지역·성별이 붙던 문제). 약한 구분자는 조사 받침 규칙으로 가리고("나이랑" = "나이"+"랑"),
    연도 목록("2025년, 2035년")의 쉼표에서는 자르지 않는다.
 4. 계산 요청: 끝에 붙은 "둘의 차이는?"·"둘을 더하면?" 같은 말(지표 낱말 없음, 두 값을 가리키는 말 있음)이나 약한 구분자로 자른 마지막 조각의 계산어는
    op(diff | sum | ratio)가 된다. 완전한 하위 질문 안의 "차이"는 그 질문의 것이라 op로 보지 않는다.
@@ -141,27 +141,54 @@ def _period_of(text: str) -> str | None:
     return " ".join(w for _, _, w in sorted(taken)) or None
 
 
-def _share(piece: str, question: str, parse: Callable[[str], ParsedQuery]) -> str:
-    """하위 질문에 없는 공통 조건을 원문에서 가져와 앞에 붙인다(T3-100).
+def _has_period(text: str, parsed: ParsedQuery) -> bool:
+    return bool(parsed.period_start or parsed.period_end or RELATIVE.search(text))
 
-    예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙여서, 뒤에 오는 조건("…2045년에 각각 전망")이나 상대 시점·성별
-    ("작년 서울 여자 기준 …나이랑 …나이")을 잃었다. 이제 종류마다 하위 질문에 없을 때만 원문의 것을 붙인다:
-    기간(연도 목록·연도·상대 시점) · 시도 · 성별 · 추계 조건. 하위 질문에 이미 있는 종류는 그 질문의 뜻이라 두지 않는다."""
+
+def _regions_in(text: str) -> list[str]:
+    """text에 나온 시도 이름(전국 제외), 원문 순서. 긴 이름부터 잡아 "서울특별시" 안의 "서울"은 다시 잡지 않는다."""
+    taken: list[tuple[int, int]] = []
+    for alias in REGION_ALIASES:
+        at = text.find(alias)
+        if alias != "전국" and at >= 0 and not any(s <= at < e for s, e in taken):
+            taken.append((at, at + len(alias)))
+    return [text[s:e] for s, e in sorted(taken)]
+
+
+# 시도를 따로 정하지 않는 말: 전국 값이거나 모든 시도를 훑는 질문("가장 낮은 시도는?", "어디가 높아?")이라 남의 시도를 붙이면 뜻이 바뀐다
+ALL_REGIONS = re.compile(r"전국|시도|시·도|지역별|어디|어느\s*지역|시군구")
+
+
+def _share(piece: str, source: str | list[str], parse: Callable[[str], ParsedQuery]) -> str:
+    """하위 질문에 없는 공통 조건을 다른 조각에서 가져와 앞에 붙인다(T3-100, T3-119).
+
+    종류마다 하위 질문에 없을 때만 붙인다: 기간(연도 목록·연도·상대 시점) · 시도 · 성별 · 추계 조건.
+    source = 빌려 올 글. 문자열 하나(원문)이거나 가까운 조각부터 놓은 목록이며, 종류마다 처음 그 종류가 있는 글에서 가져온다.
+
+    T3-119: 자기 기간이 있는 하위 질문은 따로 답할 수 있는 완결 질문이다. 이런 질문은 기간이 없는 조각(같은 질문의 반쪽,
+    "대구광역시의 1인 가구 수, … 2045년에 각각 전망")에서만 빌리고, 자기 기간이 있는 다른 질문의 조건은 붙이지 않는다.
+    예전에는 원문 어디에서든 가져와 "2023년 제주도 1인 가구는? 그리고 2025년 전국 혼인 건수…"의 뒤 질문에 "제주도"가 붙었다.
+    "전국"이나 전체 지역을 묻는 말("시도", "어디")이 있으면 시도는 붙이지 않는다."""
     mine = parse(piece)
+    sources = [source] if isinstance(source, str) else list(source)
+    if _has_period(piece, mine):
+        sources = [s for s in sources if not _has_period(s, parse(s))]
     prefix: list[str] = []
-    if not (mine.period_start or mine.period_end or RELATIVE.search(piece)) and (period := _period_of(question)):
+    if not _has_period(piece, mine) and (period := next((p for s in sources if (p := _period_of(s))), None)):
         prefix.append(period)
-    if not mine.regions:
-        taken: list[tuple[int, int]] = []
-        for alias in REGION_ALIASES:  # 긴 이름부터: "서울특별시"를 잡으면 그 안의 "서울"은 다시 잡지 않는다
-            at = question.find(alias)
-            if alias != "전국" and at >= 0 and not any(s <= at < e for s, e in taken):
-                taken.append((at, at + len(alias)))
-        prefix.extend(question[s:e] for s, e in sorted(taken))
+    if not mine.regions and not ALL_REGIONS.search(piece):
+        prefix.extend(next((r for s in sources if (r := _regions_in(s))), []))
     if not SEX.search(piece):
-        prefix.extend(dict.fromkeys(SEX.findall(question)))
-    prefix.extend(w for w in dict.fromkeys(SCENARIO.findall(question)) if w not in piece)
+        prefix.extend(next((list(dict.fromkeys(f)) for s in sources if (f := SEX.findall(s))), []))
+    scenario = next((list(dict.fromkeys(f)) for s in sources if (f := SCENARIO.findall(s))), [])
+    prefix.extend(w for w in scenario if w not in piece)
     return " ".join([*prefix, piece]) if prefix else piece
+
+
+def _nearest(items: list[str], i: int) -> list[str]:
+    """i번째를 뺀 나머지를 가까운 순서로(앞 조각 먼저): i-1, i+1, i-2, i+2, …"""
+    order = sorted((j for j in range(len(items)) if j != i), key=lambda j: (abs(j - i), j > i))
+    return [items[j] for j in order]
 
 
 def _unsure(question: str, parse: Callable[[str], ParsedQuery]) -> bool:
@@ -214,7 +241,8 @@ def split_by_rules(question: str, parse: Callable[[str], ParsedQuery]) -> Split:
         subs.extend((p, len(parts) > 1) for p in parts)
     if len(subs) < 2:
         return Split(sub_questions=[question], deferred=_unsure(question, parse))
-    out = [_share(s, question, parse) for s, _ in subs]
+    texts = [s for s, _ in subs]
+    out = [_share(t, _nearest(texts, i), parse) for i, t in enumerate(texts)]
     return Split(sub_questions=out, op=op if len(out) == 2 else None, by="rule")
 
 

@@ -168,6 +168,23 @@ def grounding(question: str, calls: list[dict]) -> Grounds:
     return g
 
 
+def cited_text(calls: list[dict]) -> Grounds:
+    """Source lines and Phase 1's own lines (caveats, refusal message) of every summarize_stat call, alternate-table
+    attempts included (T3-119). They are code text cut out before the number check, never claims or facts. A
+    multi-query turn whose first sub-question Phase 1 refused reads as an alternate attempt (tools.final_calls), but
+    its refusal and source line are still in the answer."""
+    g = Grounds()
+    for answer in stat_answers(calls):
+        if answer is None:
+            continue
+        if answer.source is not None:
+            g.sources.append(answer.source)
+        g.code_lines |= {line for line in answer.text.splitlines() if line.startswith(CAVEAT_PREFIX)}
+        if answer.refusal is not None:
+            g.code_lines.add(answer.refusal.message)
+    return g
+
+
 _YEAR = re.compile(r"((?:19|20)\d{2})(?=\s*년)")
 _LABEL_COLUMNS = ("period", "item_name", *(f"dim{i}_label" for i in range(1, 9)))
 
