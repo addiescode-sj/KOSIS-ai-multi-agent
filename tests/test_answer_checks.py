@@ -20,6 +20,7 @@ from kosis_agent.graph.answer_checks import (
     calc_done,
     calc_gap,
     calc_refused,
+    check_refused,
     count_cell,
     detect_kinds,
     parse_calc_check,
@@ -507,6 +508,23 @@ def test_calc_refused_only_for_the_s2_refusal():
     assert not calc_refused(refused_answer("out_of_scope", "제공된 표 범위 밖의 질문입니다."))
     assert not calc_refused(answered(place("f1", "대구광역시")))
     assert not calc_refused(None)
+
+
+
+def test_check_refused_reads_the_phase_1_check_span_only():
+    """T3-120 R1: 실전 1 plan_check.result 단계 span의 check.final이 refused:로 시작할 때만 (shadow의 would_refuse는 아님)."""
+    def out(**attributes):
+        return StatOutput(answer=refused_answer("no_item"),
+                          spans=[{"name": "plan_check.result", "start_ms": 0.0, "duration_ms": 0.0, "status": "ok",
+                                  "attributes": attributes}])
+
+    assert check_refused(out(**{"check.final": "refused:cell"}))
+    assert check_refused(out(**{"check.final": "refused:missing_step"}))
+    assert not check_refused(out(**{"check.final": "would_refuse:cell"}))
+    assert not check_refused(out(**{"check.final": "kept_doubt"}))
+    assert not check_refused(out())
+    assert not check_refused(StatOutput(answer=refused_answer("no_item")))  # 스위치 off: span 없음
+    assert not check_refused(None)
 
 
 # ---------------------------------------------------------------- summarize_stat 툴

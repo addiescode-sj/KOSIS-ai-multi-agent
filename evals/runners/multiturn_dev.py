@@ -109,6 +109,10 @@ def build(known: dict[str, str] | None = None):
         kwargs.update(region_check=agent_region_check(), calc_kinds=agent_calc_check())
         if kwargs["region_check"]:  # the golden search has no table list: the 시도 of a table come from tables.jsonl
             kwargs.update(regions_of=table_regions_of())
+    if "check_retable" in params:  # T3-120: next candidate table after a cell_lacking refusal (AGENT_CHECK_RETABLE)
+        from backend.app.config import agent_check_retable
+
+        kwargs.update(check_retable=agent_check_retable())
     if "sub_workers" in params:  # T3-118: sub-questions of a decomposed turn at once (AGENT_SUB_WORKERS, 1 = one by one)
         from backend.app.config import agent_sub_workers
 

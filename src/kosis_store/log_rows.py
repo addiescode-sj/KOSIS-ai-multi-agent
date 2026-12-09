@@ -451,6 +451,33 @@ OUTPUT_KEYS = {
     "plan_tables": ("route", "plan_keys", "sub_questions", "combine_op", "split_by", "by", "thought", "tables"),
     "pick_key_fact": ("fact_id", "by", "thought"),
 }
+# T3-120 R0 (STAT_CHECK_LOG=on, STAT_CHECK_FAIL): phase 1 step spans that keep why a computed answer was checked,
+# replanned or refused. Only the T3-120 attributes are read (none of them is there with the switches off, so the rows
+# are as before): the short ones go to `detail`, the ones that hold the question's words (a reason, a rewritten
+# sentence, a plan) to `text`, masked, as a tool's reasoning (not with is_internal).
+STEP_DETAIL = {
+    "plan_check.result": ("check.final", "replan.route", "replan.adopted", "replan.why"),
+    "analyze.llm_rewrite": ("rewrite.route", "rewrite.used", "rewrite.periods"),
+    "analyze.llm_plan": ("plan.status", "plan.placed", "plan.computed"),
+    "analyze.llm_plan_retry": ("plan.status", "plan.placed", "plan.computed"),
+}
+STEP_TEXTS = {
+    "plan_check.result": ("check.match",),
+    "analyze.plan_check": ("check.asked", "check.match"),
+    "analyze.llm_rewrite": ("rewrite.text", "rewrite.lost"),
+    "analyze.llm_plan": ("plan.body", "plan.problems"),
+    "analyze.llm_plan_retry": ("plan.body", "plan.problems"),
+}
+
+
+def _step_detail(span) -> tuple[dict | None, list[str]]:
+    """T3-120 R0: (detail, texts) of a phase 1 step span, from its T3-120 attributes only; (None, []) without them."""
+    a = span.attributes or {}
+    detail = {k: a[k] for k in STEP_DETAIL.get(span.name, ()) if a.get(k) is not None}
+    texts = [f"{k}: {a[k]}" for k in STEP_TEXTS.get(span.name, ()) if a.get(k)]
+    return (detail or None), texts
+
+
 OUTPUT_ITEM_KEYS = {"picked": _TABLE, "candidates": _TABLE, "trace": ("step", "action", "by", "thought")}
 OUTPUT_LINE = "@@output@@ "
 OUTPUT_MAX = 6000  # characters of one output line; a longer one is replaced by {"omitted": true, "length": n}
@@ -532,6 +559,12 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, qu
             "detail": None, "text": None, "text_len": None,
         }
         reader = TOOL_DETAIL.get(_key(span)) if kind == "tool" else None
+        if kind != "tool" and (span.name in STEP_DETAIL or span.name in STEP_TEXTS):  # T3-120 R0
+            detail, texts = _step_detail(span)
+            row["detail"] = detail
+            if texts and not is_internal:
+                full = mask("\n".join(texts))[:SPAN_TEXT_MAX]
+                row["text"], row["text_len"] = full, len(full)
         if reader is not None:
             args = _json(a.get("gen_ai.tool.call.arguments"))
             try:

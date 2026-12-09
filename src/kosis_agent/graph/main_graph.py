@@ -69,7 +69,7 @@ from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
 from kosis_agent.graph import coverage
-from kosis_agent.graph.answer_checks import calc_refused
+from kosis_agent.graph.answer_checks import calc_refused, check_final, check_refused
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
 from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, unclear_place
 from kosis_agent.graph.multiquery import SplitReader
@@ -176,7 +176,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
                 understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = (),
-                sub_workers: int = 4):
+                sub_workers: int = 4, check_retable: str = "off"):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -207,6 +207,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         region_check·calc_kinds = T3-109 답 직후 검사(graph/answer_checks.py, summarize_stat 툴 안). region_check =
             질문 시도와 답이 읽은 칸 지역 대조(AGENT_REGION_CHECK), calc_kinds = 거절할 계산 종류(AGENT_CALC_CHECK).
             기본 꺼짐(지금 동작).
+        check_retable = T3-120 RETABLE(AGENT_CHECK_RETABLE): off(기본) | shadow | on. 실전 1이 "표에 묻는 칸이 없다"
+            (check.final = refused:cell_lacking)로 거절한 첫 표 뒤, 검색 후보에 다음 표가 있으면 on은 그 표로 한 번 더
+            묻고, shadow는 다시 묻지 않고 trace 사유에 would_retable만 남긴다. 다른 거절 사유는 그대로 끝난다.
         sub_workers = T3-118 질의 분해 턴(multi)에서 하위 질문을 동시에 돌리는 수(AGENT_SUB_WORKERS, 기본 4). 1이면 차례로
             (T3-118 이전 동작). 검색 단계와 계산 단계를 각각 동시에 돌리고, 그 사이(같은 표 되돌림·composite)는 모두 끝난 뒤 본다.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
@@ -216,6 +219,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     """
     if alt_table_budget < 0:
         raise ValueError("alt_table_budget cannot be negative")
+    if check_retable not in ("off", "shadow", "on"):
+        raise ValueError(f"check_retable must be off, shadow or on, not {check_retable!r}")
     if sub_workers < 1:
         raise ValueError("sub_workers must be at least 1")
     search_steps = SearchSteps(search)
@@ -540,7 +545,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 tried.append({"key": "+".join(together), "outcome": answer.outcome,
                               "reason": answer.refusal.reason if answer.refusal else None})
                 # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
-                if answer.outcome != "answered" and not calc_refused(answer):
+                # T3-120 R1: 실전 1 검사 실패 거절도 표 하나로 다시 묻지 않는다
+                if answer.outcome != "answered" and not calc_refused(answer) and not check_refused(stat):
                     stat = None
             if stat is None:
                 stat = ask(question, key, config, retry=bool(together))
@@ -606,16 +612,27 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             reason = answer.refusal.reason if answer.refusal else None
             attempts.append({"key": "+".join(together), "outcome": answer.outcome, "reason": reason})
             # T3-109 S2 계산 거절은 표를 줄여 다시 물어도 같은 계산이라 그대로 끝낸다
-            if answer.outcome == "answered" or calc_refused(answer):
+            # T3-120 R1: 실전 1이 검사 실패를 종류별로 거절했으면(STAT_CHECK_FAIL=on) 그것도 그대로 끝낸다
+            if answer.outcome == "answered" or calc_refused(answer) or check_refused(stat):
                 return {"attempts": attempts, "stat": stat, "table_key": together[0],
                         "trace": step(state, "answer", answer.outcome, "phase1", "together " + "+".join(together))}
         stat = ask(question, key, config, retry=bool(attempts), asked=asked)
         answer = stat.answer
         reason = answer.refusal.reason if answer.refusal else None
         attempts = [*attempts, {"key": key, "outcome": answer.outcome, "reason": reason}]
+        why = reason or ""
+        if check_retable == "shadow" and retable(stat, {**state, "attempts": attempts}):
+            why = f"{why} would_retable".strip()  # T3-120: on이었으면 다음 후보 표로 한 번 더 물었을 턴
         # 턴은 마지막으로 시도한 표에서 끝난다. 평가 하네스도 "마지막 summarize_stat 호출"을 이 턴의 표·답으로 채점한다.
         return {"attempts": attempts, "stat": stat, "table_key": key,
-                "trace": step(state, "answer", answer.outcome, "phase1", reason or "")}
+                "trace": step(state, "answer", answer.outcome, "phase1", why)}
+
+    def retable(stat: StatOutput | None, state: AgentState) -> bool:
+        """T3-120 RETABLE: 첫 표가 "묻는 칸이 표에 없다"로 거절됐고 검색 후보에 아직 묻지 않은 표가 있는가."""
+        first = state["attempts"][0]["key"] if state["attempts"] else ""
+        # 여러 표를 함께 물은 턴("A+B")은 제외: 그 첫 표 하나로 다시 묻는 것은 R1이 막는 경로다(12/8 리뷰)
+        return (check_final(stat) == "refused:cell_lacking" and len(state["attempts"]) == 1 and "+" not in first
+                and next_table(state) is not None)
 
     def after_statistics(state: AgentState) -> str:
         last = state["attempts"][-1]
@@ -624,8 +641,12 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         mismatch = last["outcome"] == "refused" and last["reason"] in TABLE_MISMATCH
         if mismatch and calc_refused(state["stat"].answer if state.get("stat") else None):
             return "finalize"  # T3-109 S2 계산 거절: 표 문제가 아니라 다른 표·재검색으로 풀리지 않는다
+        if check_retable == "on" and retable(state.get("stat"), state):
+            return "statistics"  # T3-120 RETABLE: 이 표에 묻는 칸이 없다 → 다음 후보 표로 한 번 더
         if mismatch and state.get("carried_over") and not state.get("fallback_searched"):
             return "candidates"  # 이월 턴: 직전 표에 그 지역·기간이 없음 → 다시 쓴 문장으로 검색 (candidates_node)
+        if check_refused(state.get("stat")):
+            return "finalize"  # T3-120 R1: 실전 1 검사가 거절한 답(문구가 아니라 span으로 알아봄) — 다른 후보 표로 넘기지 않는다(이월 턴의 재검색은 위에서 그대로)
         retry = mismatch and len(state["attempts"]) <= alt_table_budget and next_table(state) is not None
         return "statistics" if retry else "finalize"
 

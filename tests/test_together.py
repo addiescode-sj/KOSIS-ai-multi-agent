@@ -82,3 +82,28 @@ def test_the_one_table_tool_call_has_no_table_keys_argument():
     tool.invoke({"question": "q", "table_key": "101_A", "table_keys": ["101_A", "101_B"]})
     tool.invoke({"question": "q", "table_key": "101_A", "table_keys": ["101_A"]})  # 하나면 한 표 경로
     assert seen == ["101_A", ("101_A", "101_B"), "101_A"]
+
+
+def _check_refused(key: str, reason: str, final: str = "refused:cell_lacking"):
+    """T3-120: 실전 1이 검사 실패를 종류별로 거절한 답(STAT_CHECK_FAIL=on): 단계 span plan_check.result에 check.final."""
+    out = refused(key, reason)
+    span = {"name": "plan_check.result", "start_ms": 0.0, "duration_ms": 0.0, "status": "ok",
+            "attributes": {"check.final": final}}
+    return out.model_copy(update={"spans": [span]})
+
+
+def test_a_multi_answer_refused_by_the_phase_1_check_is_not_asked_again_with_one_table():
+    """T3-120 R1: 다중 표가 모두 그 값을 갖지 않거나 계획을 고쳐도 검사를 통과하지 못한 거절은 첫 표 하나로 다시 묻지 않는다."""
+    stat = Stat({"101_A": answered("101_A")})
+    many = Many({("101_A", "101_B"): _check_refused("101_A", "no_item")})
+    r = chat_result(run(together_search(["101_A", "101_B"], ["101_A", "101_B"]), stat, many))
+    assert len(many.calls) == 1 and stat.calls == []
+    assert r.outcome == "refused" and r.attempted_keys == ["101_A+101_B"]
+
+
+def test_a_check_only_recorded_in_shadow_still_asks_the_first_table_alone():
+    """T3-120: STAT_CHECK_FAIL=shadow는 거절하지 않으므로(would_refuse) 다중 표 거절 뒤 한 표 재질문은 예전과 같다."""
+    stat = Stat({"101_A": answered("101_A")})
+    many = Many({("101_A", "101_B"): _check_refused("101_A", "no_item", final="would_refuse:cell")})
+    r = chat_result(run(together_search(["101_A", "101_B"], ["101_A", "101_B"]), stat, many))
+    assert [k for _, k in stat.calls] == ["101_A"] and r.outcome == "answered"
