@@ -201,7 +201,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
                 understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = (),
-                sub_workers: int = 4, check_retable: str = "off"):
+                sub_workers: int = 4, check_retable: str = "off", reading_ops: bool = False):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -237,6 +237,9 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             묻고, shadow는 다시 묻지 않고 trace 사유에 would_retable만 남긴다. 다른 거절 사유는 그대로 끝난다.
         sub_workers = T3-118 질의 분해 턴(multi)에서 하위 질문을 동시에 돌리는 수(AGENT_SUB_WORKERS, 기본 4). 1이면 차례로
             (T3-118 이전 동작). 검색 단계와 계산 단계를 각각 동시에 돌리고, 그 사이(같은 표 되돌림·composite)는 모두 끝난 뒤 본다.
+        reading_ops = T3-131 AGENT_READING_OPS(기본 꺼짐): 이어 묻기 해석 문장 검사(verify_reading)에서, 이번 질문에 계산
+            단서(%·퍼센트·비율·합치면·대비·차지 등)가 있을 때만 계산 낱말(퍼센트·비율·비중·합계·합·대비·차지)을 직전·이번 질문에
+            없어도 넘긴다. 검사에서 떨어진 이유는 스위치와 관계없이 trace(context reading_rejected)에 남는다.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -274,7 +277,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     rewrite_mode = {"both": "search", "calc": "off"}.get(rewrite_mode, rewrite_mode)
     classify_question, rewrite_question, review_answer, plan_tables = make_step_tools(
         judge=judge, parse=parse, interpreter=interpreter, llm=llm, splitter=splitter, steps=steps, regions_of=regions_of,
-        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint, today=today)
+        rewrite_llm=rewrite_mode == "off", describe=default_describe(search), split=split, joint=joint, today=today,
+        reading_ops=reading_ops)
     pick_key_fact = make_pick_key_fact_tool(key_judge)  # 12/3 QA: key_judge(가벼운 8B)가 없으면 부르지 않는다
     # T3-73 multi_search: 지표가 둘 이상인 질문은 지표마다 후보를 따로 찾아 합친다(2차 리랭커는 원래 문장으로 고른다).
     # False(기본)면 툴 · 프롬프트 · 흐름이 이전과 같다. rewrite_mode가 off여도 켤 수 있다(그때 검색 문장은 원문).

@@ -24,8 +24,8 @@ from typing import Any
 from langchain_core.tools import BaseTool, tool
 
 from kosis_agent.graph.context import (NEW_QUESTION_CHARS, LLMReader, LLMReading, Mode, Reading, _carried_search,
-                                       absolute_year, chart_request, leftover, read_turn, refers_to_previous_table,
-                                       verify_reading)
+                                       absolute_year, chart_request, leftover, read_turn, reading_fault,
+                                       refers_to_previous_table)
 from kosis_agent.graph.followup import RegionsOf, dangling_reference, follow_up, region_gap
 from kosis_agent.graph.multiquery import SplitReader, split_question
 from kosis_agent.graph.react import Judge, Steps, TurnStep, UnderstandStep, grounded, safe
@@ -116,13 +116,15 @@ def relation_of(out: dict, question: str) -> str:
 
 
 def joint_reading(got: TurnStep, question: str, *, asked: str, previous: str, sources: str,
-                  active_table: str | None, parse: Callable[[str], ParsedQuery]) -> Reading:
+                  active_table: str | None, parse: Callable[[str], ParsedQuery], ops: bool = False) -> Reading:
     """T3-108 joint 판단의 해석 몫 → Reading. 지금 read_turn(llm 모드)의 규칙을 그대로 옮긴다(재검토 2 3번):
     - chart_only: 직전 표가 있으면 차트만, 없으면(검색 거절 뒤) 새 질문.
     - new: 사용자 원문으로 새로 찾는다(LLM 문장을 쓰지 않음).
     - follow_up: standalone 문장이 검사(verify_reading, sources = 직전 확정 질문 + 최근 원문 2개)를 넘으면 그 문장.
       못 넘거나 비었으면 지금 대체 경로(_carried_search: 지표 없는 짧은 말에 직전 질문을 붙임) → 원문.
-      직전 표 재사용은 LLM 판단 또는 지시어("그 표에서")이고, 직전 표가 없으면 하지 않는다."""
+      직전 표 재사용은 LLM 판단 또는 지시어("그 표에서")이고, 직전 표가 없으면 하지 않는다.
+    ops = T3-131 AGENT_READING_OPS: 이번 질문에 계산 단서가 있으면 계산 낱말(퍼센트·비율·합계 등)을 검사에서 넘긴다.
+    검사에서 떨어지면 돌려주는 Reading의 fault에 이유를 남긴다(기록용)."""
     kind = chart_request(question)[1]
     chart = got.chart_type or kind
     fresh = Reading(resolved_question=question, chart_type=kind)
@@ -134,8 +136,10 @@ def joint_reading(got: TurnStep, question: str, *, asked: str, previous: str, so
         return Reading(resolved_question=question, chart_type=chart, by="llm")
     standalone = got.standalone_question or ""
     checked = LLMReading(standalone_question=standalone, use_previous_table=got.use_previous_table, chart_type=chart)
-    if not standalone or not verify_reading(checked, sources, asked, parse):
-        return _carried_search(question, previous, parse, kind) or fresh
+    fault = reading_fault(checked, sources, asked, parse, ops) if standalone else "empty"
+    if fault is not None:
+        fallback = _carried_search(question, previous, parse, kind) or fresh
+        return fallback.model_copy(update={"fault": fault})
     same = bool(active_table) and (got.use_previous_table or refers_to_previous_table(question))
     return Reading(use_previous_table=same, resolved_question=standalone, chart_type=chart, by="llm")
 
@@ -144,11 +148,12 @@ def classify(question: str, previous_question: str | None, previous_table: str |
              *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
              regions_of: RegionsOf | None, splitter: SplitReader | None = None, previous_multi: bool = False,
              history: list[str] | None = None, previous_result: str | None = None, today: date | None = None,
-             pending_region: dict | None = None) -> dict:
+             pending_region: dict | None = None, reading_ops: bool = False) -> dict:
     """이번 턴의 분류에 relation(T3-108: new | follow_up | chart_only, 코드 최종 판정)을 더한다. 필드는 _classify.
     pending_region = 직전 턴이 지역 오타로 되물었으면 {"unclear", "guess"}(T3-114)."""
     kwargs = dict(judge=judge, parse=parse, interpreter=interpreter, llm=llm, regions_of=regions_of, splitter=splitter,
-                  previous_multi=previous_multi, history=history, previous_result=previous_result, today=today)
+                  previous_multi=previous_multi, history=history, previous_result=previous_result, today=today,
+                  reading_ops=reading_ops)
     fixed = (region_reply(pending_question, question, pending_region, parse)
              if pending_question and pending_region else None)
     if fixed is not None:
@@ -177,7 +182,7 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
               *, judge: Judge | None, parse: Callable[[str], ParsedQuery], interpreter: Mode, llm: LLMReader | None,
               regions_of: RegionsOf | None, splitter: SplitReader | None = None, previous_multi: bool = False,
               history: list[str] | None = None, previous_result: str | None = None,
-              today: date | None = None) -> dict:
+              today: date | None = None, reading_ops: bool = False) -> dict:
     """이번 턴의 분류. 돌려주는 dict는 understand 노드가 이번 턴 상태(빈 상태 위)에 그대로 덮어쓰는 필드다(trace 포함).
     previous_multi = 직전 답이 표가 다른 하위 질문들이었나(T3-101). 그러면 previous_question은 원 질문 전체이고,
     이어 묻기가 지표 둘을 이으면 여기서 다시 나눈다(멀티턴 해석, splitter). 새 질문의 분해는 plan_tables가 한다(T3-102).
@@ -202,7 +207,12 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
             # 낱말을 빌려 올 수 있는 곳: 직전 확정 질문 + 최근 원문 2개(오래된 턴의 지표가 이번 지표를 대신하지 않게, Review 3)
             sources = " ".join([previous_question, *history[-2:]])
             joint_reading_ = joint_reading(turn, question, asked=asked, previous=previous_question, sources=sources,
-                                           active_table=previous_table, parse=parse)
+                                           active_table=previous_table, parse=parse, ops=reading_ops)
+            if joint_reading_.fault:
+                # T3-131 기록: 27B가 이어 묻기로 읽었는데 그 문장이 검사에서 떨어짐(대체 경로로 감). 걸린 이유를 남긴다
+                rejected = {"step": "context", "action": "reading_rejected", "by": "rule",
+                            "thought": f"27B relation {turn.relation} · 문장 검사 탈락 {joint_reading_.fault}"
+                                       f" · 쓴 문장: {(turn.standalone_question or '')[:120]}"}
             got = UnderstandStep(thought=turn.thought, action=turn.action, kind=turn.kind, missing=turn.missing,
                                  unclear_region=turn.unclear_region, region_guess=turn.region_guess)
             if (got.action == "clarify" and turn.relation == "follow_up" and not typo_region(got, question, parse)
@@ -214,6 +224,8 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
         got = safe(lambda: judge.understand(question, previous_question)) if judge else None
     decided, by = (got, "llm") if got is not None else (UnderstandStep(thought="판단 없음 → 검색", action="search"), "none")
     trace = [*([note] if note else []), {"step": "understand", "action": decided.action, "by": by, "thought": decided.thought}]
+    if joint_reading_ is not None and joint_reading_.fault:  # T3-131: 되묻기·즉답으로 끝나는 턴에도 남긴다
+        trace.append(rejected)
     if by == "llm" and (typo := typo_region(decided, question, parse)):
         # T3-114: 지역 오타는 고치지 않고 되묻는다(코드가 확인한 것만). 아래 "지표가 있으면 검색" 보정보다 먼저 본다
         trace.append({"step": "understand", "action": "clarify", "by": "rule",
@@ -249,7 +261,7 @@ def _classify(question: str, previous_question: str | None, previous_table: str 
         reading = follow_up(question, previous_question, parse)
     if reading is None:
         reading = read_turn(question, active_table=previous_table, active_question=previous_question, parse=parse,
-                            mode=interpreter, llm=llm, today=today)
+                            mode=interpreter, llm=llm, today=today, ops=reading_ops)
     if (reading.use_previous_table and not reading.chart_only
             and region_gap(reading.resolved_question, previous_table, parse, regions_of)):
         reading = reading.model_copy(update={"use_previous_table": False})  # 직전 표에 없는 시도: 새로 찾음
@@ -469,7 +481,8 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
                     llm: LLMReader | None, splitter: SplitReader | None, steps: Steps,
                     regions_of: RegionsOf | None, rewrite_llm: bool = True,
                     describe: Callable[[str], str] | None = None, split: bool = True,
-                    joint: bool = False, today: date | None = None) -> tuple[BaseTool, BaseTool, BaseTool, BaseTool]:
+                    joint: bool = False, today: date | None = None,
+                    reading_ops: bool = False) -> tuple[BaseTool, BaseTool, BaseTool, BaseTool]:
     """(classify_question, rewrite_question, review_answer, plan_tables). 결과(content)와 artifact는 같은 dict다.
     joint = T3-108 이어 묻기를 행동 판단과 한 번에(AGENT_UNDERSTAND=joint). False면 history를 받아도 쓰지 않는다.
     describe = 표 키 → 표 계획 판단이 읽는 표 카드(None이면 키 그대로).
@@ -497,7 +510,7 @@ def make_step_tools(*, judge: Judge | None, parse: Callable[[str], ParsedQuery],
         out = classify(question, previous_question, previous_table, pending_question, judge=judge, parse=parse,
                        interpreter=interpreter, llm=llm, splitter=splitter, regions_of=regions_of,
                        previous_multi=previous_multi, history=history if joint else None, previous_result=result,
-                       today=today, pending_region=pending_region)
+                       today=today, pending_region=pending_region, reading_ops=reading_ops)
         return out, out
 
     @tool("rewrite_question", response_format="content_and_artifact")

@@ -421,6 +421,13 @@ def agent_check_retable() -> str:
     return _choice("AGENT_CHECK_RETABLE", "off", ("off", "shadow", "on"))
 
 
+def agent_reading_ops() -> bool:
+    """T3-131: AGENT_READING_OPS on | off (default off). on = when the user's follow-up names a calculation (%, 퍼센트,
+    비율, 합치면, 대비, 차지 ...), the 27B standalone sentence may use calculation words (퍼센트, 비율, 비중, 합계, 합,
+    대비, 차지) that neither question has, instead of failing verify_reading (src/kosis_agent/graph/context.py)."""
+    return _choice("AGENT_READING_OPS", "off", ("off", "on")) == "on"
+
+
 def agent_calc_check() -> tuple[str, ...]:
     """T3-109 S2: AGENT_CALC_CHECK off (default) | on (= count,streak) | a comma list of kinds (answer_checks.CALC_KINDS).
     The kinds whose question gets a refusal with what can be shown instead when phase 1 answered without that calculation."""
