@@ -15,7 +15,8 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
          "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
          "STAT_RANK_N", "STAT_ANSWER_PICK", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK",
-         "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX")  # T3-120
+         "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX",  # T3-120
+         "STAT_CHECK_CLAIMS", "STAT_RATIO_DIR", "STAT_RATE_GATE")  # T3-128, T3-129, T3-130
 
 
 @pytest.fixture
@@ -309,6 +310,9 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_CHECK_FAIL", "check_fail", "on"), ("STAT_CHECK_FAIL", "check_fail", "shadow"),
     ("STAT_CHECK_ASKED", "check_asked", "on"), ("STAT_CHECK_ASKED", "check_asked", "shadow"),
     ("STAT_SUBTOTAL_FIX", "subtotal_fix", "on"),
+    # T3-128 / T3-129 / T3-130 (needs vendor/phase1 with PlanPolicy.check_claims, ratio_dir, rate_gate)
+    ("STAT_CHECK_CLAIMS", "check_claims", "on"), ("STAT_RATIO_DIR", "ratio_dir", "level"),
+    ("STAT_RATE_GATE", "rate_gate", "on"),
 ])
 def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     """T3-79: every switch unset = None (phase 1 is called as before); one set changes that field alone, and the

@@ -131,7 +131,8 @@ def stat_policy_record(env) -> dict | None:
              "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE",
              "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE",
              "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N", "STAT_ANSWER_PICK",
-             "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX")  # T3-120
+             "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX",  # T3-120
+             "STAT_CHECK_CLAIMS", "STAT_RATIO_DIR", "STAT_RATE_GATE")  # T3-128, T3-129, T3-130
     record = {name.lower(): env.get(name) for name in names if env.get(name)}
     if today := (env.get("STAT_TODAY") or "").strip().lower():
         # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
