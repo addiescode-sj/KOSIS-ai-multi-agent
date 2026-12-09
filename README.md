@@ -80,7 +80,7 @@ flowchart LR
 
 Per-step map of spans, tools, LLM calls, and prompts: [docs/pipeline-tracing-map.md](docs/pipeline-tracing-map.md) (Korean).
 
-![Agent architecture](https://raw.githubusercontent.com/wiki/addiescode-sj/KOSIS-ai-multi-agent/assets/slides/slide-09.png)
+![Agent architecture](https://raw.githubusercontent.com/wiki/addiescode-sj/KOSIS-ai-multi-agent/assets/slides-en/slide-09.png)
 
 ### Tech stack
 
@@ -228,7 +228,7 @@ docker compose up --build   # backend :8000, frontend :3000, postgres(+pgvector)
 
 | 이름 | Role · 역할 |
 |---|---|
-| 이선주 | AI evaluation engineering, service engineering · AI 평가 엔지니어링, 서비스 엔지니어링 |
+| 이선주 | AI evaluation engineering, product engineering · AI 평가 엔지니어링, 프로덕트 엔지니어링 |
 | 전민기 | AI engineering · AI 엔지니어링 |
 | 임도유 | Data engineering · 데이터 엔지니어링 |
 | 김병석 | Backend and infrastructure · 백엔드 및 인프라 |
