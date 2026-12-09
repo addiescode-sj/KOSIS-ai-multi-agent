@@ -228,7 +228,7 @@ docker compose up --build   # backend :8000, frontend :3000, postgres(+pgvector)
 
 | 이름 | Role · 역할 |
 |---|---|
-| 이선주 | AI evaluation engineering, service engineering · AI 평가 엔지니어링, 서비스 엔지니어링 |
+| 이선주 | AI evaluation engineering, product engineering · AI 평가 엔지니어링, 프로덕트 엔지니어링 |
 | 전민기 | AI engineering · AI 엔지니어링 |
 | 임도유 | Data engineering · 데이터 엔지니어링 |
 | 김병석 | Backend and infrastructure · 백엔드 및 인프라 |
