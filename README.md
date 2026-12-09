@@ -80,7 +80,7 @@ flowchart LR
 
 Per-step map of spans, tools, LLM calls, and prompts: [docs/pipeline-tracing-map.md](docs/pipeline-tracing-map.md) (Korean).
 
-![Agent architecture](https://raw.githubusercontent.com/wiki/addiescode-sj/KOSIS-ai-multi-agent/assets/slides/slide-09.png)
+![Agent architecture](https://raw.githubusercontent.com/wiki/addiescode-sj/KOSIS-ai-multi-agent/assets/slides-en/slide-09.png)
 
 ### Tech stack
 
