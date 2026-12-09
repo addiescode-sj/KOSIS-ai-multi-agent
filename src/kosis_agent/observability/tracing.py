@@ -42,6 +42,8 @@ from opentelemetry.metrics import Meter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.trace import Span, Status, StatusCode, Tracer
 
+from kosis_agent.runtime import CALL_ORDER
+
 SERVICE = "kosis-agent"  # 서비스·평가 공용 service.name (T3-32): 둘은 deployment.environment.name으로 나눈다
 ROOT_SPAN = "invoke_agent"
 TOOL_PREFIX = "execute_tool "
@@ -243,6 +245,8 @@ class LiveSpans(BaseCallbackHandler):
             self._models[run_id] = model
         self._tool_nodes[run_id] = {}
         self._open(TOOL_PREFIX + name, run_id, parent_run_id, **{
+            # T3-118: 부른 순서 키(main_graph.call_tool). 동시에 돈 하위 질문의 툴도 평가가 하위 질문 순서로 읽는다
+            CALL_ORDER: (kwargs.get("metadata") or {}).get(CALL_ORDER),
             "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name,
             "gen_ai.tool.call.id": kwargs.get("tool_call_id"),
             "gen_ai.tool.call.arguments": to_json(inputs) if inputs is not None else input_str})

@@ -59,6 +59,7 @@ retrieve_candidates(candidates·미리 검색) · plan_tables(plan, T3-102) · r
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any, Literal
@@ -82,7 +83,7 @@ from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
-from kosis_agent.runtime import stream_writer
+from kosis_agent.runtime import CALL_ORDER, call_order, fan_out, stream_writer
 from kosis_agent.services.statistics import make_summarize_stat_tool, reading_event
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
@@ -113,7 +114,11 @@ MAX_REWRITES = 2  # 재작성 1회 + 재시도 1회 (Decision: 모든 재시도 
 # T3-102: 표 계획이 보는 1차 리랭커 상위 후보 수
 PLAN_TOP = 5
 
+log = logging.getLogger(__name__)
+
 NO_TABLE_TEXT = "질문에 맞는 통계표를 고르지 못했어요. 지표·지역·기간을 조금 더 구체적으로 물어봐 주세요."
+# T3-119: 분해 턴에서 하위 질문 하나가 처리 중 오류로 끝났을 때 그 자리에 붙이는 문장 (다른 하위 질문 답은 그대로 낸다)
+SUB_FAILED_TEXT = "이 부분은 처리 중 오류가 나서 답하지 못했어요. 이 질문만 따로 다시 물어봐 주세요."
 
 
 def call_tool(tool: BaseTool, args: dict, config: RunnableConfig) -> ToolMessage:
@@ -121,8 +126,10 @@ def call_tool(tool: BaseTool, args: dict, config: RunnableConfig) -> ToolMessage
 
     ToolCall(id 포함)로 불러야 content_and_artifact 툴이 ToolMessage(content, artifact)를 돌려준다. dict 인자만
     넘기면 artifact가 버려진다. 노드의 config를 넘겨야 이 턴의 콜백(OTel span) 아래에서 툴 span이 열린다.
+    T3-118: 부른 순서 키(runtime.call_order)를 metadata에 넣어 span 속성으로 남긴다. 툴은 모두 여기서 부르므로 모든 툴 span에 키가 있다.
     """
     call = {"name": tool.name, "args": args, "id": f"call_{uuid.uuid4().hex[:12]}", "type": "tool_call"}
+    config = {**config, "metadata": {**(config.get("metadata") or {}), CALL_ORDER: call_order()}}
     return tool.invoke(call, config)
 
 
@@ -174,7 +181,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 rewrite_mode: RewriteMode = "off", stat_policy: Any = None, multi_search: bool = False,
                 composite: bool = False, split: bool = True, key_judge: Judge | None = None,
                 understand: str = "split", region_check: bool = False, calc_kinds: tuple[str, ...] = (),
-                check_retable: str = "off"):
+                sub_workers: int = 4, check_retable: str = "off"):
     """메인 그래프를 compile한다.
 
     In: search = kosis_rag.api.SearchModule (테스트·stat_oracle에서는 .stream(SearchInput)만 있는 가짜);
@@ -208,6 +215,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         check_retable = T3-120 RETABLE(AGENT_CHECK_RETABLE): off(기본) | shadow | on. 실전 1이 "표에 묻는 칸이 없다"
             (check.final = refused:cell_lacking)로 거절한 첫 표 뒤, 검색 후보에 다음 표가 있으면 on은 그 표로 한 번 더
             묻고, shadow는 다시 묻지 않고 trace 사유에 would_retable만 남긴다. 다른 거절 사유는 그대로 끝난다.
+        sub_workers = T3-118 질의 분해 턴(multi)에서 하위 질문을 동시에 돌리는 수(AGENT_SUB_WORKERS, 기본 4). 1이면 차례로
+            (T3-118 이전 동작). 검색 단계와 계산 단계를 각각 동시에 돌리고, 그 사이(같은 표 되돌림·composite)는 모두 끝난 뒤 본다.
     Out: AgentState 위의 compiled graph. stream_mode "custom"으로 돌리면 실전 2 노드마다 (노드 이름, trace 항목),
         그다음 실전 1 시도마다 ("stat", {"seconds", "key", "spans"})가 온다.
     Errors: 실전 1의 LLMKeyMissing·RuntimeError와 실전 2의 예외는 그대로 올라간다(SSE `error`). 판단 LLM의 장애는
@@ -217,6 +226,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         raise ValueError("alt_table_budget cannot be negative")
     if check_retable not in ("off", "shadow", "on"):
         raise ValueError(f"check_retable must be off, shadow or on, not {check_retable!r}")
+    if sub_workers < 1:
+        raise ValueError("sub_workers must be at least 1")
     search_steps = SearchSteps(search)
     search_tables = make_search_tables_tool(search, search_steps)
     # stat_policy: 실전 1 PlanPolicy (T1-34, backend/app/config.stat_policy). None이면 실전 1 동작은 이전과 같다
@@ -487,15 +498,35 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
 
         - 같은 표 되돌림: 하위 질문이 모두 같은 표를 찾으면 나누지 않은 것으로 보고 원문 한 번으로 묻는다.
         - 하위 질문 하나가 검색 거절·실전 1 거절이면 나머지는 답하고, 그 하위 질문에는 거절 문장을 붙인다(지어내지 않음).
+        - T3-118: 하위 질문끼리는 기대지 않으므로 검색 단계와 계산 단계를 각각 동시에 돌린다(fan_out, sub_workers개).
+          결과는 하위 질문 순서로 모으고, 같은 표 되돌림·composite 판단은 검색이 모두 끝난 뒤 한 번 본다.
+        - T3-119: 하위 질문 하나가 예외(실전 1 검증 오류 등)로 끝나면 그 자리에 오류 안내(outcome failed)를 붙이고 나머지 답은 낸다.
+          하위 질문이 모두 예외일 때만 예전처럼 턴 오류다.
         """
         subs = state["sub_questions"]
-        searches: list[SearchOutput] = []
-        for q in subs:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
+
+        def find(q: str) -> SearchOutput:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
             call_tool(retrieve_candidates, {"question": q}, config)
-            searches.append(call_tool(search_tables, {"question": q}, config).artifact)
-        keys = [(candidate_keys(o) or [None])[0] if o.route == "found" else None for o in searches]
-        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searches for s in o.spans)
-        base = {"search": searches[-1], "degraded": degraded,
+            return call_tool(search_tables, {"question": q}, config).artifact
+
+        def guard(task: Callable[[], Any]) -> Callable[[], tuple[Any, Exception | None]]:
+            """T3-119: 하위 질문 하나의 예외가 다른 하위 질문 답을 버리지 않게 (결과, 예외)로 돌려준다."""
+            def run() -> tuple[Any, Exception | None]:
+                try:
+                    return task(), None
+                except Exception as e:  # noqa: BLE001 - 모든 하위 질문이 실패했을 때만 아래에서 다시 던진다
+                    return None, e
+            return run
+
+        found = fan_out([guard(lambda q=q: find(q)) for q in subs], sub_workers)
+        searches: list[SearchOutput | None] = [o for o, _ in found]
+        errors: list[Exception | None] = [e for _, e in found]
+        if all(errors):
+            raise errors[0]  # 모두 실패: 예전처럼 턴 오류(SSE error)
+        keys = [(candidate_keys(o) or [None])[0] if o is not None and o.route == "found" else None for o in searches]
+        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error")
+                       for o in searches if o is not None for s in o.spans)
+        base = {"search": next(o for o in reversed(searches) if o is not None), "degraded": degraded,
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
@@ -513,26 +544,31 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
             # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
             whole = state.get("resolved_question") or state["question"]
-            stat = ask(whole, keys[0], config, keys=keys, asked=state.get("resolved_question") or state["question"])
-            answer = stat.answer
-            attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
-                             "reason": answer.refusal.reason if answer.refusal else None})
-            if answer.outcome == "answered":
+            stat, error = guard(lambda: ask(whole, keys[0], config, keys=keys, asked=whole))()
+            if error is not None:  # T3-119: 다중 표 한 번이 오류면 하위 질문별 답으로 내려간다
+                log.warning("composite ask failed, answering sub-questions one by one", exc_info=error)
+                attempts.append({"key": "+".join(keys), "outcome": "failed", "reason": "error"})
+            else:
+                answer = stat.answer
+                attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
+                                 "reason": answer.refusal.reason if answer.refusal else None})
+            if error is None and answer.outcome == "answered":
                 return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
                         "attempts": attempts}
-        results, last = [], None
-        for question, out, key in zip(subs, searches, keys):
+
+        def answer_sub(question: str, out: SearchOutput, key: str | None) -> tuple[dict, list[dict], StatOutput | None]:
+            """하위 질문 하나의 답: (sub_results 항목, 이 하위 질문의 attempts, 답했으면 StatOutput). 공유 상태를 고치지 않는다."""
             if key is None:
                 text = (out.refusal_text or NO_TABLE_TEXT) if out.route == "refuse" else NO_TABLE_TEXT
-                results.append({"question": question, "table_key": None, "outcome": "refused",
-                                "reason": out.refusal_reason, "text": text, "answer": None})
-                continue
+                return ({"question": question, "table_key": None, "outcome": "refused", "reason": out.refusal_reason,
+                         "text": text, "answer": None}, [], None)
+            tried: list[dict] = []
             stat = None
             if together := together_keys(out):  # T3-102: 하위 질문 하나도 2차 리랭커가 함께 읽을 표를 냈으면 먼저 그 표들로
                 stat = ask(question, together[0], config, keys=together)
                 answer = stat.answer
-                attempts.append({"key": "+".join(together), "outcome": answer.outcome,
-                                 "reason": answer.refusal.reason if answer.refusal else None})
+                tried.append({"key": "+".join(together), "outcome": answer.outcome,
+                              "reason": answer.refusal.reason if answer.refusal else None})
                 # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
                 # T3-120 R1: 실전 1 검사 실패 거절도 표 하나로 다시 묻지 않는다
                 if answer.outcome != "answered" and not calc_refused(answer) and not check_refused(stat):
@@ -540,8 +576,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             if stat is None:
                 stat = ask(question, key, config, retry=bool(together))
                 answer = stat.answer
-                attempts.append({"key": key, "outcome": answer.outcome,
-                                 "reason": answer.refusal.reason if answer.refusal else None})
+                tried.append({"key": key, "outcome": answer.outcome,
+                              "reason": answer.refusal.reason if answer.refusal else None})
             reason = answer.refusal.reason if answer.refusal else None
             text = answer.text
             if answer.outcome == "answered":  # T3-103: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
@@ -549,9 +585,32 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                         "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
                         "chart_drawn": False, "chart_available": False}
                 text = call_tool(review_answer, args, config).artifact["text"]
-            results.append({"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
-                            "text": text, "answer": answer.model_dump(mode="json")})
-            if answer.outcome == "answered":
+            result = {"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
+                      "text": text, "answer": answer.model_dump(mode="json")}
+            return result, tried, stat if answer.outcome == "answered" else None
+
+        def failed(question: str, key: str | None, error: Exception) -> tuple[dict, list[dict], None]:
+            """T3-119: 예외로 끝난 하위 질문. 그 자리에 오류 안내를 붙이고 다른 하위 질문 답은 그대로 낸다(지어내지 않음)."""
+            log.warning("sub-question failed: %r (table %s)", question, key, exc_info=error)
+            tried = [{"key": key, "outcome": "failed", "reason": "error"}] if key else []
+            return ({"question": question, "table_key": key, "outcome": "failed", "reason": "error",
+                     "text": SUB_FAILED_TEXT, "answer": None}, tried, None)
+
+        def answer_or_fail(i: int) -> tuple[tuple[dict, list[dict], StatOutput | None], Exception | None]:
+            if errors[i] is not None:  # 검색에서 이미 실패
+                return failed(subs[i], None, errors[i]), errors[i]
+            got, error = guard(lambda: answer_sub(subs[i], searches[i], keys[i]))()
+            return (got, None) if error is None else (failed(subs[i], keys[i], error), error)
+
+        answered_or_failed = fan_out([lambda i=i: answer_or_fail(i) for i in range(len(subs))], sub_workers)
+        if all(error for _, error in answered_or_failed):
+            raise next(error for _, error in answered_or_failed)  # 모두 실패: 예전처럼 턴 오류
+        done = [got for got, _ in answered_or_failed]
+        results, last = [], None
+        for (result, tried, stat), question, key in zip(done, subs, keys):  # 하위 질문 순서로 합친다(T3-118 전과 같은 순서)
+            results.append(result)
+            attempts.extend(tried)
+            if stat is not None:
                 last = (stat, key, question)
         combined = None
         if state.get("combine_op") and len(results) == 2 and all(r["outcome"] == "answered" for r in results):

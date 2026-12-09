@@ -38,7 +38,7 @@ from typing import Any, Callable, Iterable
 
 from kosis_ai.schemas import ChartPoint, ChartSeries, ChartSpec, FactPart, Refusal, Source, StatAnswer, StatResult
 
-from evals.evaluators.agent.answer import Grounds, grade_answer, grounding, missing_sources, unsupported_final_numbers
+from evals.evaluators.agent.answer import Grounds, cited_text, grade_answer, grounding, missing_sources, unsupported_final_numbers
 from evals.evaluators.agent.chart import grade_chart, table_numbers, turn_values
 from evals.evaluators import alternates
 from evals.evaluators.agent.numbers import AlternateOf, combined_value, grade_numbers, stat_answer, stat_answers, turn_alternates
@@ -133,6 +133,7 @@ def grade_conversation(scenario: AgentScenario, records: list[dict], calc: dict[
     for i, turn in enumerate(scenario.turns):
         record = records[i] if i < len(records) else {"calls": [], "answer": "", "error": "turn not run"}
         grounds.add(grounding(turn.question, final_calls(record.get("calls") or [])))
+        grounds.add(cited_text(record.get("calls") or []))  # T3-119: source lines of set-aside attempts are text too
         own = turn_values(final_calls(record.get("calls") or []))
         latest = own if own is not None else latest
         expected = turn.expect.table_key
