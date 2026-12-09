@@ -11,7 +11,7 @@ AgentState는 checkpointer가 thread_id별로 턴 사이에 이어 준다. 상�
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
@@ -51,6 +51,32 @@ def remember_topic(state: dict, update: dict) -> dict:
         return update
     topic = [*topic_of(state), entry] if state.get("relation") == "follow_up" else [entry]
     return {**update, "topic_questions": topic[-TOPIC_MAX:]}
+
+
+class SubFound(TypedDict, total=False):
+    """T3-126: 하위 질문 검색 워커(sub_search)가 부모 state에 올리는 투영. SearchOutput 전체(Document 목록)는 싣지 않는다(P7)."""
+    index: int  # 하위 질문 순서
+    ref: str  # 턴 안 메모리 보관함 키 (SearchOutput·예외는 checkpoint에 싣지 않고 여기로)
+    failed: bool  # 검색이 예외로 끝남
+    route: str
+    refusal_reason: str | None
+    refusal_text: str | None
+    key: str | None  # 실전 1에 넘길 첫 표 (route found일 때)
+    together: list[str]  # 2차 리랭커가 함께 읽을 표 (T3-102)
+    degraded: bool
+
+
+class SubDone(TypedDict):
+    """T3-126: 하위 질문 계산 워커(sub_answer)가 부모 state에 올리는 결과. StatOutput·예외는 보관함으로."""
+    index: int
+    ref: str
+    result: dict  # sub_results 항목
+    tried: list[dict]  # 이 하위 질문의 attempts
+
+
+def add_or_reset(old: list | None, new: list | None) -> list | None:
+    """T3-126 리듀서: 워커들이 같은 슈퍼스텝에 쓴 목록을 잇는다. None이면 비운다(턴 시작)."""
+    return None if new is None else [*(old or []), *new]
 
 
 class AgentState(MessagesState):
@@ -97,6 +123,8 @@ class AgentState(MessagesState):
     combine_op: str | None  # 하위 답 두 개를 합칠 계산 diff | sum | ratio
     split_by: str | None  # 누가 나눴나 rule | llm
     sub_tables: list[str | None] | None  # T3-123: 하위 질문마다 직전 multi에서 이어받은 표(검색 건너뜀), 없으면 None(검색)
+    sub_found: Annotated[list[SubFound] | None, add_or_reset]  # T3-126: 검색 워커 결과 (Send 분기마다 하나)
+    sub_done: Annotated[list[SubDone] | None, add_or_reset]  # T3-126: 계산 워커 결과
     sub_results: list[dict] | None  # 하위 질문마다 {"question", "table_key", "outcome", "reason", "text", "answer"}
     combined: dict | None  # combine_values 툴 결과 {"op", "value", "unit", "inputs", "reason"}
     # ReAct 단계 판단 (T3-03, graph/react.py)

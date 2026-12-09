@@ -74,9 +74,11 @@ flowchart TD
     end
     RV --> F
 
-    subgraph MU["multi 노드"]
-        M1["하위 질문마다<br/>retrieve_candidates → search_tables"]:::tool --> M2["summarize_stat × N"]:::tool --> M3["combine_values<br/>(합칠 때만)"]:::tool
+    subgraph MU["질의 분해 (T3-126: Send 분기)"]
+        M1["sub_search × N (Send)<br/>retrieve_candidates → search_tables"]:::tool --> MJ["multi_join<br/>같은 표·composite 판단"]:::node
+        MJ --> M2["sub_answer × N (Send)<br/>summarize_stat → review_answer"]:::tool --> M3["multi_merge<br/>combine_values(합칠 때만)"]:::tool
     end
+    MJ -->|원문 한 번으로 답함| CH
     MU --> F
     F["finalize 노드<br/>outcome · 고정 문장 · settle"]:::node --> A([답])
 
@@ -96,7 +98,7 @@ flowchart TD
 | 검색 ② 고르기·검수 | `search` | `search_tables` | rerank2 = `STAGE2_MODEL`(Qwen 27B) | 선택 |
 | 계산 + 답 문장 | `statistics` | `summarize_stat` | HCX-DASH-002: 계획 채우기·쓰기, 답 문장(compose), 폴백 | 결과 |
 | 차트 | `chart` | `make_chart`(요청한 턴만) | 없음 | 결과 |
-| 하위 답 합치기 | `multi` | `combine_values` | 없음 | 결과 |
+| 하위 답 합치기 | `multi_merge` (T3-126 전 `multi`) | `combine_values` | 없음 | 결과 |
 | 검수 | `review` | `review_answer` | 없음 | 선택 |
 | 마무리 | `finalize` | 없음 | 없음 | — |
 
@@ -189,7 +191,8 @@ invoke_agent                                   kosis.outcome = answered
 | **분류 결과** (classify_question content) | `intent`, `template`, `missing`, `resolved_question`, `interpreted_by`, `reused_table`, `carried_over`, `chart_requested`, `chart_type`, `chart_only`, `sub_questions`, `combine_op`, `split_by`, `rewrite_source`, `refusal_reason` | understand |
 | **재작성** | `rewrite_feedback`, `rewrite_tries`(최대 2), `rewritten`, `researched`(no_item 재검색 1회) | rewrite, rewrite_after_search |
 | **검색** | `search_question`(후보를 찾은 문장 = search_tables 인자), `fallback_searched`, `degraded`(rerank2 실패) | candidates, search |
-| **계산·답** | `attempts`(표마다 {key, outcome, reason}), `stat`(StatOutput), `table_key`, `sub_results`, `combined` | statistics, multi |
+| **계산·답** | `attempts`(표마다 {key, outcome, reason}), `stat`(StatOutput), `table_key`, `sub_results`, `combined` | statistics, multi_join, multi_merge |
+| **질의 분해 워커** (T3-126, 리듀서 키: 턴 시작에 비움) | `sub_found`(검색 투영: 표·거절 이유, SearchOutput은 싣지 않음), `sub_done`(하위 답·attempts) | sub_search, sub_answer |
 | **차트·검수·마무리** | `chart`, `chart_note`, `review`, `answer_text`, `outcome`(answered·refused·clarify·failed) | chart, review, finalize |
 | **판단 기록** | `trace`: 단계별 {step, action, by, thought} (SSE·UI에 보임, 턴마다 비움) | 모든 판단 단계 |
 

@@ -35,7 +35,8 @@ STAGES = {
     "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
-    "context": "agent", "multi": "agent", "finalize": "agent",
+    "context": "agent", "multi": "agent", "finalize": "agent",  # "multi" = T3-126 이전 기록
+    "sub_search": "search", "multi_join": "agent", "sub_answer": "stat", "multi_merge": "agent",  # T3-126: 질의 분해 Send 분기
     "understand": "agent", "rewrite": "agent", "rewrite_after_search": "agent", "review": "agent",
     "plan": "agent", "plan_tables": "agent", "pick_key_fact": "agent",  # T3-102: the table plan is an agent judgement on the search candidates
 }
