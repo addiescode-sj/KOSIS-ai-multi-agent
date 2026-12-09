@@ -182,3 +182,21 @@ def region_gap(resolved: str, table_key: str | None, parse: Callable[[str], Pars
     except KeyError:
         return False
     return held is None or not asked <= held
+
+
+def sub_table(question: str, subs: list[dict], parse: Callable[[str], ParsedQuery],
+              regions_of: RegionsOf | None) -> str | None:
+    """T3-123: 이어 묻기 문장(27B가 쓴 독립 문장 또는 그것을 나눈 하위 질문)이 직전 multi의 하위 질문 하나를 잇는가.
+    이으면 그 하위 질문의 표 키, 아니면 None(새로 검색).
+
+    대상은 27B가 문장에 남긴 지표로 정해지고, 코드는 실전 2 파서 지표로 맞춘다(LLM 출력 스키마는 바꾸지 않음):
+    - 문장의 파서 지표가 있고, 그 지표를 모두 품은 하위 질문이 딱 하나여야 한다(둘 이상·없음이면 고르지 않음)
+    - 그 표에 문장이 묻는 시도가 있어야 한다(region_gap, 직전 표 재사용과 같은 검사)
+    ponytail: 파서가 모르는 지표("관광객")는 고르지 못하고 검색으로 간다(T3-101 B 경로). 27B 대상 선택은 그 몫이 클 때."""
+    asked = set(parse(question).measures)
+    if not asked:
+        return None
+    hits = [s["table_key"] for s in subs if s.get("table_key") and asked <= set(parse(s["question"]).measures)]
+    if len(hits) != 1:
+        return None
+    return None if region_gap(question, hits[0], parse, regions_of) else hits[0]
