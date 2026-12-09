@@ -60,6 +60,7 @@ retrieve_candidates(candidates·미리 검색) · plan_tables(plan, T3-102) · r
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from typing import Any, Literal
@@ -72,7 +73,7 @@ from langgraph.graph import END, START, StateGraph
 from kosis_agent.graph import coverage
 from kosis_agent.graph.answer_checks import calc_refused, check_final, check_refused
 from kosis_agent.graph.context import LLMReader, Mode, chart_request
-from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, unclear_place
+from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, sub_table, unclear_place
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
 from kosis_agent.graph.state import AgentState, remember_topic, topic_of
@@ -131,6 +132,24 @@ def call_tool(tool: BaseTool, args: dict, config: RunnableConfig) -> ToolMessage
     call = {"name": tool.name, "args": args, "id": f"call_{uuid.uuid4().hex[:12]}", "type": "tool_call"}
     config = {**config, "metadata": {**(config.get("metadata") or {}), CALL_ORDER: call_order()}}
     return tool.invoke(call, config)
+
+
+def table_subs(stat: StatOutput | None, keys: list[str]) -> list[dict] | None:
+    """T3-123: 표 여러 개를 함께 읽은 답(multi_table·composite, 시도 키 "A+B")을 다음 턴 이어 묻기가 고를 하위 질문 목록으로.
+
+    하위 질문 문장이 없으므로 표마다 그 표에서 읽은 fact의 차원 값(항목 이름 등)을 이어 붙여 대신 쓴다. 이어 묻기는 이 문장의
+    파서 지표로 표를 고른다(followup.sub_table). fact가 없는 표는 뺀다. 두 표 이상 남지 않으면 None(하위 질문 목록 아님).
+    괄호는 지운다: "1인 (가구)"를 파서가 "1인가구"로 읽게."""
+    if stat is None:
+        return None
+    labels: dict[str, list[str]] = {}
+    for fact in stat.answer.result.facts:
+        tbl = (fact.source_ref or "").split("|")[0]
+        key = next((k for k in keys if k.split("_", 1)[-1] == tbl), None)
+        if key is not None:
+            labels.setdefault(key, []).extend(str(v) for v in (fact.dims or {}).values())
+    subs = [{"question": re.sub(r"[()]", "", " ".join(labels[k])), "table_key": k} for k in keys if k in labels]
+    return subs if len(subs) >= 2 else None
 
 
 def candidate_keys(search: SearchOutput | None) -> list[str]:
@@ -304,7 +323,8 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "carried_over": False, "placed": False, "fallback_searched": False, "relation": "new", "chart_requested": chart_request(question)[0],
                  "chart_type": chart_request(question)[1], "chart_only": False, "chart_note": None, "attempts": [],
                  "stat": None, "table_key": None, "chart": None, "outcome": None, "degraded": False,
-                 "sub_questions": [], "combine_op": None, "split_by": None, "sub_results": None, "combined": None,
+                 "sub_questions": [], "combine_op": None, "split_by": None, "sub_tables": None, "sub_results": None,
+                 "combined": None,
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
                  "refusal_reason": None, "pending_clarify": None, "region_clarify": None, "clarify_question": None,
@@ -345,7 +365,30 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             note = {"step": "context", "action": "clarify", "by": "rule", "thought": "가리키는 곳이 하나로 정해지지 않음 → 되묻기"}
             decided = {**decided, "intent": "clarify", "missing": ["지역"], "reused_table": False, "region_clarify": None,
                        "trace": [*decided.get("trace", []), note]}
-        return {**fresh, **decided}
+        return {**fresh, **follow_subs(decided, state.get("active_subs"))}
+
+    def follow_subs(decided: dict, subs: list[dict] | None) -> dict:
+        """T3-123: 직전 multi 턴의 하위 질문을 잇는 이어 묻기면, 이은 하위 질문의 표를 검색 없이 쓴다.
+
+        - 다시 나눈 턴(T3-101 multi_again): 하위 질문마다 sub_table → sub_tables. 못 고른 하위 질문은 지금처럼 검색한다.
+        - 지표 하나만 이은 턴(search_again): 고른 표로 직전 표 재사용 턴처럼 답한다(reused_table). 그 표가 표 불일치로
+          거절하면 이월 턴 규칙대로 다시 쓴 문장으로 검색한다(after_statistics의 carried_over 경로).
+        """
+        if not subs or decided.get("intent") != "search" or decided.get("chart_only") or decided.get("reused_table"):
+            return decided
+        if questions := decided.get("sub_questions"):
+            tables = [sub_table(q, subs, parse, regions_of) for q in questions]
+            if not any(tables):
+                return decided
+            note = {"step": "context", "action": "reuse_subs", "by": "rule",
+                    "thought": f"직전 하위 질문의 표를 이어 씀: {tables}"}
+            return {**decided, "sub_tables": tables, "trace": [*decided.get("trace", []), note]}
+        if not decided.get("carried_over"):
+            return decided
+        if (key := sub_table(decided["resolved_question"], subs, parse, regions_of)) is None:
+            return decided
+        note = {"step": "context", "action": "reuse_sub", "by": "rule", "thought": f"직전 하위 질문의 표를 이어 씀: {key}"}
+        return {**decided, "reused_table": True, "active_table": key, "trace": [*decided.get("trace", []), note]}
 
     def after_understand(state: AgentState) -> str:
         if state["intent"] in ("template", "clarify"):
@@ -518,15 +561,19 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                     return None, e
             return run
 
-        found = fan_out([guard(lambda q=q: find(q)) for q in subs], sub_workers)
+        # T3-123: 직전 multi의 하위 질문 표를 이어받은 하위 질문(sub_tables)은 검색하지 않는다(search = None, 예외 없음)
+        reused = state.get("sub_tables") or [None] * len(subs)
+        found = fan_out([guard(lambda q=q, k=k: None if k else find(q)) for q, k in zip(subs, reused)], sub_workers)
         searches: list[SearchOutput | None] = [o for o, _ in found]
         errors: list[Exception | None] = [e for _, e in found]
         if all(errors):
             raise errors[0]  # 모두 실패: 예전처럼 턴 오류(SSE error)
-        keys = [(candidate_keys(o) or [None])[0] if o is not None and o.route == "found" else None for o in searches]
-        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error")
-                       for o in searches if o is not None for s in o.spans)
-        base = {"search": next(o for o in reversed(searches) if o is not None), "degraded": degraded,
+        keys = [k or ((candidate_keys(o) or [None])[0] if o is not None and o.route == "found" else None)
+                for o, k in zip(searches, reused)]
+        searched = [o for o in searches if o is not None]
+        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searched for s in o.spans)
+        # 검색을 하나도 하지 않은 턴은 search(대화 상태)를 직전 턴 것으로 둔다(직전 표 재사용 턴과 같음)
+        base = {**({"search": searched[-1]} if searched else {}), "degraded": degraded,
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
@@ -556,7 +603,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
                         "attempts": attempts}
 
-        def answer_sub(question: str, out: SearchOutput, key: str | None) -> tuple[dict, list[dict], StatOutput | None]:
+        def answer_sub(question: str, out: SearchOutput | None, key: str | None) -> tuple[dict, list[dict], StatOutput | None]:
             """하위 질문 하나의 답: (sub_results 항목, 이 하위 질문의 attempts, 답했으면 StatOutput). 공유 상태를 고치지 않는다."""
             if key is None:
                 text = (out.refusal_text or NO_TABLE_TEXT) if out.route == "refuse" else NO_TABLE_TEXT
@@ -762,8 +809,11 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             outcome = "answered" if answered else results[0]["outcome"]
             update = {"outcome": outcome, "messages": [AIMessage("\n\n".join(parts))]}
             if stat is not None:
+                # T3-123: 답한 하위 질문과 그 표를 남긴다(다음 턴 이어 묻기가 고를 대상)
+                subs = [{"question": r["question"], "table_key": r["table_key"]} for r in answered]
                 update.update(active_table=state["table_key"], active_question=state["resolved_question"],
-                              active_chart=stat.chart, active_multi=bool(state.get("multi_answered")), active_place=None)
+                              active_chart=stat.chart, active_multi=bool(state.get("multi_answered")), active_place=None,
+                              active_subs=subs if state.get("multi_answered") else None)
             return update
         if state["chart_only"]:  # 차트만 다시 그린 턴: 대화 상태(표·질문·차트)는 그대로 둔다
             if state.get("chart") is None:
@@ -776,14 +826,19 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             # 질문은 다음 턴 이어 묻기("그럼 2020년부터는?")의 문맥으로 남기고, 표는 비운다: 거절 뒤에 더 오래된 성공 턴의
             # 표·차트로 암묵적으로 되돌아가지 않게 한다. 그 표를 다시 쓰려면 새로 검색한다
             forget = {"active_question": state.get("resolved_question") or state["question"], "active_table": None,
-                      "active_chart": None, "active_multi": False, "active_place": None}
+                      "active_chart": None, "active_multi": False, "active_place": None, "active_subs": None}
             if out.route == "refuse":
                 return {**forget, "outcome": "refused", "messages": [AIMessage(out.refusal_text or "")]}
             return {**forget, "outcome": "failed", "messages": [AIMessage(NO_TABLE_TEXT)]}
+        # T3-123: 표 여러 개를 함께 읽어 답한 턴(multi_table·composite)도 표마다 하위 질문 자리를 남겨, 다음 이어 묻기가
+        # 직전 multi처럼 표를 고르게 한다(active_multi = True → 이어 묻기를 다시 나눔, T3-101)
+        last = state["attempts"][-1] if state.get("attempts") else {}
+        subs = (table_subs(stat, last["key"].split("+"))
+                if "+" in str(last.get("key")) and stat.answer.outcome == "answered" else None)
         return {"outcome": stat.answer.outcome, "active_table": state["table_key"],
                 "active_question": state.get("resolved_question") or state["question"],
                 "active_chart": stat.chart if stat.chart is not None else None,
-                "active_multi": bool(state.get("multi_answered")),
+                "active_multi": bool(state.get("multi_answered") or subs), "active_subs": subs,
                 "active_place": answer_place([f.model_dump() for f in stat.answer.result.facts],
                                               state.get("key_fact_id"),
                                               [p.fact_id for p in stat.answer.parts if getattr(p, "fact_id", None)]),

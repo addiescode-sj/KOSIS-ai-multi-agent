@@ -242,7 +242,7 @@ def test_follow_up_naming_no_measure_splits_again():
     assert state["active_multi"] is True
 
 
-def test_one_measure_follow_up_searches_instead_of_reusing_the_last_part_table():
+def test_one_measure_follow_up_does_not_reuse_the_last_part_table():
     search, stat = keyed()
     # the reader wrongly says "same table": the previous table is the 외국인 part, not 출생
     ask = conversation(search, stat, Reader({"출생아 수만 2020년으로": ("2020년 경기도 출생아 수 알려줘", True)}))
@@ -250,7 +250,8 @@ def test_one_measure_follow_up_searches_instead_of_reusing_the_last_part_table()
     stat.calls.clear()
     state = ask("출생아 수만 2020년으로")
     assert stat.calls == [("2020년 경기도 출생아 수 알려줘", "101_DT_BIRTH")]
-    assert state["reused_table"] is False and state["active_multi"] is False
+    # T3-123: the 출생 part's own table is reused (not the last part's 외국인 table, not a new search)
+    assert state["reused_table"] is True and state["active_multi"] is False
 
 
 def test_reference_words_after_multi_keep_the_previous_table():

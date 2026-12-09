@@ -63,6 +63,9 @@ class AgentState(MessagesState):
     # T3-101: 직전 답이 표가 다른 하위 질문 둘 이상(multi)이었나. 그러면 active_question은 원 질문 전체이고,
     # 이어 묻기는 직전 표(마지막 하위 질문의 표)를 바로 쓰지 않는다. 예전 대화에는 키가 없으므로 get(..., False)로 읽는다
     active_multi: bool
+    # T3-123: 직전 multi 턴이 답한 하위 질문들 [{"question", "table_key"}] (하위 질문 순서). 다음 턴 이어 묻기가 그 하위 질문의
+    # 지표를 이으면 검색 없이 그 표로 답한다. multi로 답하지 않은 턴은 None. 예전 대화에는 키가 없으므로 get으로 읽는다
+    active_subs: list[dict] | None
     # T3-110: 직전 답의 핵심 값이 가리킨 시도 하나(parquet 셀 라벨). 다음 턴의 "거기"를 이 시도로 읽는다. 없으면 None
     active_place: str | None
     placed: bool  # T3-110: 이번 턴 "거기"를 직전 답의 시도로 바꾼 독립 문장으로 읽음 (재작성 단계가 그 문장을 쓴다)
@@ -93,6 +96,7 @@ class AgentState(MessagesState):
     sub_questions: list[str]  # 하위 질문 (둘 이상일 때만, 아니면 [])
     combine_op: str | None  # 하위 답 두 개를 합칠 계산 diff | sum | ratio
     split_by: str | None  # 누가 나눴나 rule | llm
+    sub_tables: list[str | None] | None  # T3-123: 하위 질문마다 직전 multi에서 이어받은 표(검색 건너뜀), 없으면 None(검색)
     sub_results: list[dict] | None  # 하위 질문마다 {"question", "table_key", "outcome", "reason", "text", "answer"}
     combined: dict | None  # combine_values 툴 결과 {"op", "value", "unit", "inputs", "reason"}
     # ReAct 단계 판단 (T3-03, graph/react.py)
