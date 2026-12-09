@@ -37,12 +37,12 @@ from kosis_agent.observability.tracing import SERVICE
 from evals import ops, quality, report_html, trace
 from evals.evaluators import alternates
 from evals.schemas import AGENT_SCENARIOS, DATASETS, GOLDEN, QUERY_GOLDEN, ROOT, TABLES
-from evals.tasks import ablation, agent, common, l0_metadata, l1_retrieval, l2_query, l3_calculation, l4_e2e, l012, online, ragas, rules
+from evals.tasks import ablation, agent, common, decompose, l0_metadata, l1_retrieval, l2_query, l3_calculation, l4_e2e, l012, online, ragas, rules
 
 # T3-29: one module per evaluation task, each with run(args) -> (rows, summary, report) and, where it has them,
 # owners(rows, summary) for the "고칠 담당" section and target(args, op) for its ops_history line.
 TASKS = {"l0": l0_metadata, "l1": l1_retrieval, "l2": l2_query, "ablation": ablation, "l012": l012, "l3": l3_calculation,
-         "e2e": l4_e2e, "agent": agent, "ragas": ragas, "online": online, "rules": rules}
+         "e2e": l4_e2e, "agent": agent, "ragas": ragas, "online": online, "rules": rules, "decompose": decompose}
 DEGRADED_EXIT = 3  # online: a drop against the earlier online records (T3-43); dev.sh passes it on
 REPORTS = ROOT / "evals" / "reports"
 CALC_GOLDEN = DATASETS / "calculation_golden.jsonl"
@@ -171,7 +171,10 @@ def owner_section(layer: str, rows: list[dict], summary: dict) -> str:
 def main(argv: list[str] | None = None) -> Path:
     """Run one layer; returns the run folder (evals.suite reads it)."""
     parser = argparse.ArgumentParser(description="Run one evaluation layer (L1 retrieval, L3 calculation, e2e).")
-    parser.add_argument("--layer", choices=("l0", "l1", "l2", "ablation", "l012", "l3", "e2e", "agent", "ragas", "online", "rules"), required=True)  # e2e: first part of L4
+    parser.add_argument("--layer", choices=("l0", "l1", "l2", "ablation", "l012", "l3", "e2e", "agent", "ragas", "online", "rules", "decompose"), required=True)  # e2e: first part of L4
+    parser.add_argument("--splitter", choices=("rules", "llm", "llm-direct", "graph"), default="rules",
+                        help="decompose: split_by_rules | split_question (27B on deferred turns) | the 27B splitter on every turn | the whole graph (T3-124)")
+    parser.add_argument("--items", help="decompose: only these item ids, comma-separated prefixes (e.g. DC-T5,DC-T9-02)")
     parser.add_argument("--stage", required=True, help="what this run measures, e.g. T2-04-bm25")
     parser.add_argument("--split", choices=("dev", "test", "all"), help="default: dev for l012 (the slot baselines), test otherwise")
     parser.add_argument("--retriever", default="bm25-catalog", help="l1, e2e: oracle (l1 only) | bm25-catalog | bm25-record | dense (old name: chroma)")
@@ -267,6 +270,7 @@ def main(argv: list[str] | None = None) -> Path:
         "golden": {"l0·l1": ref(args.golden), "l2": ref(args.query_golden)} if args.layer == "l012"
         else calc_ref(args.scenarios + args.calc_golden) if args.layer == "e2e" and args.e2e_scenarios
         else calc_ref(args.calc_golden) if args.layer in ("l3", "e2e", "ragas") else calc_ref(args.scenarios) if args.layer in ("agent", "rules")
+        else ref(decompose.DECOMPOSE_GOLDEN) if args.layer == "decompose"
         else ref(golden),
         "source_snapshot": {"tables.jsonl": sha256(TABLES)},
         # T3-41: the alternate gold tables e2e grading and locate() read (a label change moves e2e and ragas numbers)
@@ -309,7 +313,7 @@ def main(argv: list[str] | None = None) -> Path:
         online.record_history(run_id, summary)
     if args.llm == "mock" and live_llm:
         pass  # a mock run checks the path; its numbers stay out of the committed history
-    elif args.from_run or args.oracle or args.layer in ("online", "rules"):  # oracle / rules: nothing ran, no latency or tokens
+    elif args.from_run or args.oracle or args.layer in ("online", "rules") or (args.layer == "decompose" and (args.splitter == "rules" or args.items)):  # oracle / rules: nothing ran, no latency or tokens
         pass  # a regrade copies the past run's latencies and tokens; online traffic stays out of the committed history
     elif args.layer == "l012":
         for name, o in op.items():

@@ -342,6 +342,55 @@ def distribution(items: list[RetrievalItem]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- T3-124 decomposition golden set
+DECOMPOSE_GOLDEN = DATASETS / "decompose_golden.jsonl"  # evals/builders/decompose.py
+DecomposeType = Literal["T1_shared_front", "T2_complete_each", "T3_same_table", "T4_compute", "T5_depends",
+                        "T6_inner_deixis", "T7_turn_change_all", "T8_turn_change_part", "T9_partial_out_of_scope",
+                        "T10_period_each"]
+
+
+class DecomposeSub(BaseModel):
+    """One gold sub-question, written by hand (never derived from the phase 2 parse the splitter itself uses).
+
+    period: "2024" | "202503" | "2015-2024" | "2025,2035,2045" | None. regions: official 시도 names, [] = none / 전국.
+    sex: "남" | "여" | None. scenario: "중위"·"고위"·"저위" | "proj" (전망·추계 without a variant) | None.
+    region_from: index of the sub-question whose answer decides this one's 시도 (T5); its regions are not graded.
+    out_of_scope: a part the service must refuse; only its measure word is graded (refusals are graded elsewhere)."""
+
+    model_config = ConfigDict(extra="forbid")
+    measure: str
+    period: str | None = None
+    regions: list[str] = Field(default_factory=list)
+    sex: Literal["남", "여"] | None = None
+    scenario: str | None = None
+    region_from: int | None = None
+    out_of_scope: bool = False
+
+
+class DecomposeItem(BaseModel):
+    """turns[-1] is graded; earlier turns set up the conversation (T7·T8, run through the graph only).
+    subs has one entry when the turn must not be split (graded on the count only)."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    type: DecomposeType
+    turns: list[str]
+    subs: list[DecomposeSub]
+    op: Literal["diff", "sum", "ratio"] | None = None
+
+    @property
+    def question(self) -> str:
+        return self.turns[-1]
+
+    @property
+    def multi_turn(self) -> bool:
+        return len(self.turns) > 1
+
+
+def load_decompose(path: Path = DECOMPOSE_GOLDEN) -> list[DecomposeItem]:
+    return [DecomposeItem.model_validate_json(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the L1 retrieval golden set and print its distribution.")
     parser.add_argument("--golden", type=Path, default=GOLDEN)
