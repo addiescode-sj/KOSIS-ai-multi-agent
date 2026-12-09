@@ -97,7 +97,10 @@ def test_a_multi_query_turn_retrieves_candidates_before_each_search():
     assert names == ["classify_question", "retrieve_candidates", "plan_tables", "retrieve_candidates", "search_tables",
                      "retrieve_candidates", "search_tables", "summarize_stat", "review_answer", "summarize_stat",
                      "review_answer"]  # T3-103 · T3-102: the plan step decides the split after the first candidates
-    assert record["calls"][2]["result"]["sub_questions"] == search.questions  # the split is in the plan tool record
+    # the split is in the plan tool record. T3-118: the sub-questions search at once, so the fake sees them in any order
+    assert record["calls"][2]["result"]["sub_questions"] == [c["args"]["question"] for c in record["calls"]
+                                                             if c["name"] == "search_tables"]
+    assert sorted(record["calls"][2]["result"]["sub_questions"]) == sorted(search.questions)
 
 
 def test_labels_read_from_the_classify_record_match_the_state_labels():
