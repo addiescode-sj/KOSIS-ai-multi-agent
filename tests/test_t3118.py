@@ -1,7 +1,7 @@
 """T3-118: the sub-questions of a decomposed turn run at once (search, then phase 1), and nothing else changes.
 
-- runtime.fan_out keeps task order, waits for every task, and re-raises the first error in task order.
-- The multi node gives the same answer, sub_results, attempts and next-turn table as one-at-a-time (sub_workers=1).
+- T3-126: sub-questions run as LangGraph Send workers; call_prefix puts a worker's calls between the calls around it.
+- The decomposed turn gives the same answer, sub_results, attempts and next-turn table as one-at-a-time (sub_workers=1).
 - Graded call order follows the call-order key, so sub-question 1's summarize_stat stays first even when it starts last.
 """
 
@@ -18,7 +18,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from evals.runners.agent import ordered_calls, turn_record
 from kosis_agent.graph.main_graph import build_graph
 from kosis_agent.observability.tracing import TOOL_PREFIX, agent_turn
-from kosis_agent.runtime import CALL_ORDER, call_order, fan_out
+from kosis_agent.runtime import _PREFIX, CALL_ORDER, call_order, call_prefix
 from kosis_rag.parse.node import parse_query
 
 from tests.test_multiquery import KeyedSearch
@@ -30,7 +30,7 @@ FIRST, SECOND = "101_DT_BIRTH", "110_TX_FOREIGN"
 
 
 def in_fan_out() -> bool:
-    return threading.current_thread().name.startswith("kosis-fan-out")
+    return bool(_PREFIX.get())  # inside a sub-question worker (call_prefix set)
 
 
 class SlowSearch(KeyedSearch):
@@ -68,43 +68,29 @@ def stat_both(delays=None):
     return SlowStat({FIRST: answered(FIRST), SECOND: answered(SECOND)}, delays or {FIRST: 0.4, SECOND: 0.2})
 
 
-# ---------------------------------------------------------------- fan_out
+# ---------------------------------------------------------------- call order
 
 
-def test_fan_out_keeps_task_order_and_overlaps():
-    started = time.perf_counter()
-    out = fan_out([lambda: (time.sleep(0.3), "a")[1], lambda: (time.sleep(0.1), "b")[1]], 4)
-    assert out == ["a", "b"]  # task order, not finish order
-    assert time.perf_counter() - started < 0.38  # 0.3 + 0.1 one after another
-
-
-def test_fan_out_with_one_worker_runs_in_this_thread():
-    me = threading.current_thread()
-    assert fan_out([threading.current_thread, threading.current_thread], 1) == [me, me]
-
-
-def test_fan_out_waits_for_every_task_then_raises_the_first_error():
-    done = []
-
-    def slow():
-        time.sleep(0.2)
-        done.append("slow")
-        return "slow"
-
-    def boom():
-        raise ValueError("boom")
-
-    with pytest.raises(ValueError, match="boom"):
-        fan_out([boom, slow], 4)
-    assert done == ["slow"]  # the other task finished before the error came back
-
-
-def test_call_order_puts_tasks_between_the_calls_around_them():
+def test_call_prefix_puts_worker_calls_between_the_calls_around_them():
     before = call_order()
-    inside = fan_out([call_order, call_order], 4)
+    batch = call_order()
+    with call_prefix([*batch, 1]):
+        second = call_order()
+    with call_prefix([*batch, 0]):
+        first = call_order()
     after = call_order()
-    assert before < inside[0] < inside[1] < after  # task 0 < task 1 whatever thread ran first
-    assert len(inside[0]) == 3 and inside[0][:2] == [inside[1][0], 0] and inside[1][1] == 1
+    assert before < first < second < after  # worker 0 < worker 1 whatever ran first
+    assert first[:2] == [batch[0], 0] and second[:2] == [batch[0], 1]
+    assert len(after) == 1  # the prefix does not leak past the block
+
+
+def test_sub_questions_run_at_once():
+    started = time.perf_counter()
+    graph(stat_both(), 4).invoke({"messages": [("user", QUESTION)]})
+    fast = time.perf_counter() - started
+    started = time.perf_counter()
+    graph(stat_both(), 1).invoke({"messages": [("user", QUESTION)]})
+    assert fast < time.perf_counter() - started  # max_concurrency 1 = one at a time
 
 
 # ---------------------------------------------------------------- multi node
@@ -168,10 +154,11 @@ def test_graded_calls_keep_sub_question_order_when_the_first_starts_last():
     by_start = [s.attributes["gen_ai.tool.call.arguments"] for s in sorted(tools, key=lambda s: s.start_time)
                 if s.name == TOOL_PREFIX + "summarize_stat"]
     assert [json.loads(a)["table_key"] for a in by_start] == [SECOND, FIRST]  # the test did reverse the start order
-    multi = next(s for s in finished if s.name == "multi")
+    workers = {s.context.span_id: s.name for s in finished if s.name in ("sub_search", "sub_answer")}
     in_tasks = [s for s in tools if s.name in (TOOL_PREFIX + "search_tables", TOOL_PREFIX + "summarize_stat",
                                                TOOL_PREFIX + "review_answer")]
-    assert len(in_tasks) == 6 and all(s.parent.span_id == multi.context.span_id for s in in_tasks)  # still under multi
+    assert len(in_tasks) == 6 and all(s.parent.span_id in workers for s in in_tasks)  # under the Send worker spans
+    assert sorted(workers.values()) == ["sub_answer", "sub_answer", "sub_search", "sub_search"]
     record = turn_record(finished, "", None)
     graded = [c["args"]["table_key"] for c in record["calls"] if c["name"] == "summarize_stat"]
     assert graded == [FIRST, SECOND]  # the golden k-th summarize_stat still pairs with sub-question k

@@ -7,7 +7,7 @@
    (plans/agent-graph-refactor.md P7). scratchpad 실험으로 확인한 결과, 안쪽 상태가 `<노드>:<id>` 네임스페이스로
    체크포인트에 쌓였다. 실전 2 SearchState(Document 목록)와 실전 1 StatState를 대화마다 저장할 이유는 없으므로,
    checkpointer 키 하나만 뺀 config로 안쪽 그래프를 부른다. 콜백(OTel span)과 stream writer는 그대로 남는다.
-3. fan_out()·call_order() (T3-118): 서로 기대지 않는 작업(질의 분해의 하위 질문)을 스레드로 동시에 돌린다. 툴 호출마다
+3. call_order()·call_prefix() (T3-118, T3-126): 질의 분해의 하위 질문은 LangGraph Send 분기로 동시에 돈다. 툴 호출마다
    "부른 순서" 키를 매겨 span에 남기므로, 동시에 돌아 시작 시각이 뒤섞여도 평가는 하위 질문 순서로 호출을 읽는다.
 """
 
@@ -16,20 +16,17 @@ from __future__ import annotations
 import contextvars
 import itertools
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from typing import Any, TypeVar
+from typing import Any
 
 from langchain_core.runnables.config import ensure_config, var_child_runnable_config
 from langgraph.config import get_stream_writer
 
-T = TypeVar("T")
-
 # 툴 config metadata와 span 속성의 이름. 값 = 정수 목록, 목록끼리 비교한 순서가 "부른 순서"다(evals/runners/agent.py가 정렬에 씀)
 CALL_ORDER = "kosis.call.order"
-# 프로세스 하나의 번호 줄. 순차 호출도 fan_out 묶음 번호도 이 줄에서 받아서, 목록 비교의 첫 원소가 같은 시간축에 놓인다
+# 프로세스 하나의 번호 줄. 순차 호출도 Send 묶음 번호도 이 줄에서 받아서, 목록 비교의 첫 원소가 같은 시간축에 놓인다
 _COUNTER = itertools.count()
-# fan_out 작업 안이면 (묶음 번호, 작업 번호). 그 작업의 호출은 이 접두어 뒤에 번호를 붙여, 작업 번호(= 하위 질문 순서)가 먼저 비교된다
+# Send 워커 안이면 (묶음 번호, 작업 번호). 그 작업의 호출은 이 접두어 뒤에 번호를 붙여, 작업 번호(= 하위 질문 순서)가 먼저 비교된다
 _PREFIX: contextvars.ContextVar[tuple[int, ...]] = contextvars.ContextVar("kosis_call_prefix", default=())
 
 # LangGraph가 하위 그래프에 checkpointer를 물려줄 때 쓰는 configurable 키 (langgraph 1.x의
@@ -59,31 +56,19 @@ def without_checkpointer() -> Iterator[None]:
 
 
 def call_order() -> list[int]:
-    """이번 툴 호출의 순서 키. 순차 호출은 [n], fan_out 작업 i 안의 호출은 [묶음, i, n].
-
-    묶음 번호는 fan_out을 부른 스레드가 작업을 띄우기 전에 받으므로, fan_out 앞의 호출 < 작업들의 호출 < fan_out 뒤의 호출이다."""
+    """이번 툴 호출의 순서 키. 순차 호출은 [n], 하위 질문 워커 i 안의 호출은 [묶음, i, n] (call_prefix)."""
     return [*_PREFIX.get(), next(_COUNTER)]
 
 
-def _run_as(prefix: tuple[int, ...], task: Callable[[], T]) -> T:
-    _PREFIX.set(prefix)  # 이 작업 전용으로 복사한 Context 안이라 다른 작업·부른 스레드에 새지 않는다
-    return task()
+@contextmanager
+def call_prefix(prefix: list[int]) -> Iterator[None]:
+    """이 블록 안 툴 호출의 순서 키 앞에 prefix(= [묶음, 하위 질문 번호])를 붙인다 (T3-126 Send 워커).
 
-
-def fan_out(tasks: list[Callable[[], T]], workers: int) -> list[T]:
-    """작업들을 동시에 돌려 결과를 작업 순서대로 돌려준다. workers <= 1이거나 작업이 하나면 지금 스레드에서 차례로 돈다.
-
-    - 작업마다 지금 Context를 새로 복사해 넘긴다: LangGraph config·stream writer·콜백 부모·without_checkpointer가 그대로 보이고,
-      한 Context를 두 스레드가 같이 run하는 RuntimeError가 없다.
-    - 모든 작업이 끝난 뒤에 돌아온다. 작업 하나가 예외를 내도 나머지를 기다렸다가, 작업 순서로 첫 예외를 다시 던진다
-      (span이 턴 뒤에 닫히거나 진행 이벤트가 노드 반환 뒤에 오지 않게).
-    """
-    if workers <= 1 or len(tasks) <= 1:
-        return [task() for task in tasks]
-    batch = (*_PREFIX.get(), next(_COUNTER))
-    # ponytail: 부를 때마다 풀을 만든다(턴당 두 번, 스레드 몇 개). 호출이 잦아지면 모듈 풀 하나로
-    with ThreadPoolExecutor(max_workers=min(workers, len(tasks)), thread_name_prefix="kosis-fan-out") as pool:
-        futures = [pool.submit(contextvars.copy_context().run, _run_as, (*batch, i), task)
-                   for i, task in enumerate(tasks)]
-        wait(futures)
-    return [future.result() for future in futures]
+    묶음 번호는 Send를 만드는 조건부 엣지가 call_order()로 받으므로, 앞 노드의 호출 < 워커들의 호출 < 뒤 노드의 호출이다.
+    부모 노드의 contextvar는 Send 워커에 보이지 않아(스파이크) payload로 받아 여기서 설정하고, 워커가 부른 스레드에서
+    돌 때 뒤 노드로 새지 않게 끝나면 되돌린다."""
+    token = _PREFIX.set(tuple(prefix))
+    try:
+        yield
+    finally:
+        _PREFIX.reset(token)

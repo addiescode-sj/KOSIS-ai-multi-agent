@@ -69,6 +69,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from kosis_agent.graph import coverage
 from kosis_agent.graph.answer_checks import calc_refused, check_final, check_refused
@@ -76,7 +77,7 @@ from kosis_agent.graph.context import LLMReader, Mode, chart_request
 from kosis_agent.graph.followup import RegionsOf, answer_place, fill_place, place_follow, sub_table, unclear_place
 from kosis_agent.graph.multiquery import SplitReader
 from kosis_agent.graph.react import TEMPLATES, Judge, Steps, clarify_text
-from kosis_agent.graph.state import AgentState, remember_topic, topic_of
+from kosis_agent.graph.state import AgentState, SubDone, SubFound, remember_topic, topic_of
 from kosis_agent.graph.step_tools import (compose_reasons, make_pick_key_fact_tool, make_rewrite_queries_tool,
                                           make_step_tools, picked_key, region_clarify_text)
 from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_candidates_tool,
@@ -84,7 +85,7 @@ from kosis_agent.retrieval.search import (MAX_TOGETHER, PREFETCH, make_retrieve_
 from kosis_agent.retrieval.search_steps import SearchSteps
 from kosis_agent.services.chart import CHART_NAMES, chart_payload, make_chart_tool
 from kosis_agent.services.combine import combine_text, make_combine_values_tool
-from kosis_agent.runtime import CALL_ORDER, call_order, fan_out, stream_writer
+from kosis_agent.runtime import CALL_ORDER, call_order, call_prefix, stream_writer
 from kosis_agent.services.statistics import make_summarize_stat_tool, reading_event
 from kosis_chat.api import summarize_stat_run, summarize_stats_run
 from kosis_chat.schemas.io import StatOutput
@@ -323,7 +324,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                  "carried_over": False, "placed": False, "fallback_searched": False, "relation": "new", "chart_requested": chart_request(question)[0],
                  "chart_type": chart_request(question)[1], "chart_only": False, "chart_note": None, "attempts": [],
                  "stat": None, "table_key": None, "chart": None, "outcome": None, "degraded": False,
-                 "sub_questions": [], "combine_op": None, "split_by": None, "sub_tables": None, "sub_results": None,
+                 "sub_questions": [], "combine_op": None, "split_by": None, "sub_tables": None, "sub_found": None, "sub_done": None, "sub_results": None,
                  "combined": None,
                  "intent": "search", "template": None, "missing": [], "rewrite_source": None, "rewrite_feedback": None,
                  "rewrite_tries": 0, "rewritten": False, "researched": False, "review": None, "answer_text": None,
@@ -398,7 +399,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if state["chart_only"]:
             return "chart"
         if state.get("sub_questions"):  # T3-101: 직전 multi의 지표들을 잇는 이어 묻기(classify가 다시 나눔). 새 질문 분해는 plan
-            return "multi"
+            return send_searches(state)
         return "statistics" if state["reused_table"] else "candidates"
 
     def rewrite_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -475,7 +476,7 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
                 "trace": step(state, "plan", got["route"], got["by"], thought)}
 
     def after_plan(state: AgentState) -> str:
-        return "multi" if state["route"] == "decompose" else "search"
+        return send_searches(state) if state["route"] == "decompose" else "search"
 
     def search_node(state: AgentState, config: RunnableConfig) -> dict:
         """표를 고른다: search_tables 툴(2차 리랭커 → gate). 2차 리랭커·gate 결과가 "답할 수 있음/없음" 검수다.
@@ -536,44 +537,62 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             args["asked_question"] = asked
         return call_tool(summarize_stat, args, config).artifact
 
-    def multi_node(state: AgentState, config: RunnableConfig) -> dict:
-        """멀티쿼리 턴: 하위 질문마다 검색하고, 표가 다르면 하위 질문마다 실전 1에 묻는다 (T3-28과 같음).
+    # T3-126: 질의 분해 턴 = Send 두 번. sub_search(하위 질문마다) → multi_join(같은 표·composite 판단) → sub_answer(하위
+    # 질문마다) → multi_merge(하위 질문 순서로 합침·combine_values). T3-118의 스레드 fan_out을 그래프 분기로 옮겼고 동작은 같다.
+    # 워커는 리듀서 키(sub_found·sub_done)에만 쓴다(같은 슈퍼스텝에서 LastValue 키를 둘이 쓰면 InvalidUpdateError).
+    # SearchOutput·StatOutput·예외는 checkpoint에 싣지 않고(P7, 예외는 직렬화 불가) 턴 안 보관함(held)으로 넘긴다.
+    # ponytail: held는 프로세스 메모리라 워커와 join 사이에 프로세스가 죽은 턴은 checkpoint에서 이어 돌 수 없다(턴 오류로 끝남)
+    held: dict[str, dict] = {}
+
+    def sub_keys(state: AgentState) -> list[str | None]:
+        """하위 질문마다 실전 1에 넘길 첫 표: 이어받은 표(T3-123) 아니면 검색 워커가 고른 표."""
+        found = {f["index"]: f for f in state.get("sub_found") or []}
+        reused = state.get("sub_tables") or [None] * len(state["sub_questions"])
+        return [k or found.get(i, {}).get("key") for i, k in enumerate(reused)]
+
+    def send_searches(state: AgentState) -> list[Send] | str:
+        """하위 질문마다 검색 워커 하나. 이어받은 표가 있는 하위 질문은 검색하지 않는다(T3-123). 모두 이어받았으면 바로 join."""
+        reused = state.get("sub_tables") or [None] * len(state["sub_questions"])
+        batch = call_order()  # 이 묶음의 순서 키: 워커 i의 호출 = [묶음, i, n]
+        return [Send("sub_search", {"index": i, "question": q, "order": [*batch, i], "ref": f"{batch[-1]}.{i}"})
+                for i, (q, k) in enumerate(zip(state["sub_questions"], reused)) if not k] or "multi_join"
+
+    def sub_search(task: dict, config: RunnableConfig) -> dict:
+        """하위 질문 하나의 검색: 단일 턴과 같은 두 단계(T3-70) 후보 → 고르기. 예외는 그 하위 질문만 실패로 남긴다(T3-119)."""
+        out, error = None, None
+        with call_prefix(task["order"]):
+            try:
+                call_tool(retrieve_candidates, {"question": task["question"]}, config)
+                out = call_tool(search_tables, {"question": task["question"]}, config).artifact
+            except Exception as e:  # noqa: BLE001 - 모든 하위 질문이 실패했을 때만 join에서 다시 던진다
+                error = e
+        held[task["ref"]] = {"search": out, "error": error}
+        found: SubFound = {"index": task["index"], "ref": task["ref"], "failed": error is not None}
+        if out is not None:
+            found.update(route=out.route, refusal_reason=out.refusal_reason, refusal_text=out.refusal_text,
+                         key=(candidate_keys(out) or [None])[0] if out.route == "found" else None,
+                         together=together_keys(out),
+                         degraded=any(s.get("node") == "rerank2" and s.get("stage2_error") for s in out.spans))
+        return {"sub_found": [found]}
+
+    def multi_join(state: AgentState, config: RunnableConfig) -> dict:
+        """검색이 모두 끝난 뒤 한 번: 같은 표 되돌림·composite 판단 (T3-28·T3-100, 지금까지의 multi 노드 앞부분).
 
         - 같은 표 되돌림: 하위 질문이 모두 같은 표를 찾으면 나누지 않은 것으로 보고 원문 한 번으로 묻는다.
-        - 하위 질문 하나가 검색 거절·실전 1 거절이면 나머지는 답하고, 그 하위 질문에는 거절 문장을 붙인다(지어내지 않음).
-        - T3-118: 하위 질문끼리는 기대지 않으므로 검색 단계와 계산 단계를 각각 동시에 돌린다(fan_out, sub_workers개).
-          결과는 하위 질문 순서로 모으고, 같은 표 되돌림·composite 판단은 검색이 모두 끝난 뒤 한 번 본다.
-        - T3-119: 하위 질문 하나가 예외(실전 1 검증 오류 등)로 끝나면 그 자리에 오류 안내(outcome failed)를 붙이고 나머지 답은 낸다.
-          하위 질문이 모두 예외일 때만 예전처럼 턴 오류다.
-        """
+        - 하위 질문이 모두 예외면 예전처럼 턴 오류(원래 예외를 그대로 던짐, backend가 종류로 분류)."""
         subs = state["sub_questions"]
-
-        def find(q: str) -> SearchOutput:  # 단일 턴과 같은 두 단계(T3-70): 후보 → 고르기
-            call_tool(retrieve_candidates, {"question": q}, config)
-            return call_tool(search_tables, {"question": q}, config).artifact
-
-        def guard(task: Callable[[], Any]) -> Callable[[], tuple[Any, Exception | None]]:
-            """T3-119: 하위 질문 하나의 예외가 다른 하위 질문 답을 버리지 않게 (결과, 예외)로 돌려준다."""
-            def run() -> tuple[Any, Exception | None]:
-                try:
-                    return task(), None
-                except Exception as e:  # noqa: BLE001 - 모든 하위 질문이 실패했을 때만 아래에서 다시 던진다
-                    return None, e
-            return run
-
-        # T3-123: 직전 multi의 하위 질문 표를 이어받은 하위 질문(sub_tables)은 검색하지 않는다(search = None, 예외 없음)
-        reused = state.get("sub_tables") or [None] * len(subs)
-        found = fan_out([guard(lambda q=q, k=k: None if k else find(q)) for q, k in zip(subs, reused)], sub_workers)
-        searches: list[SearchOutput | None] = [o for o, _ in found]
-        errors: list[Exception | None] = [e for _, e in found]
+        found = sorted(state.get("sub_found") or [], key=lambda f: f["index"])
+        got = {f["index"]: held.pop(f["ref"]) for f in found}
+        errors = [got.get(i, {}).get("error") for i in range(len(subs))]
         if all(errors):
             raise errors[0]  # 모두 실패: 예전처럼 턴 오류(SSE error)
-        keys = [k or ((candidate_keys(o) or [None])[0] if o is not None and o.route == "found" else None)
-                for o, k in zip(searches, reused)]
-        searched = [o for o in searches if o is not None]
-        degraded = any(s.get("node") == "rerank2" and s.get("stage2_error") for o in searched for s in o.spans)
+        for f in found:  # 검색에서 실패한 하위 질문의 예외는 merge가 "모두 실패" 판단에 쓴다
+            if f["failed"]:
+                held[f["ref"]] = {"error": got[f["index"]]["error"]}
+        keys = sub_keys(state)
+        searched = [got[f["index"]]["search"] for f in found if got[f["index"]]["search"] is not None]
         # 검색을 하나도 하지 않은 턴은 search(대화 상태)를 직전 턴 것으로 둔다(직전 표 재사용 턴과 같음)
-        base = {**({"search": searched[-1]} if searched else {}), "degraded": degraded,
+        base = {**({"search": searched[-1]} if searched else {}), "degraded": any(f.get("degraded") for f in found),
                 "trace": step(state, "verify", "answerable" if any(keys) else "unanswerable", "rerank2",
                               f"하위 질문 {len(subs)}개의 표: {keys}")}
         if keys[0] is not None and len(set(keys)) == 1:  # 같은 표: 원문 한 번
@@ -589,91 +608,121 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
         if composite and None not in keys and 2 <= len(set(keys)) == len(keys) <= MAX_TOGETHER:
             # T3-100: 하위 질문마다 찾은 표가 모두 다르면, 원문(공통 조건·계산 의도가 다 있음)과 그 표들을 실전 1 다중 표 경로에
             # 한 번에 넘긴다. 파생값(차이·비율·연도별 계산)은 실전 1 코드가 계산한다. 답하면 이 답으로 끝낸다(뒤에 다른
-            # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답(지금 경로)으로 내려간다.
+            # summarize_stat 호출이 없어 이 턴의 마지막 호출 = 이 답). 답하지 못하면 하위 질문별 답으로 내려간다.
             whole = state.get("resolved_question") or state["question"]
-            stat, error = guard(lambda: ask(whole, keys[0], config, keys=keys, asked=whole))()
-            if error is not None:  # T3-119: 다중 표 한 번이 오류면 하위 질문별 답으로 내려간다
+            try:
+                stat, error = ask(whole, keys[0], config, keys=keys, asked=whole), None
+            except Exception as e:  # noqa: BLE001 - T3-119: 다중 표 한 번이 오류면 하위 질문별 답으로 내려간다
+                stat, error = None, e
+            if error is not None:
                 log.warning("composite ask failed, answering sub-questions one by one", exc_info=error)
                 attempts.append({"key": "+".join(keys), "outcome": "failed", "reason": "error"})
             else:
                 answer = stat.answer
                 attempts.append({"key": "+".join(keys), "outcome": answer.outcome,
                                  "reason": answer.refusal.reason if answer.refusal else None})
-            if error is None and answer.outcome == "answered":
-                return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
-                        "attempts": attempts}
+                if answer.outcome == "answered":
+                    return {**base, "sub_questions": [], "stat": stat, "table_key": keys[0], "operand_keys": keys,
+                            "attempts": attempts}
+        return {**base, "attempts": attempts}
 
-        def answer_sub(question: str, out: SearchOutput | None, key: str | None) -> tuple[dict, list[dict], StatOutput | None]:
-            """하위 질문 하나의 답: (sub_results 항목, 이 하위 질문의 attempts, 답했으면 StatOutput). 공유 상태를 고치지 않는다."""
-            if key is None:
-                text = (out.refusal_text or NO_TABLE_TEXT) if out.route == "refuse" else NO_TABLE_TEXT
-                return ({"question": question, "table_key": None, "outcome": "refused", "reason": out.refusal_reason,
-                         "text": text, "answer": None}, [], None)
-            tried: list[dict] = []
-            stat = None
-            if together := together_keys(out):  # T3-102: 하위 질문 하나도 2차 리랭커가 함께 읽을 표를 냈으면 먼저 그 표들로
-                stat = ask(question, together[0], config, keys=together)
-                answer = stat.answer
-                tried.append({"key": "+".join(together), "outcome": answer.outcome,
-                              "reason": answer.refusal.reason if answer.refusal else None})
-                # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
-                # T3-120 R1: 실전 1 검사 실패 거절도 표 하나로 다시 묻지 않는다
-                if answer.outcome != "answered" and not calc_refused(answer) and not check_refused(stat):
-                    stat = None
-            if stat is None:
-                stat = ask(question, key, config, retry=bool(together))
-                answer = stat.answer
-                tried.append({"key": key, "outcome": answer.outcome,
-                              "reason": answer.refusal.reason if answer.refusal else None})
-            reason = answer.refusal.reason if answer.refusal else None
-            text = answer.text
-            if answer.outcome == "answered":  # T3-103: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
-                args = {"text": text, "source": answer.source.model_dump(mode="json") if answer.source else None,
-                        "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
-                        "chart_drawn": False, "chart_available": False}
-                text = call_tool(review_answer, args, config).artifact["text"]
-            result = {"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
-                      "text": text, "answer": answer.model_dump(mode="json")}
-            return result, tried, stat if answer.outcome == "answered" else None
+    def send_answers(state: AgentState) -> list[Send] | str:
+        """join이 원문 한 번으로 끝낸 턴(sub_questions = [])은 차트·끝으로, 아니면 검색에서 실패하지 않은 하위 질문마다 계산 워커."""
+        if not state["sub_questions"]:  # 같은 표 되돌림·composite 답함 = 한 턴 질문과 같은 경로
+            return "chart" if state["attempts"][-1]["outcome"] == "answered" else "finalize"
+        found = {f["index"]: f for f in state.get("sub_found") or []}
+        batch = call_order()
+        # 검색에서 이미 실패한 하위 질문은 툴을 부르지 않으므로 워커가 없다(merge가 오류 안내를 붙임). join이 "모두 실패"를
+        # 이미 걸렀으므로 목록은 비지 않는다.
+        return [Send("sub_answer", {"index": i, "question": q, "key": k, "found": found.get(i, {}),
+                                    "order": [*batch, i], "ref": f"{batch[-1]}.{i}"})
+                for i, (q, k) in enumerate(zip(state["sub_questions"], sub_keys(state)))
+                if not found.get(i, {}).get("failed")]
 
-        def failed(question: str, key: str | None, error: Exception) -> tuple[dict, list[dict], None]:
-            """T3-119: 예외로 끝난 하위 질문. 그 자리에 오류 안내를 붙이고 다른 하위 질문 답은 그대로 낸다(지어내지 않음)."""
-            log.warning("sub-question failed: %r (table %s)", question, key, exc_info=error)
-            tried = [{"key": key, "outcome": "failed", "reason": "error"}] if key else []
-            return ({"question": question, "table_key": key, "outcome": "failed", "reason": "error",
-                     "text": SUB_FAILED_TEXT, "answer": None}, tried, None)
+    def answer_sub(question: str, found: dict, key: str | None, config: RunnableConfig
+                   ) -> tuple[dict, list[dict], StatOutput | None]:
+        """하위 질문 하나의 답: (sub_results 항목, 이 하위 질문의 attempts, 답했으면 StatOutput). found = 검색 투영(이어받은 표면 {})."""
+        if key is None:
+            text = (found.get("refusal_text") or NO_TABLE_TEXT) if found.get("route") == "refuse" else NO_TABLE_TEXT
+            return ({"question": question, "table_key": None, "outcome": "refused", "reason": found.get("refusal_reason"),
+                     "text": text, "answer": None}, [], None)
+        tried: list[dict] = []
+        stat = None
+        if together := found.get("together"):  # T3-102: 하위 질문 하나도 2차 리랭커가 함께 읽을 표를 냈으면 먼저 그 표들로
+            stat = ask(question, together[0], config, keys=together)
+            answer = stat.answer
+            tried.append({"key": "+".join(together), "outcome": answer.outcome,
+                          "reason": answer.refusal.reason if answer.refusal else None})
+            # 답하지 못하면 표 하나로 다시(T3-61과 같은 규칙). T3-109 S2 계산 거절은 표를 줄여도 같아 다시 묻지 않는다
+            # T3-120 R1: 실전 1 검사 실패 거절도 표 하나로 다시 묻지 않는다
+            if answer.outcome != "answered" and not calc_refused(answer) and not check_refused(stat):
+                stat = None
+        if stat is None:
+            stat = ask(question, key, config, retry=bool(together))
+            answer = stat.answer
+            tried.append({"key": key, "outcome": answer.outcome,
+                          "reason": answer.refusal.reason if answer.refusal else None})
+        reason = answer.refusal.reason if answer.refusal else None
+        text = answer.text
+        if answer.outcome == "answered":  # T3-103: 하위 답도 출처 줄·숫자 검증을 코드가 검수한다(단일 턴 review와 같음)
+            args = {"text": text, "source": answer.source.model_dump(mode="json") if answer.source else None,
+                    "numbers_verified": answer.numbers_verified, "numbers_origin": answer.numbers_origin,
+                    "chart_drawn": False, "chart_available": False}
+            text = call_tool(review_answer, args, config).artifact["text"]
+        result = {"question": question, "table_key": key, "outcome": answer.outcome, "reason": reason,
+                  "text": text, "answer": answer.model_dump(mode="json")}
+        return result, tried, stat if answer.outcome == "answered" else None
 
-        def answer_or_fail(i: int) -> tuple[tuple[dict, list[dict], StatOutput | None], Exception | None]:
-            if errors[i] is not None:  # 검색에서 이미 실패
-                return failed(subs[i], None, errors[i]), errors[i]
-            got, error = guard(lambda: answer_sub(subs[i], searches[i], keys[i]))()
-            return (got, None) if error is None else (failed(subs[i], keys[i], error), error)
+    def failed(question: str, key: str | None, error: Exception) -> tuple[dict, list[dict], None]:
+        """T3-119: 예외로 끝난 하위 질문. 그 자리에 오류 안내를 붙이고 다른 하위 질문 답은 그대로 낸다(지어내지 않음)."""
+        log.warning("sub-question failed: %r (table %s)", question, key, exc_info=error)
+        tried = [{"key": key, "outcome": "failed", "reason": "error"}] if key else []
+        return ({"question": question, "table_key": key, "outcome": "failed", "reason": "error",
+                 "text": SUB_FAILED_TEXT, "answer": None}, tried, None)
 
-        answered_or_failed = fan_out([lambda i=i: answer_or_fail(i) for i in range(len(subs))], sub_workers)
-        if all(error for _, error in answered_or_failed):
-            raise next(error for _, error in answered_or_failed)  # 모두 실패: 예전처럼 턴 오류
-        done = [got for got, _ in answered_or_failed]
-        results, last = [], None
-        for (result, tried, stat), question, key in zip(done, subs, keys):  # 하위 질문 순서로 합친다(T3-118 전과 같은 순서)
-            results.append(result)
-            attempts.extend(tried)
-            if stat is not None:
-                last = (stat, key, question)
+    def sub_answer(task: dict, config: RunnableConfig) -> dict:
+        """하위 질문 하나의 계산(실전 1)·검수. 예외는 그 하위 질문만 오류 안내로 남긴다(T3-119)."""
+        error = None
+        with call_prefix(task["order"]):
+            try:
+                result, tried, stat = answer_sub(task["question"], task["found"], task["key"], config)
+            except Exception as e:  # noqa: BLE001 - 모든 하위 질문이 실패했을 때만 merge에서 다시 던진다
+                (result, tried, stat), error = failed(task["question"], task["key"], e), e
+        held[task["ref"]] = {"stat": stat, "error": error}
+        done: SubDone = {"index": task["index"], "ref": task["ref"], "result": result, "tried": tried}
+        return {"sub_done": [done]}
+
+    def multi_merge(state: AgentState, config: RunnableConfig) -> dict:
+        """하위 답을 하위 질문 순서로 합친다(T3-118 전과 같은 순서). 표가 다른 두 하위 답이면 combine_values (T3-28).
+
+        하위 질문 하나가 검색·실전 1 거절이면 거절 문장을, 예외면 오류 안내를 그 자리에 붙인다. 모두 예외일 때만 턴 오류."""
+        subs = state["sub_questions"]
+        done = {d["index"]: d for d in state.get("sub_done") or []}
+        found = {f["index"]: f for f in state.get("sub_found") or []}
+        rows = []  # (sub_results 항목, attempts, StatOutput | None, 예외 | None)
+        for i, question in enumerate(subs):
+            if i in done:
+                kept = held.pop(done[i]["ref"])
+                rows.append((done[i]["result"], done[i]["tried"], kept["stat"], kept["error"]))
+            else:  # 검색에서 실패한 하위 질문
+                error = held.pop(found[i]["ref"])["error"]
+                rows.append((*failed(question, None, error), error))
+        if all(error for *_, error in rows):
+            raise next(error for *_, error in rows)  # 모두 실패: 예전처럼 턴 오류
+        results = [result for result, *_ in rows]
+        attempts = [*state["attempts"], *(a for _, tried, *_ in rows for a in tried)]
+        last = next(((stat, result["table_key"]) for result, _, stat, _ in reversed(rows) if stat is not None), None)
         combined = None
         if state.get("combine_op") and len(results) == 2 and all(r["outcome"] == "answered" for r in results):
             args = {"op": state["combine_op"], "answers": [r["answer"] for r in results]}
             combined = call_tool(combine_values, args, config).artifact
-        update = {**base, "sub_results": results, "combined": combined, "attempts": attempts}
+        update = {"sub_results": results, "combined": combined, "attempts": attempts}
         if last is not None:  # 다음 턴의 "그 표"는 마지막으로 답한 하위 질문의 표 (plans/T3-28.md 한계)
             # T3-101: 다음 턴의 직전 질문은 마지막 하위 질문이 아니라 이번 턴 질문 전체(resolved_question을 덮지 않음).
             # 마지막 하위 질문만 넘기면 앞 지표가 대화에서 사라진다(plans/T3-101.md 원인 1)
             update.update(stat=last[0], table_key=last[1], multi_answered=True)
+        # ponytail: 멀티쿼리 답에는 차트를 그리지 않는다(merge 뒤는 늘 finalize). 하위 답마다 차트가 필요해지면 추가
         return update
-
-    def after_multi(state: AgentState) -> str:
-        if state.get("sub_results") is None:  # 같은 표로 되돌린 턴 = 한 턴 질문과 같은 경로
-            return "chart" if state["attempts"][-1]["outcome"] == "answered" else "finalize"
-        return "finalize"  # ponytail: 멀티쿼리 답에는 차트를 그리지 않는다. 하위 답마다 차트가 필요해지면 추가
 
     def statistics_node(state: AgentState, config: RunnableConfig) -> dict:
         """표 하나로 실전 1에 답을 받는다. 숫자와 답 문장은 실전 1의 코드가 만든다.
@@ -856,21 +905,28 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
     graph.add_node("search", search_node)
     graph.add_node("rewrite_after_search", research_node)
     graph.add_node("statistics", statistics_node)
-    graph.add_node("multi", multi_node)
+    graph.add_node("sub_search", sub_search)
+    graph.add_node("multi_join", multi_join)
+    graph.add_node("sub_answer", sub_answer)
+    graph.add_node("multi_merge", multi_merge)
     graph.add_node("chart", chart_node)
     graph.add_node("review", review_node)
     graph.add_node("finalize", finalize_and_remember)
     graph.add_edge(START, "understand")
     graph.add_conditional_edges("understand", after_understand,
-                                ["finalize", "rewrite", "chart", "multi", "statistics", "candidates"])
+                                ["finalize", "rewrite", "chart", "sub_search", "multi_join", "statistics", "candidates"])
     graph.add_conditional_edges("rewrite", after_rewrite, ["candidates", "rewrite", "finalize"])
     graph.add_conditional_edges("candidates", after_candidates, ["plan", "search"])
-    graph.add_conditional_edges("plan", after_plan, ["multi", "search"])
+    graph.add_conditional_edges("plan", after_plan, ["sub_search", "multi_join", "search"])
     graph.add_conditional_edges("search", after_search, ["statistics", "rewrite_after_search", "finalize"])
     graph.add_edge("rewrite_after_search", "rewrite")
-    graph.add_conditional_edges("multi", after_multi, ["chart", "finalize"])
+    graph.add_edge("sub_search", "multi_join")
+    graph.add_conditional_edges("multi_join", send_answers, ["sub_answer", "chart", "finalize"])
+    graph.add_edge("sub_answer", "multi_merge")
+    graph.add_edge("multi_merge", "finalize")
     graph.add_conditional_edges("statistics", after_statistics, ["statistics", "candidates", "chart", "finalize"])
     graph.add_conditional_edges("chart", after_chart, ["review", "finalize"])
     graph.add_edge("review", "finalize")
     graph.add_edge("finalize", END)
-    return graph.compile(checkpointer=checkpointer)
+    # T3-126: 하위 질문 워커를 동시에 몇 개 돌릴지(AGENT_SUB_WORKERS). 그래프의 다른 슈퍼스텝은 노드가 하나라 영향 없음
+    return graph.compile(checkpointer=checkpointer).with_config(max_concurrency=sub_workers)

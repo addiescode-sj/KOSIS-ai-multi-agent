@@ -412,6 +412,8 @@ e2e에서는 1위 표가 틀리면 위 오류와 상관없이 1번 규칙(검색
 **호출 순서 (T3-118)**: 채점은 툴 호출을 **부른 순서**로 읽는다. 툴 span의 `kosis.call.order`(정수 목록, `main_graph.call_tool`이 매김) 순이고,
 이 키가 없는 옛 기록은 시작 시각순이다(`runners/agent.ordered_calls`). 질의 분해 턴은 하위 질문을 동시에 돌려 시작 시각이 뒤섞이지만,
 부른 순서는 하위 질문 순서라 골든의 k번째 `summarize_stat`과 계속 짝이 맞는다. 차례로 도는 경로에서는 두 순서가 같다.
+T3-126부터 하위 질문은 LangGraph Send 워커(`sub_search`·`sub_answer` 노드)로 돌고, 워커 i의 호출 키는 `[묶음, i, n]`이다(`runtime.call_prefix`).
+질의 분해 구간 지연은 `sub_search` 시작 ~ `multi_merge` 끝이다(T3-118의 `multi` 노드 하나 대신).
 report 워터폴·로그(`log_rows`)는 실제 시간축이라 시작 시각순 그대로다(표시 순서 ≠ 채점 순서).
 
 ```bash
