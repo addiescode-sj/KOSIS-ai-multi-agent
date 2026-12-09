@@ -20,3 +20,21 @@ def test_cases_are_unique_and_count_55_turns():
     sids = [sid for sid, _ in CASES]
     assert len(sids) == len(set(sids))
     assert sum(len(turns) for _, turns in CASES) == 55
+
+
+def test_grade_answers_covers_every_turn_and_keeps_no_text():
+    from evals.qa_live import grade_answers, turn_ids
+
+    ids = [tid for tid, _ in turn_ids()]
+    assert len(ids) == 55 and ids[:2] == ["A01", "A02"] and "M1-4" in ids
+    rows = grade_answers([
+        {"id": "A02", "outcome": "answered", "answer": "2022년 서울 합계출산율은 0.593명입니다.", "chart": False},
+        {"id": "F03", "outcome": "refused", "answer": "날씨는 통계가 아니에요.", "chart": False},
+        {"id": "E01", "outcome": "answered", "answer": "51,325,329명명", "chart": False},  # the unit bug
+    ])
+    by = {r["id"]: r for r in rows}
+    assert len(rows) == 55
+    assert by["A02"]["passed"] and by["F03"]["passed"]
+    assert by["E01"]["errors"] == ["forbidden:명명"]
+    assert by["A01"]["errors"] == ["no_answer"]
+    assert all(set(r) == {"id", "outcome", "passed", "errors"} for r in rows)

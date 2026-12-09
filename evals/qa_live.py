@@ -177,9 +177,48 @@ def run(stage: str, only: list[str] | None = None) -> Path:
     return out
 
 
+HISTORY = ROOT / "qa55_live_history.jsonl"  # committed: one line per graded run of the deployed service (T3-14)
+
+
+def turn_ids() -> list[tuple[str, dict]]:
+    """(turn id, turn) in CASES order: "A01" for a one-turn case, "M1-2" for the second turn of M1."""
+    return [(sid if len(turns) == 1 else f"{sid}-{i}", t) for sid, turns in CASES for i, t in enumerate(turns, 1)]
+
+
+def grade_answers(answers: list[dict]) -> list[dict]:
+    """Grade answers collected from the deployed service (T3-14): each {"id", "outcome", "answer", "chart"} as the
+    /chat/stream result gave it, in any order. One row per QA55 turn: {"id", "outcome", "passed", "errors"}; a turn
+    with no answer fails with "no_answer". No answer text in the rows. Side effects: none."""
+    by_id = {a["id"]: a for a in answers}
+    rows = []
+    for tid, turn in turn_ids():
+        got = by_id.get(tid)
+        errors = grade(turn["expect"], got) if got and got.get("outcome") else ["no_answer"]
+        rows.append({"id": tid, "outcome": (got or {}).get("outcome"), "passed": not errors, "errors": errors})
+    return rows
+
+
+def record(answers_path: Path, *, date: str, deploy: str, note: str = "") -> dict:
+    """Grade a JSON list of collected answers and append one line to HISTORY. Returns the line. Side effects: writes."""
+    rows = grade_answers(json.loads(answers_path.read_text(encoding="utf-8")))
+    line = {"date": date, "deploy": deploy, "golden_sha256": golden_sha(), "turns": len(rows),
+            "passed": sum(r["passed"] for r in rows), "note": note, "rows": rows}
+    with HISTORY.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return line
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--stage", required=True)
+    p.add_argument("--stage", help="run the graph here under this stage name")
     p.add_argument("--only", nargs="*", help="sids to run (e.g. A01 M2)")
+    p.add_argument("--grade", type=Path, help="grade answers collected from the deployed service (JSON list)")
+    p.add_argument("--date", help="with --grade: the day the answers were collected")
+    p.add_argument("--deploy", help="with --grade: the deployed build (image sha)")
+    p.add_argument("--note", default="")
     a = p.parse_args()
-    run(a.stage, a.only)
+    if a.grade:
+        line = record(a.grade, date=a.date, deploy=a.deploy, note=a.note)
+        print(f"{line['passed']}/{line['turns']} passed -> {HISTORY}")
+    else:
+        run(a.stage, a.only)
