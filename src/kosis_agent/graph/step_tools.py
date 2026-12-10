@@ -406,6 +406,8 @@ def key_fact_cards(answer: dict) -> list[tuple[str, str]]:
             continue
         said = before.strip().strip(",.·:(").strip()
         said = said.rsplit("\n", 1)[-1].strip()
+        if not said and not fact.get("derivation"):  # T3-132: "각각 A건, B건"의 B처럼 앞말이 없으면 그 칸의 이름을 쓴다
+            said = " ".join(str(v) for v in (fact.get("dims") or {}).values())
         card = " ".join(x for x in (said, _shown(fact["value"], fact.get("unit")),
                                     "(계산)" if fact.get("derivation") else "") if x)
         out.append((fact["id"], card))
@@ -425,14 +427,16 @@ def key_fact(question: str, answer: dict, *, judge: Judge | None) -> dict:
     if got is None:
         return {"fact_id": None, "by": "none", "thought": "판단 없음 → 첫 숫자"}
     if not 1 <= got.fact <= len(cards):
-        return {"fact_id": None, "by": "llm", "thought": f"번호 {got.fact}가 목록 밖 → 첫 숫자"}
-    return {"fact_id": cards[got.fact - 1][0], "by": "llm", "thought": got.thought}
+        why = f"고르지 않음({got.kind})" if got.fact == 0 else f"번호 {got.fact}가 목록 밖"  # T3-132: 0 = 고를 수 없음
+        return {"fact_id": None, "by": "llm", "thought": f"{why} → 첫 숫자"}
+    thought = f"{got.kind}: {got.thought}" if got.kind else got.thought
+    return {"fact_id": cards[got.fact - 1][0], "by": "llm", "thought": thought}
 
 
 def picked_key(spans: list[dict], answer: dict) -> str | None:
     """T3-117(STAT_ANSWER_PICK=on): 실전 1이 답 문장을 쓰기 전에 고른 핵심 수치(span "answer_pick"의 pick.key, 적용된 것만).
-    그 fact가 답 문장에 인용되지 않았으면(대체 챗봇 답, 번호를 다시 매긴 per_table 답 등) None — 그때는 pick_key_fact가
-    이전처럼 고른다. 템플릿 답은 main을 모두 인용하므로 고른 핵심 수치를 그대로 쓴다."""
+    그 fact가 답 문장에 인용되지 않았으면(대체 챗봇 답, 번호를 다시 매긴 per_table 답 등) None. T3-132부터 pick_key_fact가
+    고르지 못했을 때만 쓴다(최종 답을 본 선택이 먼저)."""
     attrs = next((s.get("attributes") or {} for s in reversed(spans or []) if s.get("name") == "answer_pick"), {})
     key = attrs.get("pick.key") if attrs.get("pick.applied") else None
     cited = {p.get("fact_id") for p in answer.get("parts") or [] if p.get("kind") == "fact"}
@@ -450,8 +454,9 @@ def make_pick_key_fact_tool(judge: Judge | None) -> BaseTool:
 
     @tool("pick_key_fact", response_format="content_and_artifact")
     def pick_key_fact(question: str, answer: dict) -> tuple[dict, dict]:
-        """실전 1 답(answer: StatAnswer JSON)이 인용한 숫자 가운데 사용자가 이 질문으로 알고 싶은 값 하나의 fact id를
-        고른다(화면의 핵심 수치). 숫자·문장을 새로 만들거나 고치지 않는다. 고르지 못하면 fact_id는 None."""
+        """실전 1 답(answer: StatAnswer JSON)이 인용한 숫자 가운데 화면의 핵심 수치로 보일 값 하나의 fact id를 질문 유형에
+        맞게 고른다: 비교 → 차이, 배수 → 몇 배, 우열·순위 → 해당하는 곳의 값, 증감 → 변화량·증감률, 비중 → %, 집계 →
+        합계·평균, 단일 → 그 값. 숫자·문장을 새로 만들거나 고치지 않는다. 고르지 못하면 fact_id는 None."""
         out = key_fact(question, answer, judge=judge)
         return out, out
 

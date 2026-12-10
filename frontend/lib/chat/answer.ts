@@ -45,8 +45,15 @@ function headlineOf(stat: StatAnswer | null | undefined, keyFactId?: string | nu
   const picked = keyFactId ? cited.find((p) => p.kind === "fact" && p.fact_id === keyFactId) : undefined;
   const first = picked ?? cited[0];
   if (!first || first.kind !== "fact") return null;
-  const fact = stat.result.facts.find((f) => f.id === first.fact_id);
-  if (!fact || fact.value == null) return null;
+  const facts = stat.result.facts;
+  const found = facts.find((f) => f.id === first.fact_id);
+  if (!found || found.value == null) return null;
+  // T3-132: a gap between two targets at one period has no sign, as the sentence says it ("그 차이는 20,158건").
+  // A change over time keeps its sign: the card shows no 늘었다/줄었다 next to it.
+  const sides = /^\s*(f\d+)\s*-\s*(f\d+)\s*$/.exec(found.derivation ?? "");
+  const periodOf = (id?: string) => facts.find((f) => f.id === id)?.period;
+  const gap = sides != null && periodOf(sides[1]) != null && periodOf(sides[1]) === periodOf(sides[2]);
+  const fact = { ...found, value: gap ? Math.abs(found.value) : found.value };
   return { value: formatValue(fact), raw: fact.value, round: fact.round ?? null, unit: fact.unit ?? null, period: fact.period ?? null };
 }
 
