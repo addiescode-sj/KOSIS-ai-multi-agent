@@ -826,16 +826,18 @@ def build_graph(search: Any, stat_llm: StatLLMConfig, *, retry_interval: float =
             made["trace"] = [*made["trace"], {"step": "compose_check", "action": "sent_back", "by": "phase1",
                                               "thought": " / ".join(reasons)[:600]}]
         dumped = answer.model_dump(mode="json")
-        if answer.outcome == "answered" and (picked := picked_key(spans, dumped)):  # T3-117: 실전 1이 이미 고름
-            made["key_fact_id"] = picked
-            made["trace"] = [*made["trace"], {"step": "key_fact", "action": picked, "by": "phase1",
-                                              "thought": "답 문장 전에 고른 핵심 수치(answer_pick)"}]
-        elif key_judge is not None and answer.outcome == "answered":  # 12/3 QA: 화면의 핵심 수치(질문이 묻는 값 하나)
+        if answer.outcome != "answered":
+            return made
+        if key_judge is not None:  # 12/3 QA: 화면의 핵심 수치. T3-132: 최종 답을 본 이 선택이 실전 1의 사전 선택보다 먼저다
             asked = state.get("resolved_question") or state["question"]
             key = call_tool(pick_key_fact, {"question": asked, "answer": dumped}, config).artifact
             made["key_fact_id"] = key["fact_id"]
             made["trace"] = [*made["trace"], {"step": "key_fact", "action": key["fact_id"] or "first", "by": key["by"],
                                               "thought": key["thought"]}]
+        if not made.get("key_fact_id") and (picked := picked_key(spans, dumped)):  # T3-117: 실전 1이 답 문장 전에 고른 값
+            made["key_fact_id"] = picked
+            made["trace"] = [*made["trace"], {"step": "key_fact", "action": picked, "by": "phase1",
+                                              "thought": "답 문장 전에 고른 핵심 수치(answer_pick)"}]
         return made
 
     def finalize_node(state: AgentState, config: RunnableConfig) -> dict:

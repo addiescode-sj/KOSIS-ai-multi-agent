@@ -15,6 +15,9 @@ def test_answer_place_reads_the_key_fact_or_a_single_place():
     assert answer_place([GG, SEOUL], "f1") == "경기도"  # 핵심 값의 시도
     assert answer_place([GG, {"id": "f9", "dims": {"행정구역별": "경기도"}}], None) == "경기도"  # 모두 같은 시도
     assert answer_place([GG, SEOUL], None) is None  # 둘 이상
+    diff = {"id": "d1", "dims": None, "derivation": "f1 - f9"}  # T3-132: 핵심 값이 차이면 인용한 값들의 시도
+    assert answer_place([GG, diff], "d1", ["f1", "d1"]) == "경기도"
+    assert answer_place([GG, SEOUL, diff], "d1", ["f1", "f2", "d1"]) is None
     assert answer_place([NATION], "f3") is None and answer_place([], None) is None
 
 

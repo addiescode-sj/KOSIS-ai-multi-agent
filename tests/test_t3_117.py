@@ -2,7 +2,7 @@
 
 오프라인 테스트다. 실전 1 결과는 StatOutput 모양으로 새로 쓴 것이다(평가 골든 아님). 확인하는 것:
 - span "answer_pick"이 적용됐고(pick.applied) 그 fact가 답 문장에 인용됐을 때만 그 id를 핵심 수치로 쓴다
-- 그때 pick_key_fact(8B)는 부르지 않는다. 적용 안 됨(shadow·off·실패)이면 이전처럼 부른다
+- T3-132: pick_key_fact(8B)를 먼저 부르고, 고르지 못했을 때만 실전 1이 고른 값을 쓴다
 - verify.reasons가 있으면 trace에 compose_check로 남고, 없으면(off) trace가 이전과 같다
 """
 
@@ -53,12 +53,14 @@ def test_compose_reasons_reads_only_recorded_reasons():
     assert compose_reasons([]) == []
 
 
-def test_the_graph_uses_phase_1_pick_and_skips_the_judge():
-    judge = FakeJudge(KeyFactStep(thought="", fact=1))
-    out = run(two_facts([pick_span("f3", True), VERIFY]), judge)
-    assert out["key_fact_id"] == "f3" and not judge.seen
-    assert [s["by"] for s in out["trace"] if s["step"] == "key_fact"] == ["phase1"]
-    (check,) = [s for s in out["trace"] if s["step"] == "compose_check"]
+def test_the_judge_comes_first_and_phase_1_pick_is_the_fallback():
+    """T3-132: 최종 답을 본 pick_key_fact가 먼저, 고르지 못하면(0) 실전 1이 고른 값."""
+    assert run(two_facts([pick_span("f3", True)]), FakeJudge(KeyFactStep(fact=2)))["key_fact_id"] == "f2"
+    assert run(two_facts([pick_span("f3", True)]), None)["key_fact_id"] == "f3"
+    out = run(two_facts([pick_span("f3", True), VERIFY]), FakeJudge(KeyFactStep(fact=0)))
+    assert out["key_fact_id"] == "f3"
+    assert [s["by"] for s in out["trace"] if s["step"] == "key_fact"] == ["llm", "phase1"]
+    (check,)= [s for s in out["trace"] if s["step"] == "compose_check"]
     assert "빠진 사실" in check["thought"]
 
 

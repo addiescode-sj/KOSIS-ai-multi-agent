@@ -13,6 +13,7 @@ export const Fact = z.looseObject({
   period: z.string().nullish(),
   raw: z.string().nullish(),
   round: z.number().int().nullish(),
+  derivation: z.string().nullish(),
 });
 export type Fact = z.infer<typeof Fact>;
 
