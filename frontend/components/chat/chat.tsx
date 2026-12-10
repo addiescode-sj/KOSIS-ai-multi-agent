@@ -12,7 +12,7 @@ import { useOnline } from "@/lib/browser/use-online";
 import { announcement, requestIdOf, resultOf, threadIdOf } from "@/lib/chat/answer";
 import { conversations, feedbackOf, setTurnFeedback, titleOf } from "@/lib/chat/conversations";
 import { ANSWER_ERRORS, type ErrorView, errorView } from "@/lib/chat/errors";
-import { EXAMPLES } from "@/lib/chat/examples";
+import { EXAMPLES, nextQuestion } from "@/lib/chat/examples";
 import { QUESTION_MAX, type TurnFeedback } from "@/lib/chat/schemas";
 import { sessionHeaders } from "@/lib/chat/session";
 import { streamAbort } from "@/lib/chat/screen-events";
@@ -26,6 +26,7 @@ import type { Conversation } from "@/types/conversation";
 import { AssistantMessage } from "./answer/assistant-message";
 import { Composer } from "./composer";
 import { ErrorCard } from "./error-card";
+import { Chip } from "@/components/ui/chip";
 import { RecentChats } from "./recent-chats";
 import { useAnswerScroll } from "./use-answer-scroll";
 import { COPY } from "@/lib/copy";
@@ -152,6 +153,10 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
   // card's own status leaves with it). Restored turns are not read out.
   const arrived = !busy && lastAnswer && !openedWith.has(lastAnswer.id) ? resultOf(lastAnswer) : null;
 
+  // demo branch: the recorded scenario's next question, offered once the answer is up
+  const lastQuestion = messages.findLast((m) => m.role === "user");
+  const next = !busy && !error && lastQuestion ? nextQuestion(textOf(lastQuestion)) : null;
+
   if (messages.length === 0) return <Home prefill={prefill} onSend={send} />;
 
   return (
@@ -177,6 +182,12 @@ export function Chat({ id, initial, prefill }: { id: string; initial: Conversati
           <AssistantMessage message={{ id: "pending", role: "assistant", parts: [] }} running live onAsk={send} />
         )}
         {error && <ErrorCard view={errorCard} requestId={failed?.requestId ?? null} onRetry={canRetry && online ? retry : undefined} />}
+        {next && (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-[13px] text-mute">{COPY.composer.next}</p>
+            <Chip disabled={!online} onClick={() => send(next)}>{next}</Chip>
+          </div>
+        )}
         <div ref={bottom} />
         <Composer busy={busy} disabled={!online} onSend={send} onStop={stopAnswer} placeholder={COPY.composer.followUp}
           focusOnMount={initial === null} />
@@ -227,7 +238,7 @@ function Home({ prefill, onSend }: { prefill?: string; onSend: (text: string) =>
         <div className="mt-4 flex flex-wrap gap-2">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => onSend(e)}
-              className="cursor-pointer rounded-full border border-line bg-surface/60 px-3.5 py-1.5 text-[13px] text-sub backdrop-blur transition-[color,border-color,box-shadow] hover:border-brand-fg hover:text-ink hover:shadow-glow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg">
+              className="cursor-pointer rounded-[18px] border border-line bg-surface/60 px-3.5 text-left py-1.5 text-[13px] text-sub backdrop-blur transition-[color,border-color,box-shadow] hover:border-brand-fg hover:text-ink hover:shadow-glow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-fg">
               {e}
             </button>
           ))}

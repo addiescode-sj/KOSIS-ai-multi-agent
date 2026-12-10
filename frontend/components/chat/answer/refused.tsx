@@ -33,7 +33,7 @@ export function Refused({ result, live = false, onAsk }: { result: ChatResult; l
         <div className="glass-inset rounded-xl p-4">
           <p className="text-[13px] font-medium">{COPY.refused.suggest}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {EXAMPLES.slice(0, reason === "server_off" ? undefined : 2).map((e) => <Chip key={e} onClick={() => onAsk(e)}>{e}</Chip>)}
+            {(reason === "server_off" ? EXAMPLES : EXAMPLES.slice(1, 3) /* demo: the first scenario asks back instead of answering */).map((e) => <Chip key={e} onClick={() => onAsk(e)}>{e}</Chip>)}
           </div>
         </div>
       )}
