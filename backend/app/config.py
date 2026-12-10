@@ -26,7 +26,9 @@ then reads os.environ. In the container compose passes the same file as `env_fil
     HQ_BUILD HQ_WEIGHT HQ_BM25                      reverse HyDE question index (empty HQ_BUILD = off)
     BM25_WEIGHT                                     RRF weight of the BM25 list (default 1 = phase 2 default; 0 = dense order only, T3-23)
     HCX_API_KEY HCX_THINKING OPENAI_API_KEY         stage 2 keys (clova / hcx: HCX_API_KEY, gpt: OPENAI_API_KEY)
-    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | mock), seconds before a retry
+    STAT_PROVIDER STAT_MODEL STAT_RETRY_INTERVAL    phase 1 model (hcx = HCX-DASH-002 default | openai | gemma | light | mock), seconds before a retry
+                                                    (T3-115 light = the answer sentence on the light Qwen AGENT_MODEL / AGENT_BASE_URL,
+                                                    thinking off; needs STAT_PLAN_MODEL so planning stays on its model)
     STAT_CONFIDENCE STAT_FALLBACK STAT_PLAN_LAYOUT STAT_PLAN_MODEL    T1-34: phase 1 plan policy (stat_policy below; unset = as before)
     STAT_GROUP_SUM STAT_FILL_LOG                    T3-79: the same policy, sums of a group of ages and the fill step
                                                     (unset = as before)
@@ -41,16 +43,63 @@ then reads os.environ. In the container compose passes the same file as `env_fil
                                                     question table by table and code computes the linking formula
     STAT_ASK_SHAPE                                  T3-99: phase 1 rules read "X의 비율" as X's share and "A와 B 중
                                                     어디가 더 ~" as a comparison (off | on, default off)
+    STAT_REGION_SHORT                               T3-106: phase 1 reads a place by its name without 시/군/구 ("춘천" for
+                                                    '춘천시') and picks among places of one name (off | on, default off)
+    STAT_PERIOD_CAP                                 T3-107: the period a question leaves open is not after today (STAT_TODAY,
+                                                    else the day asked): a projection table answers 2026, not 2072 (off | on)
     STAT_SINGLE_MODE                                T3-99 D3 one table: plan (default) | chain: phase 1 reads the values a
                                                     one-table question needs one by one and code computes the linking formula
     STAT_MULTI_NAMES                                T3-99 D1: phase 1 multi-table plan sees each table's names nearest to the
                                                     question, and a code a table lacks comes back with its nearest names (off | on)
     STAT_CONF_GATE                                  T3-100 G0: phase 1 doubts a rules' plan that leaves out a word only labels
                                                     hold, or reads a rate of one group of ages as a multiple (off | on, default off)
-    STAT_PLAN_SHAPE                                 T3-95: phase 1 checks the shape of a plan's answer against the question
-                                                    (ranking category, comparison, difference, share; off | on, default off)
+    STAT_PLAN_CHECK                                 T3-112: phase 1 checks every computed answer by one model call (question,
+                                                    rewrite, plan, facts, the table's names) and, when it fails, plans it
+                                                    once more by the model (off | shadow | on, default off; passed only
+                                                    when not off: the phase 1 pin needs PlanPolicy.plan_check)
+    STAT_ANSWER_PICK                                T3-117: before phase 1 writes the sentence, its sentence model picks the
+                                                    facts the sentence must cite and the key number (off | shadow | on,
+                                                    default off; on: the screen's key number comes from that pick and
+                                                    AGENT_KEY_FACT is not called for it; passed only when not off)
+    STAT_TABLE_REWRITE                              T3-104/T3-112: phase 1 rewrites a one-table question in the table's names
+                                                    (off | on | slot | both: only what the rules left unresolved | always:
+                                                    every question; passed only when not off)
     STAT_JSON_PLAN STAT_JSON_CHECKS                 T3-91: the model's own plan sees the names nearest to the question and code
                                                     checks it (off | shadow | fallback | first, default off; checks on | off)
+    AGENT_REGION_CHECK                              T3-109 S1: after phase 1 answers, code compares the asked 시도 with the
+                                                    places the answer read: another 시도 or only 전국 -> refuse (off | on)
+    AGENT_CALC_CHECK                                T3-109 S2: a calculation phase 1's plan cannot do (count, N years in a row)
+                                                    answered by the nearest lookup -> refuse and say what it can show
+                                                    (off | on = count,streak | a comma list of count,streak,per_day,ratio,district_avg)
+    STAT_RANK_N                                     T3-109 S2b: phase 1 reads "상위 N" and says and charts N places (off | on;
+                                                    passed only when on: the phase 1 pin needs the T3-109 patch)
+    STAT_UNIT_LABEL                                 T3-110 R5: phase 1 writes a unit after its number as its own label
+                                                    ("4.5(천명당)", 1B81A23 "명 가임여자 1명당 명" -> the item's unit,
+                                                    "47천명명" -> "47천명") (off | on; passed only when on: the phase 1
+                                                    pin needs PlanPolicy.unit_label)
+    STAT_CHECK_LOG                                  T3-120 R0: phase 1 keeps on its spans the model's own plan after a failed
+                                                    check, the table rewrite and why a replan was or was not used (off | on)
+    STAT_YEAR_WIDE                                  T3-120 R3: phase 1 reads a year said as 2100 (or 1000~1899, 2100~2999) as
+                                                    asked, not only 19xx/20xx (off | on)
+    STAT_PROJ_NOTE                                  T3-120 P2: phase 1 says a projection read at its latest period as "질문에
+                                                    시점과 <가정>이 없어 ..." (both defaults named) (off | on)
+    STAT_SUBTOTAL_FIX                               T3-120 R8: phase 1 reads 'A(단위): 계(범위)' beside other 'B(…): …' names
+                                                    as A's subtotal, not the category's total (off | on; no index change)
+    STAT_CHECK_CLAIMS                               T3-128: a failed check whose reason claims a place or an order among the
+                                                    answer's ranked candidates that the computed values contradict passes
+                                                    (check.final pass:claim_refuted) (off | on)
+    STAT_RATIO_DIR                                  T3-129: 'A 대비 B 비율' keeps A as the reference through the table rewrite and
+                                                    is answered as B / A x 100 % when both are counts (off | level)
+    STAT_RATE_GATE                                  T3-130: a question asking a rate answered with no rate, share or ratio in
+                                                    its main facts is refused (off | on)
+    STAT_CHECK_FAIL                                 T3-120 R1: with STAT_PLAN_CHECK=on, a failed check the model's plan does not
+                                                    mend is refused by its kind (cell the table lacks: no_item, period:
+                                                    no_period, a calculation: out_of_scope with the CALC_REFUSAL words) in
+                                                    place of the first answer with a caveat (off | shadow: recorded only | on)
+    STAT_CHECK_ASKED                                T3-120 R2/R7: phase 1's checker writes what was asked (operations, shape,
+                                                    whole, needs) and code compares it with the plan (off | shadow: recorded
+                                                    only | on: an operation asked and not computed fails the check).
+                                                    The five T3-120 switches are passed only when not off
     HCX_API_KEY                                     phase 1 key too (None: LLMKeyMissing when a phase 1 LLM step runs)
     ALT_TABLE_BUDGET                                candidate tables tried after a table-mismatch refusal (default 0 = off, T3-23)
     INTERPRETER INTERPRETER_MODEL                   follow-up reading and multi-query split (T3-28): rules | hybrid | llm (default llm, T3-95) and its
@@ -66,6 +115,7 @@ defaults are the T1-28 S5 HCX baseline run (HCX-DASH-002, temperature 0, max_tok
 from __future__ import annotations
 
 import os
+import warnings
 from datetime import date
 from pathlib import Path
 from typing import NamedTuple
@@ -146,8 +196,24 @@ OPENAI_STAT = {"openai": ("gpt-4o-mini", "OPENAI_API_KEY", None),
 def stat_llm() -> StatLLMConfig:
     """The phase 1 model, HCX-DASH-002 by default (STAT_PROVIDER hcx, HCX_API_KEY). Keys are SecretStr (never in repr,
     logs or dumps); mock needs none and keeps that model name, as the phase 1 mock baseline (s0-mock-c) recorded it.
-    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28)."""
+    openai / gemma run phase 1 on gpt-4o-mini / the self-hosted Gemma (OPENAI_STAT), for model comparisons (T3-28).
+    light (T3-115): the light Qwen of AGENT_MODEL / AGENT_BASE_URL / AGENT_API_KEY (no key = STAGE2_API_KEY, the same
+    vLLM key), thinking off. This model writes the answer sentence (and the legacy chatbot, STAT_FALLBACK=chatbot); the
+    planning steps keep STAT_PLAN_MODEL, which light requires (without it planning would move to the light model too)."""
     provider = (_env("STAT_PROVIDER") or "hcx").strip().lower()
+    if provider == "light":
+        from kosis_agent.services.openai_stat import LIGHT_PROVIDER, register
+
+        model, base_url = _env("AGENT_MODEL"), _env("AGENT_BASE_URL")
+        if not model or not base_url:
+            raise ValueError("STAT_PROVIDER=light needs AGENT_MODEL and AGENT_BASE_URL (the light Qwen server)")
+        if not (_env("STAT_PLAN_MODEL") or "").strip():
+            raise ValueError("STAT_PROVIDER=light needs STAT_PLAN_MODEL (e.g. stage2): planning must not move to the light model")
+        register()
+        key = _env("AGENT_API_KEY") or _env("STAGE2_API_KEY") or "EMPTY"
+        # STAT_MODEL is not read here: a server that names HCX-DASH-002 there would send that name to the Qwen server
+        return StatLLMConfig(api_key=SecretStr(key), model=model, provider=LIGHT_PROVIDER,
+                             base_url=base_url)
     if provider in OPENAI_STAT:
         from kosis_agent.services.openai_stat import PROVIDER, register
 
@@ -208,6 +274,11 @@ def stat_today() -> date | None:
         raise ValueError(f"STAT_TODAY must be YYYY-MM-DD, today or empty, not {value!r}") from None
 
 
+def _unless_off(field: str, value: str) -> dict:
+    """T3-112: {field: value} when the switch is set, {} at its default "off" (an older phase 1 pin has no such field)."""
+    return {} if value == "off" else {field: value}
+
+
 def stat_policy() -> PlanPolicy | None:
     """T1-34: how phase 1 chooses a question's plan (kosis_chat PlanPolicy), from STAT_CONFIDENCE (off | note | model),
     STAT_FALLBACK (chatbot | refuse), STAT_PLAN_LAYOUT (v1 | v2) and STAT_PLAN_MODEL (stat_plan_llm); T3-79:
@@ -232,12 +303,34 @@ def stat_policy() -> PlanPolicy | None:
                         ask_kind=_choice("STAT_ASK_KIND", "off", ("off", "label", "full")),
                         json_plan=_choice("STAT_JSON_PLAN", "off", ("off", "shadow", "fallback", "first")),
                         json_checks=_choice("STAT_JSON_CHECKS", "on", ("on", "off")),
-                        plan_shape=_choice("STAT_PLAN_SHAPE", "off", switch),
                         conf_gate=_choice("STAT_CONF_GATE", "off", switch),
                         multi_names=_choice("STAT_MULTI_NAMES", "off", switch),
                         multi_mode=_choice("STAT_MULTI_MODE", "plan", ("plan", "per_table")),
                         single_mode=_choice("STAT_SINGLE_MODE", "plan", ("plan", "chain")),
-                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch))
+                        ask_shape=_choice("STAT_ASK_SHAPE", "off", switch),
+                        region_short=_choice("STAT_REGION_SHORT", "off", switch),
+                        period_cap=_choice("STAT_PERIOD_CAP", "off", switch),
+                        # T3-109 S2b: only when on, so a phase 1 pin without PlanPolicy.rank_n still loads when off
+                        **({"rank_n": "on"} if _choice("STAT_RANK_N", "off", switch) == "on" else {}),
+                        # T3-110 R5: only when on, so a phase 1 pin without PlanPolicy.unit_label still loads when off
+                        **({"unit_label": "on"} if _choice("STAT_UNIT_LABEL", "off", switch) == "on" else {}),
+                        # T3-112: only when not off, so a phase 1 pin without them still loads when off
+                        **_unless_off("plan_check", _choice("STAT_PLAN_CHECK", "off", ("off", "shadow", "on"))),
+                        **_unless_off("table_rewrite", _choice("STAT_TABLE_REWRITE", "off",
+                                                               ("off", "on", "slot", "both", "always"))),
+                        # T3-117: only when not off (an older phase 1 pin has no PlanPolicy.answer_pick)
+                        **_unless_off("answer_pick", _choice("STAT_ANSWER_PICK", "off", ("off", "shadow", "on"))),
+                        # T3-120: only when not off (an older phase 1 pin has none of them)
+                        **_unless_off("check_log", _choice("STAT_CHECK_LOG", "off", switch)),
+                        **_unless_off("year_wide", _choice("STAT_YEAR_WIDE", "off", switch)),
+                        **_unless_off("proj_note", _choice("STAT_PROJ_NOTE", "off", switch)),
+                        **_unless_off("check_fail", _choice("STAT_CHECK_FAIL", "off", ("off", "shadow", "on"))),
+                        **_unless_off("check_asked", _choice("STAT_CHECK_ASKED", "off", ("off", "shadow", "on"))),
+                        **_unless_off("subtotal_fix", _choice("STAT_SUBTOTAL_FIX", "off", switch)),
+                        # T3-128 / T3-129 / T3-130: only when not off (an older phase 1 pin has none of them)
+                        **_unless_off("check_claims", _choice("STAT_CHECK_CLAIMS", "off", switch)),
+                        **_unless_off("ratio_dir", _choice("STAT_RATIO_DIR", "off", ("off", "level"))),
+                        **_unless_off("rate_gate", _choice("STAT_RATE_GATE", "off", switch)))
     return None if policy == PlanPolicy() else policy
 
 
@@ -303,6 +396,46 @@ def agent_steps() -> str:
     return steps
 
 
+def agent_understand() -> str:
+    """T3-108: AGENT_UNDERSTAND split | joint (default split = the current two judgments, understand then the follow-up
+    reader). joint: one 27B call reads the topic's earlier questions and decides the action and the follow-up reading
+    together. It needs the step judge and INTERPRETER=llm; otherwise the graph runs split (a warning here)."""
+    mode = (_env("AGENT_UNDERSTAND") or "split").strip().lower()
+    if mode not in ("split", "joint"):
+        raise ValueError(f"AGENT_UNDERSTAND must be split or joint, not {mode!r}")
+    if mode == "joint" and (agent_steps() == "off" or (_env("INTERPRETER") or "llm").strip().lower() != "llm"):
+        warnings.warn("AGENT_UNDERSTAND=joint needs AGENT_STEPS a|b and INTERPRETER=llm; running split", stacklevel=2)
+    return mode
+
+
+def agent_region_check() -> bool:
+    """T3-109 S1: AGENT_REGION_CHECK on | off (default off). on = the summarize_stat tool compares the asked 시도 with
+    the places the answer read (src/kosis_agent/graph/answer_checks.py) and refuses on a mismatch."""
+    return _choice("AGENT_REGION_CHECK", "off", ("off", "on")) == "on"
+
+
+def agent_check_retable() -> str:
+    """T3-120 RETABLE: AGENT_CHECK_RETABLE off (default) | shadow | on. When phase 1 refuses the first table because the
+    asked cell is not in it (check.final refused:cell_lacking, needs STAT_CHECK_FAIL=on), on asks the next search
+    candidate once; shadow only records would_retable in the trace."""
+    return _choice("AGENT_CHECK_RETABLE", "off", ("off", "shadow", "on"))
+
+
+def agent_reading_ops() -> bool:
+    """T3-131: AGENT_READING_OPS on | off (default off). on = when the user's follow-up names a calculation (%, 퍼센트,
+    비율, 합치면, 대비, 차지 ...), the 27B standalone sentence may use calculation words (퍼센트, 비율, 비중, 합계, 합,
+    대비, 차지) that neither question has, instead of failing verify_reading (src/kosis_agent/graph/context.py)."""
+    return _choice("AGENT_READING_OPS", "off", ("off", "on")) == "on"
+
+
+def agent_calc_check() -> tuple[str, ...]:
+    """T3-109 S2: AGENT_CALC_CHECK off (default) | on (= count,streak) | a comma list of kinds (answer_checks.CALC_KINDS).
+    The kinds whose question gets a refusal with what can be shown instead when phase 1 answered without that calculation."""
+    from kosis_agent.graph.answer_checks import parse_calc_check
+
+    return parse_calc_check(_env("AGENT_CALC_CHECK") or "off")
+
+
 def agent_prefetch() -> bool:
     """T3-60: AGENT_PREFETCH (default on) starts the search candidates (parse .. rerank1, no LLM) on the user's words
     while understand waits for the Qwen judgment; 0 / false / off turns it off."""
@@ -312,12 +445,26 @@ def agent_prefetch() -> bool:
     return value in ("1", "true", "on")
 
 
+def agent_sub_workers() -> int:
+    """T3-118: AGENT_SUB_WORKERS (default 4) = how many sub-questions of a decomposed turn run at once (search, then
+    phase 1). 1 runs them one after another (the behaviour before T3-118)."""
+    value = (_env("AGENT_SUB_WORKERS") or "4").strip()
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"AGENT_SUB_WORKERS must be a whole number of at least 1, not {value!r}")
+    return int(value)
+
+
 def agent_rewrite() -> str:
-    """T3-72: AGENT_REWRITE off | search | calc | both (default off). Which stage replaces the question by the
-    rewritten sentence of src/kosis_agent/graph/queries.py: the table search, the phase 1 calculation, or both."""
+    """T3-72: AGENT_REWRITE off | search | calc | both (default off): whether the table search uses the rewritten
+    sentence of src/kosis_agent/graph/queries.py. T3-113: there is no calculation sentence any more (phase 1 rewrites the
+    question in the chosen table's names, STAT_TABLE_REWRITE): both is search, and calc is off (a warning). With it on,
+    set STAT_TODAY=today too, so that phase 1 reads "작년" from today as the search does."""
     mode = (_env("AGENT_REWRITE") or "off").strip().lower()
     if mode not in ("off", "search", "calc", "both"):
         raise ValueError(f"AGENT_REWRITE must be off, search, calc or both, not {mode!r}")
+    if mode == "calc":
+        warnings.warn("AGENT_REWRITE=calc: there is no calculation sentence since T3-113; running off", stacklevel=2)
+        return "off"
     return mode
 
 
@@ -343,7 +490,7 @@ def agent_composite() -> bool:
 
 
 def agent_rewriter():
-    """T3-72: the model that writes the search / calculation sentences, on an OpenAI-compatible server:
+    """T3-72: the model that writes the search sentences, on an OpenAI-compatible server:
     REWRITE_MODEL / REWRITE_BASE_URL / REWRITE_API_KEY, each defaulting to the stage 2 re-ranker's STAGE2_* (the 27B
     Qwen; AGENT_MODEL, the light step judge, is not the default). None with AGENT_REWRITE=off or without a model and
     base URL: every stage then keeps the original sentence."""

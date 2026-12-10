@@ -19,7 +19,7 @@ const REASON_ICONS: Record<string, KosisIcon> = {
 
 export function Refused({ result, live = false, onAsk }: { result: ChatResult; live?: boolean; onAsk?: Ask }) {
   const reason = refusalReason(result);
-  const { title, tone } = refusalTitle(reason);
+  const { title, tone } = refusalTitle(reason, result.stat_answer?.refusal?.message);
   const available = result.stat_answer?.refusal?.available;
   const suggest = reason === "causal" || reason === "out_of_scope" || result.route === "refuse";
   return (

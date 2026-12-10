@@ -33,6 +33,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import Link, SpanContext, StatusCode, TraceFlags
 
 from kosis_agent.observability.tracing import CHAT, ROOT_SPAN, TOOL_PREFIX, agent_turn, record_error, resource, short
+from kosis_agent.runtime import CALL_ORDER
 
 from evals.evaluators.agent.steps import step_labels
 from evals.evaluators.labels import state_labels
@@ -94,11 +95,27 @@ def _loads(text: Any) -> Any:
         return text
 
 
+def _call_order(span: ReadableSpan) -> list[int] | None:
+    """The call-order key a tool span carries (T3-118, kosis.call.order); Jaeger hands an array tag back as JSON text."""
+    value = _loads((span.attributes or {}).get(CALL_ORDER))
+    return list(value) if isinstance(value, (list, tuple)) and value else None
+
+
+def ordered_calls(tools: list[ReadableSpan]) -> list[ReadableSpan]:
+    """Tool spans in the order the agent called them (T3-118): by the call-order key when every span has one, so the
+    sub-questions of a decomposed turn that ran at once still read in sub-question order; by start time otherwise
+    (records written before T3-118). On a one-at-a-time path both orders are the same."""
+    if tools and all(_call_order(s) is not None for s in tools):
+        return sorted(tools, key=_call_order)
+    return sorted(tools, key=lambda s: s.start_time)
+
+
 def turn_record(spans: list[ReadableSpan], answer: str, error: str | None) -> dict:
-    """One turn's record from its finished spans: calls in start order, latency of the root, LLM calls and tokens."""
+    """One turn's record from its finished spans: calls in call order (ordered_calls), latency of the root, LLM calls
+    and tokens."""
     root = next(s for s in spans if s.name == ROOT_SPAN)
     mine = [s for s in spans if s.context.trace_id == root.context.trace_id]
-    tools = sorted((s for s in mine if s.name.startswith(TOOL_PREFIX)), key=lambda s: s.start_time)
+    tools = ordered_calls([s for s in mine if s.name.startswith(TOOL_PREFIX)])
     chats = [s for s in mine if _is_llm(s)]
     models = sorted({s.attributes.get("gen_ai.request.model") for s in chats} - {None})
     by_model: dict[str, dict[str, int]] = {}  # per model, so ops can price a turn that calls two models (T3-39)
@@ -122,7 +139,27 @@ def turn_record(spans: list[ReadableSpan], answer: str, error: str | None) -> di
         "retried": any(int(s.attributes.get("llm.attempts") or 1) > 1 for s in chats),  # an HTTP retry (429/5xx)
         "trace_id": format(root.context.trace_id, "032x"), "span_id": format(root.context.span_id, "016x"),
         "spans": span_rows(root, mine),
+        **classify_cost(mine, chats),
     }
+
+
+def classify_cost(spans: list[ReadableSpan], chats: list[ReadableSpan]) -> dict:
+    """T3-108: the understand step's own cost: LLM calls under the classify_question tool span(s) and their time.
+    llm_calls above is the whole turn (search, phase 1, ...), so split vs joint is compared on these."""
+    tools = [s for s in spans if s.name == TOOL_PREFIX + "classify_question"]
+    ids = {s.context.span_id for s in tools}
+    parent = {s.context.span_id: s.parent.span_id if s.parent else None for s in spans}
+
+    def under(span: ReadableSpan) -> bool:
+        at = span.parent.span_id if span.parent else None
+        while at is not None:
+            if at in ids:
+                return True
+            at = parent.get(at)
+        return False
+
+    return {"classify_llm_calls": sum(under(s) for s in chats),
+            "classify_ms": sum((s.end_time - s.start_time) / 1e6 for s in tools)}
 
 
 def span_rows(root: ReadableSpan, spans: list[ReadableSpan]) -> list[dict]:

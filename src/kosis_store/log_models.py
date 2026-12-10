@@ -236,6 +236,38 @@ FEEDBACK_CHOICES = {
 FEEDBACK_REASON_MAX = 200
 
 
+QUALITY_SOURCES = ("rule", "llm")
+SESSION_LABELS = ("ok", "suspect", "bad")
+
+
+class TurnQuality(Base):
+    """Multi-turn quality signals of one turn, by one detector (T3-111, plans/T3-111.md): offline, not in the service.
+
+    One row per turn and source (`rule`: kosis_store.session_quality, `llm`: the offline LLM judge, scripts/session_quality_llm.py), so the two
+    detectors sit side by side and a rerun of the same source replaces its row. Codes and turn ids only: no question
+    text and no free-text reason (an LLM reason can quote the question). `session_label` is the label of the turn's
+    conversation, repeated on each of its turns so a turn row reads alone.
+    """
+
+    __tablename__ = "turn_quality"
+    __table_args__ = (
+        CheckConstraint(_in("source", QUALITY_SOURCES), name="ck_turn_quality_source"),
+        CheckConstraint(_in("session_label", SESSION_LABELS), name="ck_turn_quality_session_label"),
+    )
+
+    request_id: Mapped[str] = mapped_column(String(32), ForeignKey("request_logs.request_id", ondelete="CASCADE"),
+                                            primary_key=True)
+    source: Mapped[str] = mapped_column(String(8), primary_key=True)
+    repeat_of: Mapped[str | None] = mapped_column(String(32))  # the earlier turn asked again (same or another conversation)
+    rephrase_of: Mapped[str | None] = mapped_column(String(32))  # the earlier turn re-asked with other words or conditions
+    negative_reaction: Mapped[bool | None] = mapped_column(Boolean)  # None: no earlier turn to react to
+    abandon_after_refusal: Mapped[bool | None] = mapped_column(Boolean)  # last turn only; None: not the last or too recent
+    session_label: Mapped[str] = mapped_column(String(8))
+    model: Mapped[str | None] = mapped_column(String(64))  # llm rows
+    run_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class UiEvent(Base):
     __tablename__ = "ui_events"
     __table_args__ = (

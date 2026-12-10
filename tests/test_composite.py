@@ -93,8 +93,9 @@ def test_a_refused_multi_table_answer_falls_back_to_one_answer_per_part():
     many = Many(refused("101_DT_BIRTH", "no_item"))
     out = build_graph(KeyedSearch(SEARCH), STAT_LLM, summarize=stat, summarize_many=many, composite=True).invoke(
         {"messages": [("user", QUESTION)]})
-    assert len(many.calls) == 1 and [k for _, k in stat.calls] == ["101_DT_BIRTH", "110_TX_FOREIGN"]
+    assert len(many.calls) == 1 and sorted(k for _, k in stat.calls) == ["101_DT_BIRTH", "110_TX_FOREIGN"]  # T3-118: at once
     assert [r["outcome"] for r in out["sub_results"]] == ["answered", "answered"]
+    assert [r["table_key"] for r in out["sub_results"]] == ["101_DT_BIRTH", "110_TX_FOREIGN"]
 
 
 def test_composite_off_keeps_the_old_multi_path():

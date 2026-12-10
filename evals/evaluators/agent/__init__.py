@@ -38,7 +38,7 @@ from typing import Any, Callable, Iterable
 
 from kosis_ai.schemas import ChartPoint, ChartSeries, ChartSpec, FactPart, Refusal, Source, StatAnswer, StatResult
 
-from evals.evaluators.agent.answer import Grounds, grade_answer, grounding, missing_sources, unsupported_final_numbers
+from evals.evaluators.agent.answer import Grounds, cited_text, grade_answer, grounding, missing_sources, unsupported_final_numbers
 from evals.evaluators.agent.chart import grade_chart, table_numbers, turn_values
 from evals.evaluators import alternates
 from evals.evaluators.agent.numbers import AlternateOf, combined_value, grade_numbers, stat_answer, stat_answers, turn_alternates
@@ -111,6 +111,10 @@ def grade_turn(expect: TurnExpect, record: dict, calc: dict[str, CalcItem], cell
     return {**tools, **state, **numbers, **step_record(record.get("calls") or []),
             "expected_table": expect.table_key, "alt_attempts": len(every) - len(calls),
             "value_alternates": found,
+            # T3-108: the gold relation (labels, None = not graded) and the understand step's own cost, for relation
+            # accuracy and split-vs-joint cost; neither is an error
+            "gold_relation": expect.labels.relation if expect.labels else None,
+            "classify_llm_calls": record.get("classify_llm_calls"), "classify_ms": record.get("classify_ms"),
             **chart, **answer, "errors": errors, "passed": not errors}
 
 
@@ -129,6 +133,7 @@ def grade_conversation(scenario: AgentScenario, records: list[dict], calc: dict[
     for i, turn in enumerate(scenario.turns):
         record = records[i] if i < len(records) else {"calls": [], "answer": "", "error": "turn not run"}
         grounds.add(grounding(turn.question, final_calls(record.get("calls") or [])))
+        grounds.add(cited_text(record.get("calls") or []))  # T3-119: source lines of set-aside attempts are text too
         own = turn_values(final_calls(record.get("calls") or []))
         latest = own if own is not None else latest
         expected = turn.expect.table_key

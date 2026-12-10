@@ -8,7 +8,7 @@ import {
 } from "@/lib/chat/reconnect";
 import { errorFrom, errorResponse, issuesText } from "@/lib/backend/errors";
 import {
-  ChatResult, ChatStreamRequest, ErrorEvent, Meta, NodeEvent, QUESTION_MAX, StatEvent, TokenEvent,
+  ChatResult, ChatStreamRequest, ErrorEvent, Meta, NodeEvent, QUESTION_MAX, ReadingEvent, StatEvent, TokenEvent,
 } from "@/lib/chat/schemas";
 import { demoResult } from "@/lib/chat/demo";
 import { parseSSE } from "@/lib/sse";
@@ -19,7 +19,7 @@ import { COPY } from "@/lib/copy";
 
 // Proxy to the FastAPI agent graph (POST /chat/stream), re-sent as the AI SDK UI message stream:
 //   meta -> data-meta (thread_id for the next turn, request_id) + data-notice when the guest conversation expired,
-//   each phase 2 search node -> data-node, stat -> data-stat, token -> data-draft,
+//   each phase 2 search node -> data-node, reading -> data-reading (one part each), stat -> data-stat, token -> data-draft,
 //   result -> data-result (zod-checked) + the final answer as a text part.
 // A retryable failure (dropped connection, 5xx, `error` with retryable true) reconnects once (data-reconnect);
 // after that the turn ends with data-failure and a stream error (api.md 2 error, 10장 제안 8). 422 is never retried.
@@ -99,6 +99,7 @@ async function answerOnce(
   let draft = "";
   let threadId: string | null = null;
   let requestId: string | null = null;
+  let readings = 0;
   try {
     for await (const { event, data } of parseSSE(res.body)) {
       const payload = JSON.parse(data);
@@ -112,6 +113,9 @@ async function answerOnce(
       } else if (event === "token") {
         draft += TokenEvent.parse(payload).delta;
         writer.write({ type: "data-draft", id: "draft", data: { text: draft } }); // same id: the part is updated
+      } else if (event === "reading") {
+        // a new part each time: a decomposed turn reads per sub-question, a retry reads another table
+        writer.write({ type: "data-reading", id: `reading-${reconnects}-${readings++}`, data: ReadingEvent.parse(payload) });
       } else if (event === "stat") {
         const stat = StatEvent.parse(payload);
         writer.write({ type: "data-stat", id: `stat-${stat.key}`, data: { key: stat.key, seconds: stat.seconds } });

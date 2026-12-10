@@ -101,6 +101,9 @@ export const ChatResult = z.looseObject({
   chart_note: z.string().nullish(),
   sub_results: z.array(SubResult).nullish(),
   key_fact_id: z.string().nullish(), // the fact the question asks for, picked by the backend's light judge (12/3 QA)
+  // the backend's review of the answer (graph/step_tools.py review): numbers = false when the numbers were not checked
+  // against the table (T3-109 S1b: the badge and the notice follow this one verdict)
+  review: z.looseObject({ numbers: z.boolean().nullish() }).nullish(),
 });
 export type ChatResult = z.infer<typeof ChatResult>;
 
@@ -155,4 +158,21 @@ export type NodeEvent = z.infer<typeof NodeEvent>;
 export const StatEvent = z.looseObject({ key: z.string(), seconds: z.number().nonnegative() });
 export type StatEvent = z.infer<typeof StatEvent>;
 export const TokenEvent = z.looseObject({ delta: z.string() });
+// `reading` (T3-105): right before phase 1 runs, the tables it reads (names from tables.csv) and what the rules read in
+// the question. Not the source: phase 1 may refuse and try another table (retry). A field of another shape is dropped
+// rather than failing the turn: this is only the waiting screen
+const ReadingTable = z.looseObject({
+  key: z.string(), survey_name: z.string().nullable().catch(null), table_name: z.string().nullable().catch(null),
+});
+export const ReadingEvent = z.looseObject({
+  tables: z.array(ReadingTable).catch([]),
+  years: z.array(z.number().int()).catch([]),
+  period_start: z.string().nullable().catch(null),
+  period_end: z.string().nullable().catch(null),
+  regions: z.array(z.string()).catch([]),
+  recent: z.boolean().catch(false),
+  dimensions: z.array(z.string()).catch([]),
+  retry: z.boolean().catch(false),
+});
+export type ReadingEvent = z.infer<typeof ReadingEvent>;
 export type TokenEvent = z.infer<typeof TokenEvent>;

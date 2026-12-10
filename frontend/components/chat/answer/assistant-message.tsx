@@ -41,7 +41,7 @@ export function AssistantMessage({ message, running, live = false, onAsk, thread
     if (p.type === "data-result") result = p.data;
     else if (p.type === "data-draft") draft = p.data.text;
     else if (p.type === "data-notice") notices.push(p.data.text);
-    else progressed ||= p.type === "data-node" || p.type === "data-stat";
+    else progressed ||= p.type === "data-node" || p.type === "data-reading" || p.type === "data-stat";
   }
   const requestId = requestIdOf(message);
   const ids = { requestId, threadId, turn };

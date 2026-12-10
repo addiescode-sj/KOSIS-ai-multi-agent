@@ -11,7 +11,7 @@ AgentState는 checkpointer가 thread_id별로 턴 사이에 이어 준다. 상�
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
@@ -28,6 +28,55 @@ from kosis_rag.schemas.io import SearchOutput, TableCandidate
 #   clarify  : 실전 1이 되물음 (예: "어느 지역 기준인가요?")
 #   failed   : 검색은 found인데 넘길 표가 하나도 없음 (실전 2 계약상 드묾)
 Outcome = Literal["answered", "refused", "clarify", "failed"]
+TOPIC_MAX = 5  # T3-108: topic_questions에 남기는 질문 수(판단 프롬프트 길이 제한)
+
+
+def topic_of(state: dict) -> list[str]:
+    """이번 주제의 질문들. T3-108 전 대화(키 없음)는 직전 확정 질문 하나로 본다."""
+    if state.get("topic_questions"):
+        return list(state["topic_questions"])
+    return [state["active_question"]] if state.get("active_question") else []
+
+
+def remember_topic(state: dict, update: dict) -> dict:
+    """finalize의 결과(update)에 topic_questions 갱신을 더한다(T3-108 2-1 표 + 재검토 2 7번).
+    즉답(template)·되묻기(outcome clarify)·차트만 턴은 바꾸지 않는다. 이어 묻기는 원문을 더하고, 새 질문은 [원문]으로 비운다.
+    되묻기 답을 합친 턴은 원문(답 조각) 대신 합친 문장을 새 주제의 첫 질문으로 둔다."""
+    if state.get("intent") == "template" or update.get("outcome") == "clarify" or state.get("chart_only"):
+        return update
+    entry = state.get("topic_entry") or state.get("question") or ""  # T3-114: 지역 되묻기 답("네")은 고친 질문으로
+    if state.get("rewritten") and str(state.get("rewrite_source") or "").startswith("원래 질문"):
+        entry = state.get("resolved_question") or entry
+    if not entry:
+        return update
+    topic = [*topic_of(state), entry] if state.get("relation") == "follow_up" else [entry]
+    return {**update, "topic_questions": topic[-TOPIC_MAX:]}
+
+
+class SubFound(TypedDict, total=False):
+    """T3-126: 하위 질문 검색 워커(sub_search)가 부모 state에 올리는 투영. SearchOutput 전체(Document 목록)는 싣지 않는다(P7)."""
+    index: int  # 하위 질문 순서
+    ref: str  # 턴 안 메모리 보관함 키 (SearchOutput·예외는 checkpoint에 싣지 않고 여기로)
+    failed: bool  # 검색이 예외로 끝남
+    route: str
+    refusal_reason: str | None
+    refusal_text: str | None
+    key: str | None  # 실전 1에 넘길 첫 표 (route found일 때)
+    together: list[str]  # 2차 리랭커가 함께 읽을 표 (T3-102)
+    degraded: bool
+
+
+class SubDone(TypedDict):
+    """T3-126: 하위 질문 계산 워커(sub_answer)가 부모 state에 올리는 결과. StatOutput·예외는 보관함으로."""
+    index: int
+    ref: str
+    result: dict  # sub_results 항목
+    tried: list[dict]  # 이 하위 질문의 attempts
+
+
+def add_or_reset(old: list | None, new: list | None) -> list | None:
+    """T3-126 리듀서: 워커들이 같은 슈퍼스텝에 쓴 목록을 잇는다. None이면 비운다(턴 시작)."""
+    return None if new is None else [*(old or []), *new]
 
 
 class AgentState(MessagesState):
@@ -40,6 +89,16 @@ class AgentState(MessagesState):
     # T3-101: 직전 답이 표가 다른 하위 질문 둘 이상(multi)이었나. 그러면 active_question은 원 질문 전체이고,
     # 이어 묻기는 직전 표(마지막 하위 질문의 표)를 바로 쓰지 않는다. 예전 대화에는 키가 없으므로 get(..., False)로 읽는다
     active_multi: bool
+    # T3-123: 직전 multi 턴이 답한 하위 질문들 [{"question", "table_key"}] (하위 질문 순서). 다음 턴 이어 묻기가 그 하위 질문의
+    # 지표를 이으면 검색 없이 그 표로 답한다. multi로 답하지 않은 턴은 None. 예전 대화에는 키가 없으므로 get으로 읽는다
+    active_subs: list[dict] | None
+    # T3-110: 직전 답의 핵심 값이 가리킨 시도 하나(parquet 셀 라벨). 다음 턴의 "거기"를 이 시도로 읽는다. 없으면 None
+    active_place: str | None
+    placed: bool  # T3-110: 이번 턴 "거기"를 직전 답의 시도로 바꾼 독립 문장으로 읽음 (재작성 단계가 그 문장을 쓴다)
+    # T3-108: 이번 주제의 사용자 원문 질문들(오래된 순, 최대 TOPIC_MAX개). 새 질문이면 [이번 질문]으로 비우고, 이어 묻기면 더한다.
+    # 즉답·되묻기·차트만 턴은 바꾸지 않는다(finalize). joint 모드(AGENT_UNDERSTAND=joint)의 understand 판단이 읽는다.
+    # 예전 대화에는 키가 없으므로 topic_of(state)로 읽는다
+    topic_questions: list[str]
     search: SearchOutput | None  # 마지막 검색 결과. 지시어로 표를 다시 쓴 턴에는 직전 턴 것이 그대로 남는다
     # 이번 턴 상태
     question: str  # 이번 턴 사용자 질문 (원문)
@@ -48,6 +107,7 @@ class AgentState(MessagesState):
     chart_requested: bool  # 사용자가 이번 턴에 차트를 요청함 → make_chart 툴을 부른다 (T3-27)
     chart_type: str | None  # 요청한 종류 bar | line | pie | stacked (없으면 실전 1이 고른 종류)
     chart_only: bool  # 숫자는 그대로 두고 직전 답을 차트로만 다시 그림
+    relation: str  # T3-108: 이번 턴이 이전 질문들을 잇는가 new | follow_up | chart_only (step_tools.relation_of, 코드 판정)
     chart_note: str | None  # 요청한 종류로 못 그렸거나 차트 데이터가 없을 때의 안내
     reused_table: bool  # True면 이번 턴은 검색을 건너뛰고 active_table로 답함
     carried_over: bool  # 이월 턴(질문을 다시 써서 직전 표에 물음). 직전 표가 못 답하면 다시 쓴 문장으로 검색한다
@@ -62,10 +122,16 @@ class AgentState(MessagesState):
     sub_questions: list[str]  # 하위 질문 (둘 이상일 때만, 아니면 [])
     combine_op: str | None  # 하위 답 두 개를 합칠 계산 diff | sum | ratio
     split_by: str | None  # 누가 나눴나 rule | llm
+    sub_tables: list[str | None] | None  # T3-123: 하위 질문마다 직전 multi에서 이어받은 표(검색 건너뜀), 없으면 None(검색)
+    sub_found: Annotated[list[SubFound] | None, add_or_reset]  # T3-126: 검색 워커 결과 (Send 분기마다 하나)
+    sub_done: Annotated[list[SubDone] | None, add_or_reset]  # T3-126: 계산 워커 결과
     sub_results: list[dict] | None  # 하위 질문마다 {"question", "table_key", "outcome", "reason", "text", "answer"}
     combined: dict | None  # combine_values 툴 결과 {"op", "value", "unit", "inputs", "reason"}
     # ReAct 단계 판단 (T3-03, graph/react.py)
     pending_clarify: str | None  # 대화 상태: 이해 단계가 되물은 원 질문. 다음 턴 답과 합쳐 재작성한 뒤 비운다
+    clarify_question: str | None  # T3-114: 되물을 원 질문이 이번 원문과 다를 때(지역 되묻기 답으로 고친 문장이 또 되묻기)
+    topic_entry: str | None  # T3-114: 이번 턴을 주제 질문으로 남길 문장이 원문과 다를 때(지역 되묻기 답으로 고친 질문)
+    region_clarify: dict | None  # T3-114 대화 상태: 지역 오타로 되물었으면 {"unclear", "guess", "question"}. 다음 턴 답에 쓰고 비운다
     intent: str  # 이해 단계 Action: template | clarify | rewrite | search
     template: str | None  # 템플릿 즉시 답변 종류 greeting | not_statistics
     missing: list[str]  # 되묻기에서 빠졌다고 본 슬롯 (지표·지역·기간)
@@ -77,12 +143,11 @@ class AgentState(MessagesState):
     review: dict | None  # 검수 결과 {"source", "chart", "numbers_verified"}
     answer_text: str | None  # 검수 뒤 답 문장 (출처 줄이 없으면 코드가 붙인 것)
     search_question: str | None  # candidates가 후보를 찾은 문장 = search_tables 툴 인자 (T3-60)
-    # T3-72 검색용 · 계산용 문장 (graph/queries.py). 다음 턴으로 넘기지 않는다(active_question은 resolved_question 그대로)
+    # T3-72 검색용 문장 (graph/queries.py, T3-113: 계산용 문장은 없앴다). 다음 턴으로 넘기지 않는다(active_question은 resolved_question 그대로)
     queries_done: bool  # 이번 턴에 rewrite_queries 툴을 이미 불렀는가 (턴당 1회)
-    search_query: str | None  # 검사를 통과한 검색용 문장. None이면 검색은 지금 문장(원문 · 이월 문장)을 쓴다
-    calc_question: str | None  # 검사를 통과한 계산용 문장. None이면 실전 1에 resolved_question을 넘긴다
+    search_query: str | None  # 검색용 문장(검사에 걸려도 씀, form만 버림). None이면 검색은 지금 문장(원문 · 이월 문장)을 쓴다
     key_fact_id: str | None  # 12/3 QA: 화면의 핵심 수치로 보일 fact id(pick_key_fact). None이면 프런트가 첫 숫자를 보인다
-    search_parts: list[str] | None  # T3-73: 검사를 통과한 지표별 검색 문장(2~3개). None이면 한 번만 검색한다
+    search_parts: list[str] | None  # T3-73: 지표별 검색 문장(2~3개, T3-113: 검사에 걸려도 씀). None이면 한 번만 검색한다
     operand_keys: list[str] | None  # T3-100: 지표(피연산자)마다 고른 표 2~3개(composite일 때만). 실전 1 다중 표 경로에 함께 넘긴다
     route: str | None  # T3-102 표 계획: single | multi_table | decompose (계획을 거치지 않은 턴은 None = single)
     plan_keys: list[str] | None  # T3-102: multi_table일 때 표 계획이 1차 리랭커 상위 후보에서 고른 표 2~3개
@@ -165,7 +230,6 @@ class ChatResult(BaseModel):
     trace: list[dict] = Field(default_factory=list)  # T3-03 단계별 Thought·Action
     review: dict | None = None  # T3-03 검수 결과
     search_question: str | None = None  # T3-72: 표 검색에 쓴 문장 (재작성했으면 검색용 문장)
-    calc_question: str | None = None  # T3-72: 실전 1에 넘긴 계산용 문장 (대체하지 않았으면 None)
     key_fact_id: str | None = None  # 12/3 QA: 핵심 수치로 보일 stat_answer fact id (8B 판단). None이면 첫 인용 숫자
     # 이 질문의 요청 ID = OTel trace ID = meta.trace_id (T3-51, docs/service/api.md 2). 피드백을 이 값으로 보낸다.
     # 그래프가 아니라 요청 처리기(backend/app/main.py)가 채운다. 그래프만 돌린 평가에서는 None.
@@ -189,7 +253,7 @@ def chat_result(state: dict) -> ChatResult:
             "attempted_keys": [a["key"] for a in state.get("attempts") or []],
             "reused_table": bool(state.get("reused_table")), "degraded": bool(state.get("degraded")),
             "resolved_question": state.get("resolved_question"), "interpreted_by": state.get("interpreted_by"),
-            "search_question": state.get("search_question"), "calc_question": state.get("calc_question"),
+            "search_question": state.get("search_question"),
             "key_fact_id": state.get("key_fact_id"),
             "chart_type": state.get("chart_type"), "chart_note": state.get("chart_note"),
             "sub_results": state.get("sub_results"), "combined": state.get("combined")}

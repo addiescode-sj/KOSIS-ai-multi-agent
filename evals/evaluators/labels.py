@@ -100,7 +100,8 @@ def state_labels(state: dict, question: str, had_table: bool) -> TurnLabels:
         outcome=outcome if outcome in ("answered", "refused", "clarify") else None,
         refusal_reasons=[reason] if outcome == "refused" and reason else None,
         default_applied=bool(getattr(answer, "default_applied", None)) if answer is not None else None,
-        qtype=qtype, formula=formulas(facts), chart_request=state.get("chart_type"))
+        qtype=qtype, formula=formulas(facts), chart_request=state.get("chart_type"),
+        relation=state.get("relation") if state.get("relation") in ("new", "follow_up", "chart_only") else None)
     return with_route(labels)
 
 
@@ -199,7 +200,7 @@ def rule_labels(turns: list, parse: Callable, resources_of: Callable[[str], obje
 
 
 # ---------------------------------------------------------------- grading
-CATEGORICAL = ("failure_type", "route", "reading", "op", "outcome", "judge_rule", "qtype", "chart_request")
+CATEGORICAL = ("failure_type", "route", "reading", "op", "outcome", "judge_rule", "qtype", "chart_request", "relation")
 
 
 def same_slots(gold: str, pred: str | None, parse: Callable | None) -> bool:

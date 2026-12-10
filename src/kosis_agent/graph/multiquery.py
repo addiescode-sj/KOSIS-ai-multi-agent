@@ -8,8 +8,8 @@
    나누지 않는다(같은 표 비교는 실전 1 compare가 답함).
 2. 각 조각을 약한 구분자("와·과·랑·이랑·하고·및", 받침 규칙은 3)로 한 번 더 자르되, **잘린 조각마다 실전 2가 지표 낱말(measures)을 읽고
    그 지표가 서로 다를 때만** 나눈다. "서울과 부산 조사망률"은 지표가 하나라 나누지 않는다.
-3. 하위 질문에 없는 공통 조건(기간·시도·성별·추계 조건)을 원문 어디에서든 가져와 코드가 앞에 붙인다(조건 공유, T3-100:
-   예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙였다). 약한 구분자는 조사 받침 규칙으로 가리고("나이랑" = "나이"+"랑"),
+3. 하위 질문에 없는 공통 조건(기간·시도·성별·추계 조건)을 가까운 조각부터 찾아 코드가 앞에 붙인다(조건 공유, T3-100).
+   자기 기간이 있는 완결 질문은 기간 없는 반쪽 조각에서만 빌린다(T3-119: 다른 완결 질문의 지역·성별이 붙던 문제). 약한 구분자는 조사 받침 규칙으로 가리고("나이랑" = "나이"+"랑"),
    연도 목록("2025년, 2035년")의 쉼표에서는 자르지 않는다.
 4. 계산 요청: 끝에 붙은 "둘의 차이는?"·"둘을 더하면?" 같은 말(지표 낱말 없음, 두 값을 가리키는 말 있음)이나 약한 구분자로 자른 마지막 조각의 계산어는
    op(diff | sum | ratio)가 된다. 완전한 하위 질문 안의 "차이"는 그 질문의 것이라 op로 보지 않는다.
@@ -141,27 +141,54 @@ def _period_of(text: str) -> str | None:
     return " ".join(w for _, _, w in sorted(taken)) or None
 
 
-def _share(piece: str, question: str, parse: Callable[[str], ParsedQuery]) -> str:
-    """하위 질문에 없는 공통 조건을 원문에서 가져와 앞에 붙인다(T3-100).
+def _has_period(text: str, parsed: ParsedQuery) -> bool:
+    return bool(parsed.period_start or parsed.period_end or RELATIVE.search(text))
 
-    예전에는 첫 조각의 명시 연도·시도만 짧은 조각에 붙여서, 뒤에 오는 조건("…2045년에 각각 전망")이나 상대 시점·성별
-    ("작년 서울 여자 기준 …나이랑 …나이")을 잃었다. 이제 종류마다 하위 질문에 없을 때만 원문의 것을 붙인다:
-    기간(연도 목록·연도·상대 시점) · 시도 · 성별 · 추계 조건. 하위 질문에 이미 있는 종류는 그 질문의 뜻이라 두지 않는다."""
+
+def _regions_in(text: str) -> list[str]:
+    """text에 나온 시도 이름(전국 제외), 원문 순서. 긴 이름부터 잡아 "서울특별시" 안의 "서울"은 다시 잡지 않는다."""
+    taken: list[tuple[int, int]] = []
+    for alias in REGION_ALIASES:
+        at = text.find(alias)
+        if alias != "전국" and at >= 0 and not any(s <= at < e for s, e in taken):
+            taken.append((at, at + len(alias)))
+    return [text[s:e] for s, e in sorted(taken)]
+
+
+# 시도를 따로 정하지 않는 말: 전국 값이거나 모든 시도를 훑는 질문("가장 낮은 시도는?", "어디가 높아?")이라 남의 시도를 붙이면 뜻이 바뀐다
+ALL_REGIONS = re.compile(r"전국|시도|시·도|지역별|어디|어느\s*지역|시군구")
+
+
+def _share(piece: str, source: str | list[str], parse: Callable[[str], ParsedQuery]) -> str:
+    """하위 질문에 없는 공통 조건을 다른 조각에서 가져와 앞에 붙인다(T3-100, T3-119).
+
+    종류마다 하위 질문에 없을 때만 붙인다: 기간(연도 목록·연도·상대 시점) · 시도 · 성별 · 추계 조건.
+    source = 빌려 올 글. 문자열 하나(원문)이거나 가까운 조각부터 놓은 목록이며, 종류마다 처음 그 종류가 있는 글에서 가져온다.
+
+    T3-119: 자기 기간이 있는 하위 질문은 따로 답할 수 있는 완결 질문이다. 이런 질문은 기간이 없는 조각(같은 질문의 반쪽,
+    "대구광역시의 1인 가구 수, … 2045년에 각각 전망")에서만 빌리고, 자기 기간이 있는 다른 질문의 조건은 붙이지 않는다.
+    예전에는 원문 어디에서든 가져와 "2023년 제주도 1인 가구는? 그리고 2025년 전국 혼인 건수…"의 뒤 질문에 "제주도"가 붙었다.
+    "전국"이나 전체 지역을 묻는 말("시도", "어디")이 있으면 시도는 붙이지 않는다."""
     mine = parse(piece)
+    sources = [source] if isinstance(source, str) else list(source)
+    if _has_period(piece, mine):
+        sources = [s for s in sources if not _has_period(s, parse(s))]
     prefix: list[str] = []
-    if not (mine.period_start or mine.period_end or RELATIVE.search(piece)) and (period := _period_of(question)):
+    if not _has_period(piece, mine) and (period := next((p for s in sources if (p := _period_of(s))), None)):
         prefix.append(period)
-    if not mine.regions:
-        taken: list[tuple[int, int]] = []
-        for alias in REGION_ALIASES:  # 긴 이름부터: "서울특별시"를 잡으면 그 안의 "서울"은 다시 잡지 않는다
-            at = question.find(alias)
-            if alias != "전국" and at >= 0 and not any(s <= at < e for s, e in taken):
-                taken.append((at, at + len(alias)))
-        prefix.extend(question[s:e] for s, e in sorted(taken))
+    if not mine.regions and not ALL_REGIONS.search(piece):
+        prefix.extend(next((r for s in sources if (r := _regions_in(s))), []))
     if not SEX.search(piece):
-        prefix.extend(dict.fromkeys(SEX.findall(question)))
-    prefix.extend(w for w in dict.fromkeys(SCENARIO.findall(question)) if w not in piece)
+        prefix.extend(next((list(dict.fromkeys(f)) for s in sources if (f := SEX.findall(s))), []))
+    scenario = next((list(dict.fromkeys(f)) for s in sources if (f := SCENARIO.findall(s))), [])
+    prefix.extend(w for w in scenario if w not in piece)
     return " ".join([*prefix, piece]) if prefix else piece
+
+
+def _nearest(items: list[str], i: int) -> list[str]:
+    """i번째를 뺀 나머지를 가까운 순서로(앞 조각 먼저): i-1, i+1, i-2, i+2, …"""
+    order = sorted((j for j in range(len(items)) if j != i), key=lambda j: (abs(j - i), j > i))
+    return [items[j] for j in order]
 
 
 def _unsure(question: str, parse: Callable[[str], ParsedQuery]) -> bool:
@@ -214,42 +241,110 @@ def split_by_rules(question: str, parse: Callable[[str], ParsedQuery]) -> Split:
         subs.extend((p, len(parts) > 1) for p in parts)
     if len(subs) < 2:
         return Split(sub_questions=[question], deferred=_unsure(question, parse))
-    out = [_share(s, question, parse) for s, _ in subs]
+    texts = [s for s, _ in subs]
+    out = [_share(t, _nearest(texts, i), parse) for i, t in enumerate(texts)]
     return Split(sub_questions=out, op=op if len(out) == 2 else None, by="rule")
 
 
 # ---------------------------------------------------------------- LLM 분해 (판단 보류 턴만)
 class LLMSplit(BaseModel):
     sub_questions: list[str] = Field(description="원문을 표 하나로 답할 수 있는 질문들로 나눈 것. 나눌 필요가 없으면 원문 하나.")
+    # T3-125: 하위 질문마다 (같은 길이, 비거나 짧으면 False·null로 본다)
+    out_of_scope: list[bool] = Field(default_factory=list, description="통계로 답할 수 없는 조각(날씨·주가·맛집 등)이면 true")
+    depends_on: list[int | None] = Field(default_factory=list,
+                                         description="이 질문의 시도·대상이 앞 하위 질문의 답으로 정해지면 그 번호(0부터), 아니면 null")
 
 
 SplitReader = Callable[[str], LLMSplit]  # 질문 -> LLMSplit
 # LLM이 하위 질문 끝에 붙여도 되는 묻는 말("…는 얼마인가요?", "몇 개야?"). 지표·조건 낱말이 아니라서 허용한다
 # (2026-11-10 gpt-4o-mini 실측: "주민등록세대수와 인구밀도를 같이 알려줘" → "…세대수는 몇 개인가요?")
 QUESTION_ENDING = re.compile(r"(?:몇|얼마|개|명|건|가구)?(?:인가요|이에요|예요|이야|야|입니까|나요|돼|요)?")
+# T3-125: 앞 하위 질문의 답을 가리키는 낱말(의존 하위 질문에만 허용)과, 의존을 인정하는 원문의 순위 말
+REFERENCE = re.compile(r"(?:그|해당|그곳|거기|시도|곳|지역|어디|어느)(?:의|에|에서|는|은|가|이|야)?")
+RANK = re.compile(r"가장|제일|최대|최소|최고|최저|\d+\s*위|많은\s*곳|적은\s*곳")
 
-SPLIT_EXAMPLES = [  # 빌더·검증 세트와 다른 표현으로 쓴다(외우지 않게)
+SPLIT_EXAMPLES = [  # 빌더·검증 세트와 다른 표현으로 쓴다(외우지 않게, T3-125 리뷰 5: 골든 지표와도 겹치지 않게)
     ("2022년 대전 사망자는 몇 명이고 혼인은 몇 건이야?",
      {"sub_questions": ["2022년 대전 사망자는 몇 명이야?", "2022년 대전 혼인은 몇 건이야?"]}),
     ("2021년 광주와 울산의 출생아 수 비교해줘", {"sub_questions": ["2021년 광주와 울산의 출생아 수 비교해줘"]}),
+    ("2019년 강원 주택 수와 사업체 수의 차이는?",
+     {"sub_questions": ["2019년 강원 주택 수", "2019년 강원 사업체 수"]}),
+    ("2020년 혼인 건수가 가장 많은 시도의 이혼 건수는?",
+     {"sub_questions": ["2020년 혼인 건수가 가장 많은 시도", "2020년 그 시도의 이혼 건수"], "depends_on": [None, 0]}),
+    ("2018년 전남 사업체 수랑 오늘 주식 시세 알려줘",
+     {"sub_questions": ["2018년 전남 사업체 수", "오늘 주식 시세"], "out_of_scope": [False, True]}),
 ]
 
 
+def _flags(values: list, n: int, empty) -> list:
+    return [*values[:n], *[empty] * (n - len(values[:n]))]
+
+
 def verify_split(split: LLMSplit, question: str, parse: Callable[[str], ParsedQuery]) -> bool:
-    """LLM 하위 질문이 원문만으로 만들어졌는가: 둘 이상, 서로 다름, 숫자·시도·한글 낱말이 모두 원문에 있음."""
+    """LLM 하위 질문이 원문만으로 만들어졌는가: 둘 이상, 서로 다름, 숫자·시도가 모두 원문에 있음, 한글 낱말도 원문에 있음.
+
+    T3-125 예외 둘(코드가 따로 검사):
+    - 범위 밖 조각(out_of_scope): 원문 낱말 검사를 하지 않는 대신 실전 2가 지표 낱말을 하나도 못 읽어야 한다
+      (라벨만 붙여 통계 질문이 검사 없이 검색으로 가는 것을 막음).
+    - 의존 조각(depends_on): 앞 번호만 가리키고, 원문에 순위 말(가장·제일·1위 …)이 있고, 새 낱말은 지시 낱말(그·해당·시도·곳 …)뿐."""
     subs = [s.strip() for s in split.sub_questions if s.strip()]
     if len(subs) < 2 or len(set(subs)) != len(subs):
         return False
     regions, numbers = set(parse(question).regions), _numbers(question)
-    for sub in subs:
-        if not set(parse(sub).regions) <= regions or not _numbers(sub) <= numbers:
+    outside, depends = _flags(split.out_of_scope, len(subs), False), _flags(split.depends_on, len(subs), None)
+    for i, sub in enumerate(subs):
+        parsed = parse(sub)
+        if not set(parsed.regions) <= regions or not _numbers(sub) <= numbers:
+            return False
+        if outside[i]:
+            if parsed.measures:
+                return False
+            continue
+        if depends[i] is not None and not (0 <= depends[i] < i and RANK.search(question)):
             return False
         text = sub
         for alias in REGION_ALIASES:
             text = text.replace(alias, " ")
-        if any(not QUESTION_ENDING.fullmatch(w) for w in _new_words(text, question)):
+        for word in _new_words(text, question):
+            if QUESTION_ENDING.fullmatch(word) or (depends[i] is not None and REFERENCE.fullmatch(word)):
+                continue
             return False
     return True
+
+
+def structure(got: LLMSplit, question: str, parse: Callable[[str], ParsedQuery]) -> tuple[list[str], Op | None, list[int | None]] | None:
+    """LLM 분해 → (하위 질문, op, depends_on). 검사를 통과하지 못하면 None (T3-125).
+
+    op는 LLM이 정하지 않는다(숫자 원칙, 리뷰 4). 규칙 분해와 같은 함수로 코드가 정한다:
+    - 계산만 묻는 조각("둘의 차이는?", 또는 셋 이상으로 나눈 것 중 계산어가 있는 조각)은 하위 질문에서 빼고 op로
+    - 하위 질문 끝에 붙은 계산어("…를 더하면")는 지우고 op로
+    - LLM이 원문의 계산어를 하위 질문에서 뺐으면("A가 B의 몇 배야?" → "A는?", "B는?") 원문의 계산어로
+    op는 하위 질문이 둘일 때만(combine_values 계약)."""
+    subs = [s.strip() for s in got.sub_questions if s.strip()]
+    outside, depends = _flags(got.out_of_scope, len(subs), False), _flags(got.depends_on, len(subs), None)
+    op: Op | None = None
+    keep = []
+    for i, sub in enumerate(subs):
+        parsed = parse(sub)
+        if (found := _op_of(sub)) and not outside[i] and (len(subs) > 2 or (_bare(parsed) and BOTH.search(sub))):
+            op = op or found  # 계산만 묻는 조각(셋 이상으로 나눈 끝의 "A와 B의 차이는?"도 계산 조각)
+            continue
+        if not outside[i] and (found := _op_of(sub)) and parsed.measures:
+            op, sub = op or found, _strip_op(sub) or sub
+        keep.append(i)
+        subs[i] = sub
+    subs, outside, depends = [subs[i] for i in keep], [outside[i] for i in keep], [depends[i] for i in keep]
+    index = {old: new for new, old in enumerate(keep)}
+    depends = [index.get(d) if d is not None else None for d in depends]
+    if op is None and (found := _op_of(question)) and not any(_op_of(s) for s in subs):
+        op = found
+    cleaned = LLMSplit(sub_questions=subs, out_of_scope=outside, depends_on=depends)
+    if not verify_split(cleaned, question, parse):
+        return None
+    measures = [frozenset(parse(sub).measures) for sub, out in zip(subs, outside) if not out]
+    if len(measures) >= 2 and len(set(measures)) == 1 and all(measures) and not any(d is not None for d in depends):
+        return None  # 모두 같은 지표 = 한 표 안의 비교("2020년과 2024년 출생아 수 차이"). 규칙 _weak_split과 같은 원칙
+    return subs, (op if len(subs) == 2 else None), depends
 
 
 def make_llm_splitter(chat_model) -> SplitReader:
@@ -258,7 +353,12 @@ def make_llm_splitter(chat_model) -> SplitReader:
     system = ("너는 국가통계 챗봇의 질문 분해기다. 한 질문에 서로 다른 통계 지표를 묻는 질문이 여러 개 섞여 있으면, 지표마다 "
               "따로 물을 수 있는 질문으로 나눈다. 같은 지표를 여러 지역·기간으로 비교하는 질문은 나누지 않는다. "
               "원문에 있는 낱말과 숫자만 쓰고, 공유하는 연도·지역은 각 질문에 그대로 옮겨 적는다. "
-              f"다른 말 없이 JSON 객체 한 줄로만 답하라. 키: sub_questions (문자열 목록)\n\n예시:\n{examples}")
+              "두 값을 더하거나 빼거나 나누라는 말(차이·합·몇 배)은 하위 질문에 넣지 말고 값을 묻는 질문만 남긴다. "
+              "통계로 답할 수 없는 조각(날씨·주가·추천 등)도 따로 나누고 out_of_scope에 true로 적는다. "
+              "뒤 질문의 시도·대상이 앞 질문의 답(가장 많은 시도 등)으로 정해지면, 앞 질문은 그 순위를 묻는 질문으로 두고 "
+              "뒤 질문은 '그 시도' 같은 말로 가리키며 depends_on에 앞 질문 번호(0부터)를 적는다. "
+              "다른 말 없이 JSON 객체 한 줄로만 답하라. 키: sub_questions (문자열 목록), out_of_scope (불리언 목록, 생략 가능), "
+              f"depends_on (번호 또는 null 목록, 생략 가능)\n\n예시:\n{examples}")
 
     def read(question: str) -> LLMSplit:
         reply = str(chat_model.invoke([("system", system), ("human", f"질문: {question}")]).content)
@@ -272,7 +372,9 @@ def make_llm_splitter(chat_model) -> SplitReader:
 
 
 def split_question(question: str, parse: Callable[[str], ParsedQuery], splitter: SplitReader | None = None) -> Split:
-    """규칙 → (판단 보류이고 splitter가 있으면) LLM 한 번 → 검증. 실패하면 나누지 않는다."""
+    """규칙 → (판단 보류이고 splitter가 있으면) LLM 한 번 → 검사(structure). 실패하면 나누지 않는다.
+
+    T3-125: 앞 답에 의존하는 분해는 나누지 않음으로 되돌린다(multi 노드는 하위 질문을 병렬로 돌려 의존을 실행하지 못함)."""
     split = split_by_rules(question, parse)
     if not split.deferred or splitter is None:
         return split
@@ -280,6 +382,7 @@ def split_question(question: str, parse: Callable[[str], ParsedQuery], splitter:
         got = splitter(question)
     except Exception:  # noqa: BLE001 - LLM 장애면 나누지 않는다(지금 동작)
         return split
-    if not verify_split(got, question, parse):
+    done = structure(got, question, parse)
+    if done is None or any(d is not None for d in done[2]):
         return split
-    return Split(sub_questions=[s.strip() for s in got.sub_questions if s.strip()], by="llm")
+    return Split(sub_questions=done[0], op=done[1], by="llm")

@@ -13,7 +13,10 @@ NAMES = ("KOSIS_WORKSPACE", "DATABASE_URL", "VECTOR_COLLECTION", "TEXT_FORMAT", 
          "STAGE2_MODEL", "STAGE2_BASE_URL", "STAGE2_API_KEY", "STAGE2_MAX_TOKENS", "COND_SCOPE",
          "STAGE2_PROMPT", "BM25_WEIGHT", "STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL",
          "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE")
+         "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE", "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE", "STAT_REGION_SHORT", "STAT_PERIOD_CAP",
+         "STAT_RANK_N", "STAT_ANSWER_PICK", "AGENT_REGION_CHECK", "AGENT_CALC_CHECK",
+         "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX",  # T3-120
+         "STAT_CHECK_CLAIMS", "STAT_RATIO_DIR", "STAT_RATE_GATE")  # T3-128, T3-129, T3-130
 
 
 @pytest.fixture
@@ -68,6 +71,31 @@ def test_phase1_mock_needs_no_key(env):
     llm = config.stat_llm()
     assert llm.provider == "mock" and llm.api_key is None and llm.require_key() is None
     assert llm.model == "HCX-DASH-002"  # as the mock baseline run recorded it
+
+
+def test_phase1_light_writes_the_sentence_on_the_light_qwen_with_thinking_off(env):
+    """T3-115: STAT_PROVIDER=light = the light Qwen (AGENT_*) for the answer sentence, thinking off on every request;
+    planning must keep its own model (STAT_PLAN_MODEL), so light without it is an error."""
+    from kosis_agent.services.openai_stat import LIGHT_PROVIDER, OpenAILightClient
+
+    for name in ("AGENT_MODEL", "AGENT_BASE_URL", "AGENT_API_KEY"):
+        env.delenv(name, raising=False)
+    env.setenv("STAT_PROVIDER", "light")
+    with pytest.raises(ValueError, match="AGENT_MODEL"):
+        config.stat_llm()
+    env.setenv("AGENT_MODEL", "qwen3-8b")
+    env.setenv("AGENT_BASE_URL", "http://10.0.0.9:8004/v1")
+    with pytest.raises(ValueError, match="STAT_PLAN_MODEL"):
+        config.stat_llm()
+    env.setenv("STAT_PLAN_MODEL", "stage2")
+    env.setenv("STAGE2_API_KEY", "vllm-key")
+    env.setenv("STAT_MODEL", "HCX-DASH-002")  # 12/7 review: an HCX model name left set must not reach the Qwen server
+    llm = config.stat_llm()
+    assert (llm.provider, llm.model, llm.base_url) == (LIGHT_PROVIDER, "qwen3-8b", "http://10.0.0.9:8004/v1")
+    assert llm.api_key.get_secret_value() == "vllm-key"  # no AGENT_API_KEY: the same vLLM key
+    client = OpenAILightClient(llm)
+    thinking = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    assert client.extra == thinking and client.limited(200).extra == thinking
 
 
 def test_multiturn_reader_and_judge_default_to_the_27b(env, monkeypatch):
@@ -183,6 +211,59 @@ def test_agent_rewrite_defaults_off_and_reads_the_mode(env):
         config.agent_rewrite()
 
 
+def test_agent_rewrite_calc_runs_off_with_a_warning(env):
+    """T3-113: the calculation sentence is gone; AGENT_REWRITE=calc runs off and says so."""
+    env.setenv("AGENT_REWRITE", "calc")
+    with pytest.warns(UserWarning, match="T3-113"):
+        assert config.agent_rewrite() == "off"
+
+
+def test_agent_understand_defaults_split_and_warns_when_joint_cannot_run(env):
+    """T3-108: AGENT_UNDERSTAND split | joint. joint without the step judge or INTERPRETER=llm runs split (a warning)."""
+    env.delenv("AGENT_UNDERSTAND", raising=False)
+    assert config.agent_understand() == "split"
+    env.setenv("AGENT_UNDERSTAND", "Joint")
+    env.setenv("AGENT_STEPS", "b")
+    env.setenv("INTERPRETER", "llm")
+    assert config.agent_understand() == "joint"
+    env.setenv("INTERPRETER", "rules")
+    with pytest.warns(UserWarning):
+        assert config.agent_understand() == "joint"
+    env.setenv("AGENT_UNDERSTAND", "both")
+    with pytest.raises(ValueError):
+        config.agent_understand()
+
+
+def test_answer_check_switches_default_off(env):
+    """T3-109: AGENT_REGION_CHECK off | on, AGENT_CALC_CHECK off | on (= count, streak) | a comma list of kinds."""
+    assert config.agent_region_check() is False and config.agent_calc_check() == ()
+    env.setenv("AGENT_REGION_CHECK", "ON")
+    env.setenv("AGENT_CALC_CHECK", "on")
+    assert config.agent_region_check() is True and config.agent_calc_check() == ("count", "streak")
+    env.setenv("AGENT_CALC_CHECK", "count, ratio")
+    assert config.agent_calc_check() == ("count", "ratio")
+    env.setenv("AGENT_CALC_CHECK", "count,median")
+    with pytest.raises(ValueError):
+        config.agent_calc_check()
+    env.setenv("AGENT_REGION_CHECK", "yes")
+    with pytest.raises(ValueError):
+        config.agent_region_check()
+
+
+def test_stat_rank_n_is_passed_only_when_on(env):
+    """T3-109 S2b: STAT_RANK_N unset or off adds nothing (a phase 1 pin without PlanPolicy.rank_n still loads); on
+    reaches PlanPolicy.rank_n once phase 1 has it (plans/T3-109-phase1.patch)."""
+    from kosis_chat.schemas.resources import PlanPolicy
+
+    assert config.stat_policy() is None
+    env.setenv("STAT_RANK_N", "off")
+    assert config.stat_policy() is None
+    env.setenv("STAT_RANK_N", "on")
+    if "rank_n" not in PlanPolicy.model_fields:
+        pytest.skip("phase 1 pin without the T3-109 patch")
+    assert config.stat_policy().rank_n == "on"
+
+
 def test_stat_today_is_a_date_today_or_nothing(env):
     """T3-82: STAT_TODAY unset or empty = None (phase 1 is called as before); a date; the day it is read."""
     from datetime import date
@@ -214,12 +295,24 @@ def test_stat_today_is_a_date_today_or_nothing(env):
     ("STAT_ASK_KIND", "ask_kind", "label"), ("STAT_ASK_KIND", "ask_kind", "full"),
     ("STAT_JSON_PLAN", "json_plan", "shadow"), ("STAT_JSON_PLAN", "json_plan", "fallback"),
     ("STAT_JSON_PLAN", "json_plan", "first"), ("STAT_JSON_CHECKS", "json_checks", "off"),
-    ("STAT_PLAN_SHAPE", "plan_shape", "on"),
+    ("STAT_PLAN_CHECK", "plan_check", "on"), ("STAT_PLAN_CHECK", "plan_check", "shadow"),
+    ("STAT_ANSWER_PICK", "answer_pick", "on"), ("STAT_ANSWER_PICK", "answer_pick", "shadow"),  # T3-117
+    ("STAT_TABLE_REWRITE", "table_rewrite", "always"), ("STAT_TABLE_REWRITE", "table_rewrite", "on"),
     ("STAT_CONF_GATE", "conf_gate", "on"),
     ("STAT_MULTI_NAMES", "multi_names", "on"),
     ("STAT_MULTI_MODE", "multi_mode", "per_table"),
     ("STAT_SINGLE_MODE", "single_mode", "chain"),
     ("STAT_ASK_SHAPE", "ask_shape", "on"),
+    ("STAT_REGION_SHORT", "region_short", "on"),
+    ("STAT_PERIOD_CAP", "period_cap", "on"),
+    # T3-120 (needs vendor/phase1 with PlanPolicy.check_log ... check_asked)
+    ("STAT_CHECK_LOG", "check_log", "on"), ("STAT_YEAR_WIDE", "year_wide", "on"), ("STAT_PROJ_NOTE", "proj_note", "on"),
+    ("STAT_CHECK_FAIL", "check_fail", "on"), ("STAT_CHECK_FAIL", "check_fail", "shadow"),
+    ("STAT_CHECK_ASKED", "check_asked", "on"), ("STAT_CHECK_ASKED", "check_asked", "shadow"),
+    ("STAT_SUBTOTAL_FIX", "subtotal_fix", "on"),
+    # T3-128 / T3-129 / T3-130 (needs vendor/phase1 with PlanPolicy.check_claims, ratio_dir, rate_gate)
+    ("STAT_CHECK_CLAIMS", "check_claims", "on"), ("STAT_RATIO_DIR", "ratio_dir", "level"),
+    ("STAT_RATE_GATE", "rate_gate", "on"),
 ])
 def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     """T3-79: every switch unset = None (phase 1 is called as before); one set changes that field alone, and the
@@ -235,3 +328,17 @@ def test_stat_policy_reads_the_fill_switches(env, name, field, value):
     env.setenv(name, "maybe")
     with pytest.raises(ValueError):
         config.stat_policy()
+
+
+def test_agent_check_retable_defaults_off_and_reads_the_three_modes(monkeypatch):
+    """T3-120 RETABLE: AGENT_CHECK_RETABLE off (default) | shadow | on; anything else is an error."""
+    from backend.app.config import agent_check_retable
+
+    monkeypatch.delenv("AGENT_CHECK_RETABLE", raising=False)
+    assert agent_check_retable() == "off"
+    for mode in ("shadow", "on", "off"):
+        monkeypatch.setenv("AGENT_CHECK_RETABLE", mode)
+        assert agent_check_retable() == mode
+    monkeypatch.setenv("AGENT_CHECK_RETABLE", "maybe")
+    with pytest.raises(ValueError):
+        agent_check_retable()

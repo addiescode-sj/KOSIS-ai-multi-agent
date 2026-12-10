@@ -37,12 +37,12 @@ from kosis_agent.observability.tracing import SERVICE
 from evals import ops, quality, report_html, trace
 from evals.evaluators import alternates
 from evals.schemas import AGENT_SCENARIOS, DATASETS, GOLDEN, QUERY_GOLDEN, ROOT, TABLES
-from evals.tasks import ablation, agent, common, l0_metadata, l1_retrieval, l2_query, l3_calculation, l4_e2e, l012, online, ragas, rules
+from evals.tasks import ablation, agent, common, decompose, l0_metadata, l1_retrieval, l2_query, l3_calculation, l4_e2e, l012, online, ragas, rules
 
 # T3-29: one module per evaluation task, each with run(args) -> (rows, summary, report) and, where it has them,
 # owners(rows, summary) for the "고칠 담당" section and target(args, op) for its ops_history line.
 TASKS = {"l0": l0_metadata, "l1": l1_retrieval, "l2": l2_query, "ablation": ablation, "l012": l012, "l3": l3_calculation,
-         "e2e": l4_e2e, "agent": agent, "ragas": ragas, "online": online, "rules": rules}
+         "e2e": l4_e2e, "agent": agent, "ragas": ragas, "online": online, "rules": rules, "decompose": decompose}
 DEGRADED_EXIT = 3  # online: a drop against the earlier online records (T3-43); dev.sh passes it on
 REPORTS = ROOT / "evals" / "reports"
 CALC_GOLDEN = DATASETS / "calculation_golden.jsonl"
@@ -117,13 +117,22 @@ def rewrite_record(env) -> dict | None:
             "base_url": env.get("REWRITE_BASE_URL") or env.get("STAGE2_BASE_URL")}
 
 
+def answer_checks_record(env) -> dict:
+    """T3-109 answer checks as asked of the run: AGENT_REGION_CHECK and AGENT_CALC_CHECK (default off)."""
+    return {"region": (env.get("AGENT_REGION_CHECK") or "off").strip().lower(),
+            "calc": (env.get("AGENT_CALC_CHECK") or "off").strip().lower()}
+
+
 def stat_policy_record(env) -> dict | None:
     """T1-34 phase 1 plan policy as it ran (backend.app.config.stat_policy; no key): None when every STAT_* switch is
     unset, else the switches and the planning model's name / server."""
     names = ("STAT_CONFIDENCE", "STAT_FALLBACK", "STAT_PLAN_LAYOUT", "STAT_PLAN_MODEL", "STAT_PLAN_BASE_URL",
              "STAT_PLAN_MAX_TOKENS", "STAT_GROUP_SUM", "STAT_FILL_LOG", "STAT_TODAY", "STAT_RANK_TOTALS",
-             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_SHAPE",
-             "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE")
+             "STAT_COND_FILL", "STAT_ASK_KIND", "STAT_JSON_PLAN", "STAT_JSON_CHECKS", "STAT_PLAN_CHECK", "STAT_TABLE_REWRITE",
+             "STAT_CONF_GATE", "STAT_MULTI_NAMES", "STAT_MULTI_MODE", "STAT_SINGLE_MODE", "STAT_ASK_SHAPE",
+             "STAT_REGION_SHORT", "STAT_PERIOD_CAP", "STAT_RANK_N", "STAT_ANSWER_PICK",
+             "STAT_CHECK_LOG", "STAT_YEAR_WIDE", "STAT_PROJ_NOTE", "STAT_CHECK_FAIL", "STAT_CHECK_ASKED", "STAT_SUBTOTAL_FIX",  # T3-120
+             "STAT_CHECK_CLAIMS", "STAT_RATIO_DIR", "STAT_RATE_GATE")  # T3-128, T3-129, T3-130
     record = {name.lower(): env.get(name) for name in names if env.get(name)}
     if today := (env.get("STAT_TODAY") or "").strip().lower():
         # T3-82: the date it was, so the run can be repeated; agent_today: the steps of this repo count from the run's day
@@ -163,7 +172,10 @@ def owner_section(layer: str, rows: list[dict], summary: dict) -> str:
 def main(argv: list[str] | None = None) -> Path:
     """Run one layer; returns the run folder (evals.suite reads it)."""
     parser = argparse.ArgumentParser(description="Run one evaluation layer (L1 retrieval, L3 calculation, e2e).")
-    parser.add_argument("--layer", choices=("l0", "l1", "l2", "ablation", "l012", "l3", "e2e", "agent", "ragas", "online", "rules"), required=True)  # e2e: first part of L4
+    parser.add_argument("--layer", choices=("l0", "l1", "l2", "ablation", "l012", "l3", "e2e", "agent", "ragas", "online", "rules", "decompose"), required=True)  # e2e: first part of L4
+    parser.add_argument("--splitter", choices=("rules", "llm", "llm-direct", "graph"), default="rules",
+                        help="decompose: split_by_rules | split_question (27B on deferred turns) | the 27B splitter on every turn | the whole graph (T3-124)")
+    parser.add_argument("--items", help="decompose: only these item ids, comma-separated prefixes (e.g. DC-T5,DC-T9-02)")
     parser.add_argument("--stage", required=True, help="what this run measures, e.g. T2-04-bm25")
     parser.add_argument("--split", choices=("dev", "test", "all"), help="default: dev for l012 (the slot baselines), test otherwise")
     parser.add_argument("--retriever", default="bm25-catalog", help="l1, e2e: oracle (l1 only) | bm25-catalog | bm25-record | dense (old name: chroma)")
@@ -259,6 +271,7 @@ def main(argv: list[str] | None = None) -> Path:
         "golden": {"l0·l1": ref(args.golden), "l2": ref(args.query_golden)} if args.layer == "l012"
         else calc_ref(args.scenarios + args.calc_golden) if args.layer == "e2e" and args.e2e_scenarios
         else calc_ref(args.calc_golden) if args.layer in ("l3", "e2e", "ragas") else calc_ref(args.scenarios) if args.layer in ("agent", "rules")
+        else ref(decompose.DECOMPOSE_GOLDEN) if args.layer == "decompose"
         else ref(golden),
         "source_snapshot": {"tables.jsonl": sha256(TABLES)},
         # T3-41: the alternate gold tables e2e grading and locate() read (a label change moves e2e and ragas numbers)
@@ -273,8 +286,12 @@ def main(argv: list[str] | None = None) -> Path:
         # STAGE2=none does not show the .env model as if it had run (T3-69: the manifest named a re-ranker that never ran)
         "stage2_llm": stage2_record(os.environ),
         "agent_rewrite": rewrite_record(os.environ) if args.layer in ("agent", "e2e") else None,  # T3-72
+        "agent_understand": ((os.environ.get("AGENT_UNDERSTAND") or "split").strip().lower()
+                             if args.layer in ("agent", "e2e") else None),  # T3-108
         "agent_multi_search": ((os.environ.get("AGENT_MULTI_SEARCH") or "off").strip().lower()
                                if args.layer in ("agent", "e2e") else None),  # T3-73
+        # T3-109: answer checks in the summarize_stat tool (l3 runs the tool too); a runner without them ran off
+        "answer_checks": answer_checks_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,
         "stat_policy": stat_policy_record(os.environ) if args.layer in ("agent", "e2e", "l3") else None,  # T1-34, T3-79: l3
         # the default l3 graph does not split questions (multiturn_dev.build); a regrade runs no graph
         "l3_split": "off" if args.layer == "l3" and not args.agent and not args.from_run else None,
@@ -297,7 +314,7 @@ def main(argv: list[str] | None = None) -> Path:
         online.record_history(run_id, summary)
     if args.llm == "mock" and live_llm:
         pass  # a mock run checks the path; its numbers stay out of the committed history
-    elif args.from_run or args.oracle or args.layer in ("online", "rules"):  # oracle / rules: nothing ran, no latency or tokens
+    elif args.from_run or args.oracle or args.layer in ("online", "rules") or (args.layer == "decompose" and (args.splitter == "rules" or args.items)):  # oracle / rules: nothing ran, no latency or tokens
         pass  # a regrade copies the past run's latencies and tokens; online traffic stays out of the committed history
     elif args.layer == "l012":
         for name, o in op.items():

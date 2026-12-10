@@ -7,6 +7,8 @@
 - 종료 상태: answered · refused · clarify · failed, degraded 표시
 """
 
+from datetime import date
+
 import pytest
 
 from kosis_agent.graph.context import refers_to_previous_table
@@ -370,27 +372,44 @@ def test_a_chart_only_request(question, kind):
 
 
 @pytest.mark.parametrize("question, expected", [
-    ("작년은?", "2024년 경기도에서 태어난 아이는 몇 명이에요?"),
     ("전년도는?", "2024년 경기도에서 태어난 아이는 몇 명이에요?"),
     ("직전 해 기준으로는?", "2024년 경기도에서 태어난 아이는 몇 명이에요?"),
-    ("재작년은?", "2023년 경기도에서 태어난 아이는 몇 명이에요?"),
-    ("3년 전 수치는?", "2022년 경기도에서 태어난 아이는 몇 명이에요?"),
-    ("작년 부산은?", "2024년 부산광역시에서 태어난 아이는 몇 명이에요?"),
+    ("그 3년 전 수치는?", "2022년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("그 이듬해는?", "2026년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("2년 뒤는?", "2027년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("전년 부산은?", "2024년 부산광역시에서 태어난 아이는 몇 명이에요?"),
 ])
 def test_a_relative_year_is_computed_from_the_previous_year(question, expected):
-    """상대 연도는 코드가 직전 질문 연도에서 계산한다(LLM이 만든 연도는 verify_reading이 버림)."""
-    r = rules(question)
+    """앞 시점 기준 말(전년 · 그 N년 전 · N년 뒤 · 이듬해)은 코드가 직전 질문 연도에서 계산한다(T3-114)."""
+    r = rules(question, today=date(2029, 1, 1))  # 오늘과 무관함을 보이려고 먼 날짜
+    assert r.use_previous_table and r.by == "rule" and r.resolved_question == expected
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("작년은?", "2028년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("지난해는?", "2028년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("재작년은?", "2027년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("3년 전 수치는?", "2026년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("올해는?", "2029년 경기도에서 태어난 아이는 몇 명이에요?"),
+    ("작년 부산은?", "2028년 부산광역시에서 태어난 아이는 몇 명이에요?"),
+])
+def test_a_relative_year_from_today_ignores_the_previous_year(question, expected):
+    """오늘 기준 말(올해 · 작년 · 재작년 · "그" 없는 N년 전)은 이어 묻기여도 오늘(STAT_TODAY) 기준이다(T3-114)."""
+    r = rules(question, today=date(2029, 1, 1))
     assert r.use_previous_table and r.by == "rule" and r.resolved_question == expected
 
 
 def test_a_relative_year_keeps_the_previous_month():
-    r = rules("재작년은?", previous="2025년 3월 전국 혼인 건수는?")
-    assert r.by == "rule" and r.resolved_question == "2023년 3월 전국 혼인 건수는?"
+    r = rules("전년도는?", previous="2025년 3월 전국 혼인 건수는?")
+    assert r.by == "rule" and r.resolved_question == "2024년 3월 전국 혼인 건수는?"
 
 
 def test_a_relative_year_without_a_single_previous_year_is_not_guessed():
-    assert rules("작년은?", previous="2015년부터 2020년까지 합계출산율은?").by == "none"  # 직전이 기간 범위
+    assert rules("전년도는?", previous="2015년부터 2020년까지 합계출산율은?").by == "none"  # 직전이 기간 범위
     assert rules("전년 대비는?").by == "none"  # 비교 표현: 연도를 바꾸지 않는다
+    # "작년과 비교하면?"은 실전 2 파서가 연도로 읽어 규칙 이월(carry_over)이 바꾼다 — 실전 2 몫이라 여기서 다루지 않음
+    for compared in ("작년 대비는?", "작년에 비해서는?", "전년보다는?"):
+        assert rules(compared, today=date(2029, 1, 1)).by == "none", compared
 
 
 @pytest.mark.parametrize("question", ["남자는?"])

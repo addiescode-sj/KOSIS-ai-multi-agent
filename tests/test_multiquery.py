@@ -125,8 +125,10 @@ def test_each_sub_question_gets_its_own_table_and_answer():
     search = KeyedSearch({"외국인": "110_TX_FOREIGN", "출생": "101_DT_BIRTH"})
     stat = Stat({"110_TX_FOREIGN": answered("110_TX_FOREIGN"), "101_DT_BIRTH": answered("101_DT_BIRTH")})
     state = run(search, stat, "2024년 경기도 출생아 수와 외국인주민 수 알려줘")
-    assert search.questions == ["2024년 경기도 출생아 수", "2024년 경기도 외국인주민 수 알려줘"]
-    assert [k for _, k in stat.calls] == ["101_DT_BIRTH", "110_TX_FOREIGN"]
+    # T3-118: sub-questions run at once, so the fakes see the calls in any order; the answer keeps sub-question order
+    assert sorted(search.questions) == sorted(["2024년 경기도 출생아 수", "2024년 경기도 외국인주민 수 알려줘"])
+    assert sorted(k for _, k in stat.calls) == ["101_DT_BIRTH", "110_TX_FOREIGN"]
+    assert [r["table_key"] for r in state["sub_results"]] == ["101_DT_BIRTH", "110_TX_FOREIGN"]
     result = chat_result(state)
     assert result.outcome == "answered" and result.answer_origin == "multi"
     assert result.answer == "\n\n".join(answered(k).answer.text for k in ("101_DT_BIRTH", "110_TX_FOREIGN"))
@@ -233,13 +235,14 @@ def test_follow_up_naming_no_measure_splits_again():
     ask(FIRST)
     stat.calls.clear()
     state = ask("2020년은?")
-    assert [k for _, k in stat.calls] == ["101_DT_BIRTH", "110_TX_FOREIGN"]  # each measure answered, not one reused table
+    assert sorted(k for _, k in stat.calls) == ["101_DT_BIRTH", "110_TX_FOREIGN"]  # each measure answered, not one reused table
+    assert [r["table_key"] for r in state["sub_results"]] == ["101_DT_BIRTH", "110_TX_FOREIGN"]  # in sub-question order
     assert all(q.startswith("2020년") for q, _ in stat.calls)
     assert any(t["action"] == "multi_again" for t in state["trace"])
     assert state["active_multi"] is True
 
 
-def test_one_measure_follow_up_searches_instead_of_reusing_the_last_part_table():
+def test_one_measure_follow_up_does_not_reuse_the_last_part_table():
     search, stat = keyed()
     # the reader wrongly says "same table": the previous table is the 외국인 part, not 출생
     ask = conversation(search, stat, Reader({"출생아 수만 2020년으로": ("2020년 경기도 출생아 수 알려줘", True)}))
@@ -247,7 +250,8 @@ def test_one_measure_follow_up_searches_instead_of_reusing_the_last_part_table()
     stat.calls.clear()
     state = ask("출생아 수만 2020년으로")
     assert stat.calls == [("2020년 경기도 출생아 수 알려줘", "101_DT_BIRTH")]
-    assert state["reused_table"] is False and state["active_multi"] is False
+    # T3-123: the 출생 part's own table is reused (not the last part's 외국인 table, not a new search)
+    assert state["reused_table"] is True and state["active_multi"] is False
 
 
 def test_reference_words_after_multi_keep_the_previous_table():

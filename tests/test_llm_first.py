@@ -1,5 +1,7 @@
 """T3-95: llm mode reads every follow-up with the LLM first (no rule filter); code still checks it and computes years."""
 
+from datetime import date
+
 from kosis_agent.graph.context import LLMReading, read_turn
 from kosis_agent.graph.step_tools import classify
 from kosis_rag.parse.node import parse_query
@@ -18,8 +20,9 @@ class FakeLLM:
         return self.reading
 
 
-def read(question, llm):
-    return read_turn(question, active_table="T", active_question=PREV, parse=parse_query, mode="llm", llm=llm)
+def read(question, llm, today=None):
+    return read_turn(question, active_table="T", active_question=PREV, parse=parse_query, mode="llm", llm=llm,
+                     today=today)
 
 
 def test_llm_reads_turns_the_rules_used_to_decide():
@@ -32,9 +35,17 @@ def test_llm_reads_turns_the_rules_used_to_decide():
 
 def test_relative_year_is_computed_by_code_before_the_llm():
     llm = FakeLLM(LLMReading(standalone_question="2023년 서울 출생아 수 알려줘", use_previous_table=True))
-    r = read("작년은?", llm)
+    r = read("전년은?", llm)  # T3-114: 전년 = 직전 질문 연도 기준
     assert llm.calls == [(PREV, "2023년은?")]  # the LLM never computes the year
     assert r.resolved_question == "2023년 서울 출생아 수 알려줘" and r.use_previous_table
+
+
+def test_last_year_counts_from_today_not_from_the_previous_question():
+    # T3-114: 작년 = 오늘(STAT_TODAY) 기준. 직전 질문이 2024년이어도 오늘이 2026년이면 2025년
+    llm = FakeLLM(LLMReading(standalone_question="2025년 서울 출생아 수 알려줘", use_previous_table=True))
+    r = read("작년은?", llm, today=date(2026, 12, 7))
+    assert llm.calls == [(PREV, "2025년은?")]
+    assert r.resolved_question == "2025년 서울 출생아 수 알려줘"
 
 
 def test_measure_change_searches_again_with_the_carried_sentence():

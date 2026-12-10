@@ -19,6 +19,8 @@ from kosis_chat.llm.providers import PROVIDERS, register_provider
 from kosis_chat.schemas.resources import DEFAULT_BASE_URL, LLMConfig
 
 PROVIDER = "openai"
+LIGHT_PROVIDER = "openai_light"  # T3-115: 경량 Qwen(자체 호스팅 vLLM)에 생각을 끈 요청만 보내는 공급자
+NO_THINKING = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
 
 
 class OpenAICompatClient(LLMClient):
@@ -57,13 +59,30 @@ class OpenAICompatClient(LLMClient):
             return LLMResult(text="", status=STATUS_API_ERROR, error=f"{type(e).__name__}: {e}")
         usage = reply.usage
         tokens = {"promptTokens": usage.prompt_tokens, "completionTokens": usage.completion_tokens} if usage else {}
-        text = reply.choices[0].message.content or "" if reply.choices else ""
+        text = (reply.choices[0].message.content or "") if reply.choices else ""  # 빈 choices도 빈 답(오류 상태)
         if not text:
             return LLMResult(text="", status=STATUS_API_ERROR, usage=tokens, error="empty response")
         return LLMResult(text=text, status=STATUS_OK, usage=tokens)
 
 
+class OpenAILightClient(OpenAICompatClient):
+    """T3-115 STAT_PROVIDER=light: 답 문장(compose)을 경량 Qwen(qwen3-8b, AGENT_BASE_URL)이 쓴다. Qwen3는 기본으로
+    생각(<think>)을 내므로 모든 요청에 생각 끔을 붙인다(OpenAICompatClient는 limited 사본에만 붙인다)."""
+    name = LIGHT_PROVIDER
+
+    def __init__(self, config: LLMConfig):
+        super().__init__(config)
+        self.extra = dict(NO_THINKING)
+
+    def limited(self, max_tokens: int) -> OpenAILightClient:
+        other = super().limited(max_tokens)
+        other.extra = dict(NO_THINKING)
+        return other
+
+
 def register() -> None:
-    """실전 1 공급자 표에 "openai"를 넣는다(여러 번 불러도 같음)."""
+    """실전 1 공급자 표에 "openai"와 "openai_light"를 넣는다(여러 번 불러도 같음)."""
     if PROVIDER not in PROVIDERS:
         register_provider(PROVIDER, OpenAICompatClient)
+    if LIGHT_PROVIDER not in PROVIDERS:
+        register_provider(LIGHT_PROVIDER, OpenAILightClient)

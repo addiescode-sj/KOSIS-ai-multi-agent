@@ -35,7 +35,8 @@ STAGES = {
     "candidates": "search", "retrieve_candidates": "search",  # T3-70: the candidate half of the search is a tool too
     "statistics": "stat", "summarize_stat": "stat",
     "chart": "chart", "make_chart": "chart",
-    "context": "agent", "multi": "agent", "finalize": "agent",
+    "context": "agent", "multi": "agent", "finalize": "agent",  # "multi" = T3-126 이전 기록
+    "sub_search": "search", "multi_join": "agent", "sub_answer": "stat", "multi_merge": "agent",  # T3-126: 질의 분해 Send 분기
     "understand": "agent", "rewrite": "agent", "rewrite_after_search": "agent", "review": "agent",
     "plan": "agent", "plan_tables": "agent", "pick_key_fact": "agent",  # T3-102: the table plan is an agent judgement on the search candidates
 }
@@ -337,17 +338,33 @@ def _rewrite(args: dict, out: dict) -> tuple[dict, list[str]]:
 
 
 QUERY_DROPS = ("form", "year", "number", "region", "condition", "count")  # kosis_agent.graph.queries check codes
+QUERY_USED_NOT = ("form", "count")  # T3-113: the codes for which the sentence is still dropped
 
 
 def _rewrite_queries(args: dict, out: dict) -> tuple[dict, list[str]]:
     """T3-98: the search / calc sentences of #93 (graph/queries.py). Which of them the graph then used depends on
-    AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it."""
+    AGENT_REWRITE, which the span does not carry: the next steps' input (input_question) shows it.
+
+    T3-113: there is no calc sentence any more, and a sentence the check flags is used: the tool says search_flagged /
+    parts_flagged. *_dropped keeps its meaning (the sentence was not used: "form", or "count" for parts, and every
+    reason in records before T3-113); *_flagged is a reason for a sentence that was used anyway."""
     parts = out.get("search_parts") if isinstance(out.get("search_parts"), list) else []
     drop = lambda v: v if v in QUERY_DROPS else None  # noqa: E731 - a closed code list, never free text
+
+    def split(name: str) -> tuple[str | None, str | None]:
+        """(dropped, flagged) of one sentence from the new key or the old one."""
+        if f"{name}_flagged" not in out:
+            return drop(out.get(f"{name}_dropped")), None
+        why = drop(out.get(f"{name}_flagged"))
+        return (why, None) if why in QUERY_USED_NOT else (None, why)
+
+    search_dropped, search_flagged = split("search")
+    parts_dropped, parts_flagged = split("parts")
     detail = {**_pick(out, "by"), "had_previous": bool(args.get("previous_question")),
               "search_written": bool(out.get("search_query")), "calc_written": bool(out.get("calc_query")),
-              "n_parts": len(parts), "search_dropped": drop(out.get("search_dropped")),
-              "calc_dropped": drop(out.get("calc_dropped")), "parts_dropped": drop(out.get("parts_dropped"))}
+              "n_parts": len(parts), "search_dropped": search_dropped, "search_flagged": search_flagged,
+              "calc_dropped": drop(out.get("calc_dropped")), "parts_dropped": parts_dropped,
+              "parts_flagged": parts_flagged}
     texts = [f"{k}: {out[k]}" for k in ("search_query", "calc_query") if isinstance(out.get(k), str) and out[k]]
     texts += [f"search_part {i + 1}: {p}" for i, p in enumerate(parts) if isinstance(p, str)]
     if out.get("thought"):
@@ -426,15 +443,42 @@ _TABLE = ("key", "table_name", "survey_name", "period", "score")
 OUTPUT_KEYS = {
     "classify_question": ("intent", "interpreted_by", "resolved_question", "reused_table", "carried_over",
                           "chart_requested", "chart_type", "chart_only", "template", "refusal_reason", "missing",
-                          "sub_questions", "combine_op", "split_by", "trace"),
+                          "sub_questions", "combine_op", "split_by", "relation", "trace"),
     "rewrite_question": ("question", "by", "thought", "sufficiency", "sufficiency_by", "sufficiency_thought", "missing"),
     "rewrite_queries": ("search_query", "calc_query", "search_parts", "search_dropped", "calc_dropped", "parts_dropped",
-                        "by", "thought"),
+                        "search_flagged", "parts_flagged", "by", "thought"),
     "search_tables": ("route", "refusal_reason", "picked", "candidates"),
     "review_answer": ("review", "ok", "thought"),
     "plan_tables": ("route", "plan_keys", "sub_questions", "combine_op", "split_by", "by", "thought", "tables"),
     "pick_key_fact": ("fact_id", "by", "thought"),
 }
+# T3-120 R0 (STAT_CHECK_LOG=on, STAT_CHECK_FAIL): phase 1 step spans that keep why a computed answer was checked,
+# replanned or refused. Only the T3-120 attributes are read (none of them is there with the switches off, so the rows
+# are as before): the short ones go to `detail`, the ones that hold the question's words (a reason, a rewritten
+# sentence, a plan) to `text`, masked, as a tool's reasoning (not with is_internal).
+STEP_DETAIL = {
+    "plan_check.result": ("check.final", "replan.route", "replan.adopted", "replan.why"),
+    "analyze.llm_rewrite": ("rewrite.route", "rewrite.used", "rewrite.periods"),
+    "analyze.llm_plan": ("plan.status", "plan.placed", "plan.computed"),
+    "analyze.llm_plan_retry": ("plan.status", "plan.placed", "plan.computed"),
+}
+STEP_TEXTS = {
+    "plan_check.result": ("check.match",),
+    "analyze.plan_check": ("check.asked", "check.match"),
+    "analyze.llm_rewrite": ("rewrite.text", "rewrite.lost"),
+    "analyze.llm_plan": ("plan.body", "plan.problems"),
+    "analyze.llm_plan_retry": ("plan.body", "plan.problems"),
+}
+
+
+def _step_detail(span) -> tuple[dict | None, list[str]]:
+    """T3-120 R0: (detail, texts) of a phase 1 step span, from its T3-120 attributes only; (None, []) without them."""
+    a = span.attributes or {}
+    detail = {k: a[k] for k in STEP_DETAIL.get(span.name, ()) if a.get(k) is not None}
+    texts = [f"{k}: {a[k]}" for k in STEP_TEXTS.get(span.name, ()) if a.get(k)]
+    return (detail or None), texts
+
+
 OUTPUT_ITEM_KEYS = {"picked": _TABLE, "candidates": _TABLE, "trace": ("step", "action", "by", "thought")}
 OUTPUT_LINE = "@@output@@ "
 OUTPUT_MAX = 6000  # characters of one output line; a longer one is replaced by {"omitted": true, "length": n}
@@ -516,6 +560,12 @@ def span_rows(spans: Iterable, request_id: str, *, is_internal: bool = False, qu
             "detail": None, "text": None, "text_len": None,
         }
         reader = TOOL_DETAIL.get(_key(span)) if kind == "tool" else None
+        if kind != "tool" and (span.name in STEP_DETAIL or span.name in STEP_TEXTS):  # T3-120 R0
+            detail, texts = _step_detail(span)
+            row["detail"] = detail
+            if texts and not is_internal:
+                full = mask("\n".join(texts))[:SPAN_TEXT_MAX]
+                row["text"], row["text_len"] = full, len(full)
         if reader is not None:
             args = _json(a.get("gen_ai.tool.call.arguments"))
             try:

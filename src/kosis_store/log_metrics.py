@@ -47,6 +47,67 @@ _FINISHED = "outcome NOT IN ('aborted', 'error')"
 _FAILED_OUTCOMES = "('error', 'failed', 'aborted')"  # a retry of these is "다시 시도" after a failure (T3-68)
 _USER_RETRY = "t.retry_of IS NOT NULL AND t.retry_kind IS DISTINCT FROM 'auto'"  # T3-68: the button, not a reconnect
 
+# ---- T3-122 (KOS-167): cleaning and failure types, computed when read (plans/T3-122.md option A)
+SLOW_MS = 30_000  # a finished answer slower than this is "slow" (the 12/9 production p95 was 31.3 s)
+DOUBLE_SUBMIT_S = 10  # the same sentence sent again in the same conversation within this many seconds
+
+
+def _norm_sql(col: str) -> str:
+    """SQL twin of kosis_store.session_quality._norm: no spaces or ?!.,~"' and lower case."""
+    return f"lower(regexp_replace({col}, '[[:space:]?!.,~\"'']', '', 'g'))"
+
+
+# dup: turns that would count one question twice. A failed turn the user (or the front server's reconnect) asked again
+# with retry_of: the retry stays, the failed one goes (user_retry / auto_retry). The earlier of two turns with the same
+# sentence in a row within DOUBLE_SUBMIT_S (double_submit). clean = turns without dup.
+_CLEAN = f"""retried AS (
+    SELECT o.request_id,
+           CASE WHEN bool_or(r.retry_kind IS DISTINCT FROM 'auto') THEN 'user_retry' ELSE 'auto_retry' END AS reason
+    FROM turns o JOIN request_logs r ON r.retry_of = o.request_id
+    WHERE o.outcome IN {_FAILED_OUTCOMES} GROUP BY o.request_id
+), dup AS (
+    SELECT request_id, reason FROM retried
+    UNION ALL
+    SELECT p.request_id, 'double_submit' FROM turns p
+    JOIN turns t ON t.conversation_id = p.conversation_id AND t.turn_index = p.turn_index + 1
+    WHERE p.question IS NOT NULL AND {_norm_sql('p.question')} = {_norm_sql('t.question')}
+      AND t.created_at - p.created_at < interval '{DOUBLE_SUBMIT_S} seconds'
+      AND p.request_id NOT IN (SELECT request_id FROM retried)
+), clean AS (
+    SELECT * FROM turns WHERE request_id NOT IN (SELECT request_id FROM dup)
+)"""
+# labels: (request_id, kind), several kinds per question allowed. The rules (KOS-167 types):
+#   not_found      refused for no_item / unknown, or failed in search
+#   wrong_table    last thumbs-down choice wrong_table          wrong_number  last thumbs-down choice wrong_number
+#   refusal_error  a refusal with a thumbs-down, or a refusal re-asked (T3-111 rule rephrase/repeat) and then answered
+#   slow           a finished answer over SLOW_MS               error         outcome error or failed
+#   aborted        the user stopped it
+#   needs_review   a thumbs-down that says only hard / other / nothing on an answer: a person reads it
+_FAILURE_LABELS = f"""labels AS (
+    SELECT request_id, 'not_found' AS kind FROM clean
+    WHERE (outcome = 'refused' AND reason_code IN ('no_item', 'unknown')) OR failed_stage = 'search'
+    UNION ALL
+    SELECT c.request_id, 'wrong_' || substr(fb.choice, 7) FROM clean c JOIN fb USING (request_id)
+    WHERE fb.value = 'down' AND fb.choice IN ('wrong_table', 'wrong_number')
+    UNION ALL
+    SELECT c.request_id, 'refusal_error' FROM clean c JOIN fb USING (request_id)
+    WHERE c.outcome = 'refused' AND fb.value = 'down'
+    UNION ALL
+    SELECT c.request_id, 'refusal_error' FROM clean c
+    JOIN turn_quality q ON q.source = 'rule' AND c.request_id IN (q.rephrase_of, q.repeat_of)
+    JOIN request_logs n ON n.request_id = q.request_id AND n.outcome = 'answered'
+    WHERE c.outcome = 'refused'
+    UNION ALL
+    SELECT request_id, 'slow' FROM clean WHERE {_FINISHED} AND latency_ms > {SLOW_MS}
+    UNION ALL
+    SELECT request_id, 'error' FROM clean WHERE outcome IN ('error', 'failed')
+    UNION ALL
+    SELECT request_id, 'aborted' FROM clean WHERE outcome = 'aborted'
+    UNION ALL
+    SELECT c.request_id, 'needs_review' FROM clean c JOIN fb USING (request_id)
+    WHERE fb.value = 'down' AND (fb.choice IS NULL OR fb.choice IN ('hard', 'other')) AND c.outcome <> 'refused'
+)"""
+
 
 @dataclass(frozen=True)
 class MetricFilter:
@@ -186,6 +247,35 @@ METRICS: dict[str, tuple[str, bool]] = {
         SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY first_token_ms) AS p50,
                percentile_cont(0.95) WITHIN GROUP (ORDER BY first_token_ms) AS p95
         FROM turns WHERE {_FINISHED} AND first_token_ms IS NOT NULL""", False),  # not on a tab (close to latency today)
+    # -- cleaning and failure types (T3-122, KOS-167). Rows are never deleted: `clean` leaves out what would count one
+    # question twice, and the failure types, stages and latency read `clean`. Bodies start with ", " to add CTEs.
+    "clean_counts": (f""", {_CLEAN} SELECT
+        (SELECT count(*) FROM turns) AS turns,
+        (SELECT count(*) FROM dup WHERE reason = 'user_retry') AS user_retry_dup,
+        (SELECT count(*) FROM dup WHERE reason = 'auto_retry') AS auto_retry_dup,
+        (SELECT count(*) FROM dup WHERE reason = 'double_submit') AS double_submit,
+        (SELECT count(*) FROM clean) AS kept""", False),
+    "failure_types": (f""", {_CLEAN}, {_FAILURE_LABELS}
+        SELECT kind AS failure_type, count(DISTINCT request_id) AS n,
+               round(count(DISTINCT request_id)::numeric / nullif((SELECT count(*) FROM clean), 0), 4) AS share
+        FROM labels GROUP BY kind ORDER BY n DESC, kind""", False),
+    "failure_by_stage": (f""", {_CLEAN}
+        SELECT coalesce(failed_stage, 'none') AS stage, count(*) AS n,
+               round(count(*)::numeric / nullif((SELECT count(*) FROM clean), 0), 4) AS share
+        FROM clean WHERE outcome IN ('error', 'failed') GROUP BY 1 ORDER BY n DESC, 1""", False),
+    "latency_buckets": (f""", {_CLEAN}
+        SELECT CASE WHEN latency_ms < 5000 THEN '0-5s' WHEN latency_ms < 10000 THEN '5-10s'
+                    WHEN latency_ms < 20000 THEN '10-20s' WHEN latency_ms <= {SLOW_MS} THEN '20-30s'
+                    WHEN latency_ms < 60000 THEN '30-60s' ELSE '60s+' END AS bucket,
+               min(latency_ms) AS lo, count(*) AS n
+        FROM clean WHERE {_FINISHED} AND latency_ms IS NOT NULL GROUP BY 1 ORDER BY lo""", False),
+    "latency_tail": (f""", {_CLEAN}
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS p50,
+               percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) AS p90,
+               percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95,
+               percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) AS p99,
+               count(*) FILTER (WHERE latency_ms > {SLOW_MS}) AS slow
+        FROM clean WHERE {_FINISHED} AND latency_ms IS NOT NULL""", False),
 }
 TABS = {
     "summary": ("question_count", "outcome_ratio", "thumbs_up_ratio", "latency"),
@@ -359,20 +449,23 @@ ANALYSIS = {
         FROM turns t JOIN request_spans s USING (request_id)
         WHERE {_CLASSIFY} AND s.detail->>'split_by' IS NOT NULL
         GROUP BY 1 ORDER BY n DESC, 1""",
-    # 4. the search / calc sentences of #93: written, and dropped by the code check (closed reason codes)
+    # 4. the search / calc sentences of #93: written, dropped by the code check, and (T3-113) flagged but used
     "query_rewrites": f"""
         SELECT count(*) AS turns,
                count(*) FILTER (WHERE (s.detail->>'search_written')::boolean) AS search_written,
                count(*) FILTER (WHERE (s.detail->>'calc_written')::boolean) AS calc_written,
                count(*) FILTER (WHERE s.detail->>'search_dropped' IS NOT NULL) AS search_dropped,
                count(*) FILTER (WHERE s.detail->>'calc_dropped' IS NOT NULL) AS calc_dropped,
+               count(*) FILTER (WHERE s.detail->>'search_flagged' IS NOT NULL) AS search_flagged,
                count(*) FILTER (WHERE s.detail->>'by' = 'none') AS no_llm
         FROM turns t JOIN request_spans s USING (request_id) WHERE {_QUERIES}""",
     "query_drop_reasons": f"""
         SELECT x.stage, x.reason, count(*) AS n
         FROM turns t JOIN request_spans s USING (request_id),
              LATERAL (VALUES ('search', s.detail->>'search_dropped'), ('calc', s.detail->>'calc_dropped'),
-                             ('parts', s.detail->>'parts_dropped')) AS x(stage, reason)
+                             ('parts', s.detail->>'parts_dropped'),
+                             ('search_flagged', s.detail->>'search_flagged'),
+                             ('parts_flagged', s.detail->>'parts_flagged')) AS x(stage, reason)
         WHERE {_QUERIES} AND x.reason IS NOT NULL
         GROUP BY 1, 2 ORDER BY n DESC, 1, 2""",
     # 5. turns whose steps ran on another sentence than the question (sub-question or rewrite) and how they ended
@@ -465,6 +558,7 @@ def turn_steps(session: Session, request_id: str) -> dict | None:
         "search_query": (_lines(queries.get("text"), "search_query:") or [None])[0],
         "calc_query": (_lines(queries.get("text"), "calc_query:") or [None])[0],
         "query_dropped": {k: qdetail.get(f"{k}_dropped") for k in ("search", "calc", "parts") if qdetail.get(f"{k}_dropped")},
+        "query_flagged": {k: qdetail.get(f"{k}_flagged") for k in ("search", "parts") if qdetail.get(f"{k}_flagged")},
         "query_rewrite_used": bool(differs and (qdetail.get("search_written") or qdetail.get("calc_written"))),
         "failed_steps": [s["name"] for s in steps if s["status"] == "error"],
     }
@@ -500,3 +594,45 @@ def purge_texts(session: Session, before: datetime) -> dict[str, int]:
     changed per column. Side effects: updates rows."""
     return {"question": purge_questions(session, before), "rewrite": purge_rewrites(session, before),
             "span_text": purge_span_texts(session, before), "feedback_reason": purge_feedback_reasons(session, before)}
+
+
+# ---------------------------------------------------------------- personal data re-check (T3-122, KOS-167)
+# The free-text columns are masked before they are stored (kosis_store.masking). This counts what got through: the
+# same four shapes, written as PostgreSQL regular expressions (tests hold them to masking._PATTERNS), plus a wider
+# long-digit shape that may be a bank account (it also catches table codes, so a person reads those rows).
+PII_SQL = {
+    "email": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    "rrn": r"(^|[^0-9])[0-9]{6}[[:space:]]?-[[:space:]]?[1-8][0-9]{6}($|[^0-9])",
+    "card": r"(^|[^0-9])[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}($|[^0-9])",
+    "phone": r"(^|[^0-9])(01[016789]|0[2-6][0-9]?)[-. ]?[0-9]{3,4}[-. ]?[0-9]{4}($|[^0-9])",
+}
+PII_WIDE_SQL = {"long_digits": r"(^|[^0-9,.])[0-9]{10,14}($|[^0-9,.])"}
+PII_COLUMNS = (  # (table, text column, time column): every free-text column the log keeps
+    ("request_logs", "question", "created_at"),
+    ("request_logs", "answer_text", "created_at"),
+    ("request_rewrites", "text", "created_at"),
+    ("request_spans", "text", "created_at"),
+    ("feedback", "reason", "created_at"),
+    ("ui_events", "reason", "received_at"),
+)
+
+
+def pii_recheck_sql(*, wide: bool = False) -> str:
+    """One SELECT that counts, per column and pattern, the rows in [:start, :end) whose text matches. Side effects:
+    none."""
+    patterns = {**PII_SQL, **(PII_WIDE_SQL if wide else {})}
+    parts = []
+    for table, column, at in PII_COLUMNS:
+        for name, rx in patterns.items():
+            quoted = rx.replace("'", "''")
+            parts.append(f"SELECT '{table}.{column}' AS col, '{name}' AS pattern, count(*) AS n FROM {table} "
+                         f"WHERE {column} ~ '{quoted}' AND {at} >= :start AND {at} < :end")
+    return "\nUNION ALL\n".join(parts) + "\nORDER BY col, pattern"
+
+
+def pii_recheck(session: Session, flt: MetricFilter, *, wide: bool = False) -> list[dict]:
+    """Rows of pii_recheck_sql under the filter's dates (all users and internal rows: text is text). Side effects:
+    reads."""
+    params = flt.params()
+    return [dict(r) for r in session.execute(text(pii_recheck_sql(wide=wide)),
+                                             {"start": params["start"], "end": params["end"]}).mappings()]

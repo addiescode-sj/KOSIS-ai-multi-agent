@@ -685,3 +685,34 @@ WHERE name = 'execute_tool classify_question' AND detail->'steps'->0->>'by' = 'n
 - 넣지 않는 것: 사실의 `note`·`raw`, 차트 제목과 그리는 값 전체(구조만 둔다), 후보 표 목록, 이해 단계 trace(질문 사본), `question`·`resolved_question`·`search_question`·`calc_question`(이미 `question`·`request_rewrites`·`request_spans`에 있음).
 - 운영자 앱: `GET /admin/api/questions/{id}`의 `row`에 두 열이 더해지고, 질문 상세 "답" 패널이 문장·값 표·차트 계열을 보여 준다. 값은 저장한 그대로 보여 주어 단위·기간이 잘못된 답이 그대로 드러난다.
 - 로그 버전은 3 그대로다: 열을 더하기만 했고, 화면 이벤트가 보내는 `log_version`을 바꾸면 옛 화면의 이벤트가 거절된다.
+
+## 19. 정제 · 실패 유형 집계 (T3-122, KOS-167, 12/9)
+
+`kosis_store.log_metrics`에 조회 5개와 개인정보 재검사를 더했다. 테이블은 만들지 않고 읽을 때 계산한다(`plans/T3-122.md` 옵션 A). 행은 지우지 않는다.
+
+| 조회 | 내용 |
+|---|---|
+| `clean_counts` | 정제 전 질문, 빼는 사유별 건수, 정제 후 질문 |
+| `failure_types` | 실패 유형별 건수·비율 (정제 후, 한 질문에 여러 유형 가능) |
+| `failure_by_stage` | 오류·실패 질문의 단계별 건수 |
+| `latency_buckets` · `latency_tail` | 끝난 답의 지연 구간별 건수, p50·p90·p95·p99, 30초 초과 건수 |
+| `pii_recheck()` | 자유 글자 6열 × 패턴(수집 4패턴 + 긴 숫자열)별로 가림을 통과한 행 수 |
+
+**정제(`clean`)** — 한 질문을 두 번 세는 행을 뺀다.
+- 사용자 "다시 시도"(`user_retry`) 또는 프런트 자동 재연결(`auto_retry`)로 다시 물은 실패 턴: 다시 물은 쪽을 남긴다.
+- 같은 대화에서 바로 앞 턴과 같은 문장을 10초 안에 다시 보낸 앞 턴(`double_submit`). 문장 비교는 `session_quality._norm`과 같다.
+
+**실패 유형 규칙**
+
+| 유형 | 규칙 |
+|---|---|
+| `not_found` | 거절 사유 `no_item`·`unknown`, 또는 실패 단계 `search` |
+| `wrong_table` · `wrong_number` | 마지막 👎 범주가 그것 |
+| `refusal_error` | 거절에 👎, 또는 거절 뒤 재질문(T3-111 rule `rephrase_of`/`repeat_of`)이 답을 받음 |
+| `slow` | 끝난 답 지연 30초 초과 (`SLOW_MS`) |
+| `error` | 결과 `error`·`failed` |
+| `aborted` | 사용자 중단 |
+| `needs_review` | 거절이 아닌 답에 👎 `hard`·`other`·범주 없음: 사람이 읽는다 |
+
+- 거절 사유 `out_of_scope`는 맞는 거절(날씨·주가)이 섞여 유형에 넣지 않는다.
+- 팀 트래픽은 로그에 계정 ID가 없어(POL-006) 이 조회에서 가르지 않는다.

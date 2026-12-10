@@ -21,7 +21,7 @@ from kosis_agent.graph.main_graph import build_graph
 from kosis_agent.graph.state import new_checkpointer
 from kosis_rag.schemas.io import SearchOutput, TableCandidate
 
-from evals.schemas import DATASETS
+from evals.schemas import DATASETS, TABLES
 
 ROOT = Path(__file__).resolve().parents[2]
 CALC = DATASETS / "calculation_golden.jsonl"
@@ -66,6 +66,18 @@ class GoldenLookupSearch:
         yield "output", SearchOutput(question=inp.question, route="found", picked=[table], candidates=[table])
 
 
+def table_regions_of(path: Path = TABLES):
+    """Table key -> its 시도 names (phase 2 table_regions over data/tables.jsonl), for the T3-109 region check; None
+    when the file is not there (the check then never judges, as with no table list)."""
+    if not path.is_file():
+        return None
+    from kosis_rag.adapters.files import read_records
+    from kosis_rag.shared.fields import table_regions
+
+    records = {r.info.key: r for r in read_records(path)}
+    return lambda key: table_regions(records[key]) if key in records else None
+
+
 def build(known: dict[str, str] | None = None):
     """The graph under test with the golden lookup search, phase 1 from STAT_PROVIDER, and a checkpointer.
 
@@ -91,6 +103,24 @@ def build(known: dict[str, str] | None = None):
         from backend.app.config import stat_policy
 
         kwargs.update(stat_policy=stat_policy())
+    if "region_check" in params:  # T3-109: answer checks after phase 1 (AGENT_REGION_CHECK, AGENT_CALC_CHECK; default off)
+        from backend.app.config import agent_calc_check, agent_region_check
+
+        kwargs.update(region_check=agent_region_check(), calc_kinds=agent_calc_check())
+        if kwargs["region_check"]:  # the golden search has no table list: the 시도 of a table come from tables.jsonl
+            kwargs.update(regions_of=table_regions_of())
+    if "check_retable" in params:  # T3-120: next candidate table after a cell_lacking refusal (AGENT_CHECK_RETABLE)
+        from backend.app.config import agent_check_retable
+
+        kwargs.update(check_retable=agent_check_retable())
+    if "reading_ops" in params:  # T3-131: calculation words in the follow-up reading check (AGENT_READING_OPS)
+        from backend.app.config import agent_reading_ops
+
+        kwargs.update(reading_ops=agent_reading_ops())
+    if "sub_workers" in params:  # T3-118: sub-questions of a decomposed turn at once (AGENT_SUB_WORKERS, 1 = one by one)
+        from backend.app.config import agent_sub_workers
+
+        kwargs.update(sub_workers=agent_sub_workers())
     if known is not None and "split" in params:  # l3: a part of a split golden question finds the distractor table
         kwargs.update(split=False)
     return build_graph(GoldenLookupSearch(known=known), stat_llm(), checkpointer=new_checkpointer(), **kwargs)

@@ -1,12 +1,12 @@
-"""T3-72 그래프 연결: rewrite_queries 툴을 턴당 한 번 부르고, 검사를 통과한 문장만 검색 · 계산 단계에서 원문을 대체한다.
+"""T3-72 그래프 연결: rewrite_queries 툴을 턴당 한 번 부르고, 검색 단계에서 원문을 대체한다(T3-113: 계산용 문장 없음).
 
 오프라인 테스트다. 실전 1 · 2는 tests/test_workflow.py의 가짜, 재작성 모델은 정해 둔 QueriesStep을 돌려주는 가짜를 쓴다.
 확인하는 것:
 - rewrite_mode off(기본)면 재작성 모델을 부르지 않는다
-- both: 검색은 검색용 문장, 실전 1은 계산용 문장을 받는다. search · calc: 그 단계만 대체한다
-- 검사에 걸린 문장은 버리고 그 단계만 원문을 쓴다(trace에 이유)
+- search · both: 검색은 검색용 문장, 실전 1은 해석된 질문(resolved_question)을 받는다. calc는 off와 같다
+- 검사에 걸린 문장도 검색에 쓰고 trace에 이유를 남긴다. 망가진 문장(form)만 버린다(T3-113)
 - 다음 턴으로는 재작성 문장이 아니라 원래 질문이 넘어간다
-- 이어 묻는 턴: 원문 + 직전 질문을 넘기고, 검사에 걸리면 이월 해석 문장을 쓴다
+- 이어 묻는 턴: 원문 + 직전 질문을 넘긴다. 직전 표를 다시 쓰는 턴은 재작성 모델을 부르지 않는다(T3-113)
 - 켜져 있으면 검색 거절 뒤 재작성 · 재검색을 하지 않는다
 """
 
@@ -23,7 +23,6 @@ from tests.test_workflow import STAT_LLM, Search, Stat, answered
 LAST = date.today().year - 1
 QUESTION = "작년 서울에서 태어난 아기 수"
 SEARCH_Q = f"{LAST}년 서울 출생아 수"
-CALC_Q = f"{LAST}년 서울 출생아 수는 몇 명인가요?"
 
 
 class Rewriter:
@@ -38,7 +37,7 @@ class Rewriter:
 
 
 def both():
-    return Rewriter(QueriesStep(thought=f"작년={LAST}", search_query=SEARCH_Q, calc_query=CALC_Q))
+    return Rewriter(QueriesStep(thought=f"작년={LAST}", search_query=SEARCH_Q))
 
 
 def run(mode, rewriter, question=QUESTION, **kw):
@@ -55,35 +54,40 @@ def test_off_is_the_default_and_never_calls_the_rewriter():
     assert all(s["step"] != "queries" for s in out["trace"])
 
 
-def test_both_replaces_the_search_and_the_calculation_sentence():
+@pytest.mark.parametrize("mode", ["both", "search"])
+def test_the_search_uses_the_rewrite_and_the_calculation_the_question(mode):
     rewriter = both()
-    out, search, stat = run("both", rewriter)
+    out, search, stat = run(mode, rewriter)
     assert rewriter.seen == [(QUESTION, None)]  # 턴당 한 번, 새 질문이라 직전 질문 없음
-    assert search.questions == [SEARCH_Q] and stat.calls == [(CALC_Q, "101_A")]
-    assert out["search_question"] == SEARCH_Q and out["calc_question"] == CALC_Q
+    assert search.questions == [SEARCH_Q] and stat.calls == [(QUESTION, "101_A")]  # 실전 1은 표 이름으로 다시 쓴다
+    assert out["search_question"] == SEARCH_Q and "calc_question" not in out
     assert out["resolved_question"] == QUESTION and out["active_question"] == QUESTION  # 다음 턴으로는 원래 질문
     (made,) = [s for s in out["trace"] if s["step"] == "queries"]
     assert made["action"] == "rewritten" and made["by"] == "llm"
     result = chat_result(out)
-    assert result.search_question == SEARCH_Q and result.calc_question == CALC_Q
+    assert result.search_question == SEARCH_Q and "calc_question" not in type(result).model_fields
 
 
-def test_search_mode_keeps_the_original_for_the_calculation():
-    out, search, stat = run("search", both())
-    assert search.questions == [SEARCH_Q] and stat.calls == [(QUESTION, "101_A")] and out["calc_question"] is None
+def test_calc_mode_is_off():
+    rewriter = both()
+    out, search, stat = run("calc", rewriter)
+    assert rewriter.seen == [] and search.questions == [QUESTION] and stat.calls == [(QUESTION, "101_A")]
 
 
-def test_calc_mode_keeps_the_original_for_the_search():
-    out, search, stat = run("calc", both())
-    assert search.questions == [QUESTION] and stat.calls == [(CALC_Q, "101_A")] and out["search_query"] is None
-
-
-def test_a_sentence_that_breaks_a_condition_is_dropped_for_that_stage_only():
-    rewriter = Rewriter(QueriesStep(thought="연도 틀림", search_query=f"{LAST - 3}년 서울 출생아 수", calc_query=CALC_Q))
-    out, search, stat = run("both", rewriter)
-    assert search.questions == [QUESTION] and stat.calls == [(CALC_Q, "101_A")]
+def test_a_flagged_sentence_is_still_searched_and_the_reason_traced():
+    """T3-113: 검사에 걸린 문장(여기서는 상대 연도로 설명되지 않는 연도)도 검색에 쓴다. 이유는 trace에 남는다."""
+    flagged = f"{LAST - 3}년 서울 출생아 수"
+    out, search, stat = run("both", Rewriter(QueriesStep(thought="연도", search_query=flagged)))
+    assert search.questions == [flagged] and stat.calls == [(QUESTION, "101_A")]
     (made,) = [s for s in out["trace"] if s["step"] == "queries"]
-    assert "search 버림(year)" in made["thought"]
+    assert made["action"] == "rewritten" and "search 검사 걸림(year) · 사용" in made["thought"]
+
+
+def test_a_broken_form_is_dropped_and_the_search_keeps_the_question():
+    out, search, _ = run("both", Rewriter(QueriesStep(thought="두 줄", search_query="서울 출생아 수\n부산 출생아 수")))
+    assert search.questions == [QUESTION]
+    (made,) = [s for s in out["trace"] if s["step"] == "queries"]
+    assert made["action"] == "original" and "search 버림(form)" in made["thought"]
 
 
 def test_without_a_rewriter_every_stage_keeps_the_original():
@@ -93,11 +97,11 @@ def test_without_a_rewriter_every_stage_keeps_the_original():
     assert made["action"] == "original" and made["by"] == "none"
 
 
-def test_a_follow_up_turn_sends_the_previous_question_and_falls_back_to_the_carried_sentence():
-    first, good = "2024년 서울 출생아 수", "2024년 부산 출생아 수는 몇 명인가요?"
-    rewriter = Rewriter(QueriesStep(thought="그대로"),
-                        QueriesStep(thought="지역만 부산", calc_query=good),
-                        QueriesStep(thought="연도 틀림", calc_query="2023년 부산 출생아 수는 몇 명인가요?"))
+def test_a_turn_that_reuses_the_table_asks_the_carried_sentence_without_a_rewrite():
+    """T3-113: 직전 표를 다시 쓰는 턴(검색 없음)은 계산용 문장을 만들려고 재작성 모델을 부르지 않는다(턴마다 27B 1회 절약).
+    실전 1은 이월 해석 문장(resolved_question)을 받는다."""
+    first = "2024년 서울 출생아 수"
+    rewriter = Rewriter(QueriesStep(thought="그대로"))
     judge = FakeJudge(understand=UnderstandStep(thought="검색", action="search"))
     search, stat = Search(["101_A"]), Stat({"101_A": answered("101_A")})
     graph = build_graph(search, STAT_LLM, summarize=stat, judge=judge, rewriter=rewriter, rewrite_mode="both",
@@ -105,10 +109,8 @@ def test_a_follow_up_turn_sends_the_previous_question_and_falls_back_to_the_carr
     config = {"configurable": {"thread_id": "t"}}
     graph.invoke({"messages": [("user", first)]}, config)
     second = graph.invoke({"messages": [("user", "그 표에서 부산은?")]}, config)
-    assert second["reused_table"] and rewriter.seen[1] == ("그 표에서 부산은?", first)
-    assert stat.calls[-1] == (good, "101_A") and search.questions == [first]  # 검색은 건너뜀
-    third = graph.invoke({"messages": [("user", "그 표에서 대구는?")]}, config)
-    assert third["calc_question"] is None and stat.calls[-1][0] == third["resolved_question"]  # 이월 해석 문장으로
+    assert second["reused_table"] and rewriter.seen == [(first, None)]  # 두 번째 턴은 부르지 않음
+    assert stat.calls[-1] == (second["resolved_question"], "101_A") and search.questions == [first]
 
 
 def test_a_refusal_is_not_rewritten_and_searched_again_when_rewriting_is_on():
@@ -124,11 +126,12 @@ def test_an_unknown_mode_is_an_error():
     with pytest.raises(ValueError):
         build_graph(Search(["101_A"]), STAT_LLM, summarize=Stat({}), rewrite_mode="always")
 
-def test_a_decomposed_turn_whose_parts_find_one_table_asks_the_calculation_sentence():
-    """T3-102 표 계획이 decompose로 나눴는데 하위 질문이 모두 같은 표를 찾으면 한 번에 묻는다: 그때도 계산용 재작성
-    문장을 쓴다(단일 경로 statistics와 같음). 전에는 원문으로 물어 재작성이 빠졌다(12/3, "2008년에 비해 … 늘었어")."""
+
+
+def test_a_decomposed_turn_whose_parts_find_one_table_asks_the_whole_question():
+    """T3-102 표 계획이 decompose로 나눴는데 하위 질문이 모두 같은 표를 찾으면 원문 한 번으로 묻는다(T3-113: 계산용
+    재작성 문장은 없다 — 실전 1이 표 이름으로 다시 쓴다)."""
     two = "2024년 출생아 수는? 그리고 2024년 사망자 수는?"
-    calc = "2024년 출생아 수와 2024년 사망자 수는 각각 몇 명인가요?"
-    rewriter = Rewriter(QueriesStep(thought="t", search_query="", calc_query=calc))
-    out, search, stat = run("calc", rewriter, question=two)
-    assert out["route"] == "decompose" and stat.calls == [(calc, "101_A")]
+    rewriter = Rewriter(QueriesStep(thought="t", search_query=""))
+    out, search, stat = run("both", rewriter, question=two)
+    assert out["route"] == "decompose" and stat.calls == [(two, "101_A")]

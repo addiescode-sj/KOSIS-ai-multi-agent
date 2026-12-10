@@ -89,16 +89,6 @@ export const COPY = {
   steps: ["질문 이해", "통계표 찾기", "수치 계산", "답변 정리"] as const,
   stepsLabel: (done: number, total: number) =>
     `${total}단계 중 ${done}단계 완료`,
-  nodes: {
-    parse: "질문에서 지표·지역·기간 읽기",
-    retrieve: "관련 통계표 찾기",
-    rerank1: "후보 통계표 추리기",
-    rerank2: "가장 알맞은 표 고르기",
-    gate: "이 표로 답할 수 있는지 확인",
-    guide: "안내 문장 준비",
-    refuse: "답하기 어려운 이유 정리",
-  } as Record<string, string>,
-
   generating: {
     working: {
       title: "답을 찾고 있어요",
@@ -115,6 +105,24 @@ export const COPY = {
     incomplete: {
       title: "답변이 중간에 멈췄어요",
       text: "끝까지 확인하지 못한 답이에요.",
+    },
+    // what phase 1 is reading (T3-105, readings in lib/chat/answer): not the source, which comes with the result
+    reading: {
+      label: "읽고 있는 표",
+      retry: "다른 표로 다시 확인하고 있어요",
+      recent: "최근 자료",
+      by: "별",
+    },
+    // what the card is doing now, by the furthest step reached (T3-105, nowStep in lib/chat/answer)
+    now: {
+      read: "질문을 읽고 있어요",
+      find: "관련 통계표를 찾고 있어요",
+      narrow: "후보 표를 추리고 있어요",
+      pick: "가장 알맞은 표를 고르고 있어요",
+      check: "이 표로 답할 수 있는지 확인하고 있어요",
+      compute: "숫자를 코드로 계산하고 있어요",
+      write: "답변 문장을 쓰고 있어요",
+      guide: "안내 문장을 쓰고 있어요",
     },
     reconnectNote: "자동으로 한 번 더 연결해 볼게요. 잠시만 기다려 주세요.",
     incompleteWarning:
@@ -168,6 +176,11 @@ export const COPY = {
     missing_value: "해당 칸은 값이 공개되지 않았어요",
     out_of_scope: "지금 가진 KOSIS 통계표에서는 찾기 어려운 내용이에요",
   } as Record<string, string>,
+  // T3-109: refusals the agent's answer check made (same reasons as above, a different situation)
+  checkRefusals: {
+    region: "질문하신 지역의 값을 이 통계표에서 읽지 못했어요",
+    calc: "이 계산은 아직 할 수 없어요",
+  },
   refused: {
     unknown: "이 질문에는 정확한 숫자로 답하기 어려워요",
     available: "대신 확인할 수 있는 범위:",
