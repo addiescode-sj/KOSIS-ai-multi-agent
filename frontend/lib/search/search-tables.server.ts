@@ -2,6 +2,7 @@ import "server-only";
 
 import { cacheLife } from "next/cache";
 
+import { SERVER_OFF } from "../backend/errors.ts";
 import { request } from "../backend/request.ts";
 
 import { SearchRequest, SearchOutput } from "./schemas.ts";
@@ -26,6 +27,7 @@ export async function searchTables(question: string): Promise<TablesResult> {
       return { ok: true, out: res.data };
     }
     cacheLife("seconds");
+    if (res.code === "network") return { ok: false, message: SERVER_OFF }; // demo branch: the backend is off
     return {
       ok: false,
       message: res.code === "bad_response" ? COPY.search.badResponse : COPY.search.server(res.status ?? COPY.search.offline),

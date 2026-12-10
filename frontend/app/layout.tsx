@@ -10,8 +10,12 @@ import { Providers } from "./providers";
 import { COPY } from "@/lib/copy";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://kosis-ai-multi-agent.vercel.app"), // link previews need an absolute image address
   title: COPY.app.name,
   description: COPY.app.description,
+  // The preview image is app/opengraph-image.png
+  openGraph: { type: "website", locale: "ko_KR", siteName: COPY.app.name, title: COPY.app.name, description: COPY.app.description },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

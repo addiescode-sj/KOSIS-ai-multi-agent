@@ -1,0 +1,3182 @@
+{
+  "서울 통계 좀 보여줘": {
+    "question": "서울 통계 좀 보여줘",
+    "route": "skip",
+    "candidates": [],
+    "picked": [],
+    "no_answer": true,
+    "no_answer_reason": null,
+    "answer": "어떤 통계를 찾으시나요? 지표을(를) 조금 더 구체적으로 알려 주시면 찾아볼게요.",
+    "answer_origin": "refusal",
+    "table_key": null,
+    "stat_answer": null,
+    "chart": null,
+    "outcome": "clarify",
+    "attempted_keys": [],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "서울 통계 좀 보여줘",
+    "interpreted_by": null,
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "clarify",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "clarify",
+        "by": "llm",
+        "thought": "지역(서울)과 기간(이번)은 있으나 무엇을 세는지(지표)가 전혀 없어 무엇을 찾는지 알 수 없음"
+      }
+    ],
+    "review": null,
+    "search_question": null,
+    "key_fact_id": null,
+    "request_id": "521dbcc4f4bbd84d4a9564f4c94755c8"
+  },
+  "최근 5년 출생아 수 추이": {
+    "question": "최근 5년 출생아 수 추이",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B81A12",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A12",
+        "table_name": "시도/성/모의 연령(5세계급)/출산순위별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A12&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5471486066910145
+      },
+      {
+        "key": "101_DT_1B81A11",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A11",
+        "table_name": "시도/출산순위별 출생(쌍태아 이상)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1991 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A11&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.508476852360147
+      },
+      {
+        "key": "101_DT_1B80A03",
+        "org_id": "101",
+        "tbl_id": "DT_1B80A03",
+        "table_name": "시도/성/출산순위/출생시 체중별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B80A03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5015635191462335
+      },
+      {
+        "key": "101_DT_1B81A15",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A15",
+        "table_name": "시도/임신기간별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1995 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A15&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.499295383733787
+      },
+      {
+        "key": "101_DT_1B81A19",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A19",
+        "table_name": "시도/출산순위별 출생성비",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A19&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5218975699513484
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B81A12",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A12",
+        "table_name": "시도/성/모의 연령(5세계급)/출산순위별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A12&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5471486066910145
+      },
+      {
+        "key": "101_DT_1B81A11",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A11",
+        "table_name": "시도/출산순위별 출생(쌍태아 이상)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1991 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A11&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.508476852360147
+      },
+      {
+        "key": "101_DT_1B80A03",
+        "org_id": "101",
+        "tbl_id": "DT_1B80A03",
+        "table_name": "시도/성/출산순위/출생시 체중별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1993 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B80A03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5015635191462335
+      },
+      {
+        "key": "101_DT_1B81A15",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A15",
+        "table_name": "시도/임신기간별 출생",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1995 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A15&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.499295383733787
+      },
+      {
+        "key": "101_DT_1B81A19",
+        "org_id": "101",
+        "tbl_id": "DT_1B81A19",
+        "table_name": "시도/출산순위별 출생성비",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A19&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5218975699513484
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "서울특별시는 2021년 45,531명에서 2025년 45,516명으로 15명 줄었습니다(감소율 0.03%).\n\n출처: KOSIS / 인구동향조사 / 시도/성/모의 연령(5세계급)/출산순위별 출생 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A12&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B81A12",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "서울 통계 좀 보여줘 최근 5년 출생아 수 추이",
+        "type": "trend",
+        "item": null,
+        "periods": [],
+        "filters": {
+          "시도별": "서울특별시"
+        },
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "s",
+              "op": "select",
+              "cells": [
+                "DT_1B81A12|T1|11|00|00|2021",
+                "DT_1B81A12|T1|11|00|00|2022",
+                "DT_1B81A12|T1|11|00|00|2023",
+                "DT_1B81A12|T1|11|00|00|2024",
+                "DT_1B81A12|T1|11|00|00|2025"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "a",
+              "op": "aggregate",
+              "of": "s",
+              "fn": "first"
+            },
+            {
+              "id": "b",
+              "op": "aggregate",
+              "of": "s",
+              "fn": "last"
+            },
+            {
+              "id": "d",
+              "op": "combine",
+              "a": "b",
+              "b": "a",
+              "fn": "diff",
+              "orient": "fixed",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": null
+            },
+            {
+              "id": "g",
+              "op": "combine",
+              "a": "b",
+              "b": "a",
+              "fn": "pct_change",
+              "orient": "fixed",
+              "optional": true,
+              "scale": null,
+              "years": null,
+              "note": null
+            }
+          ],
+          "show": [
+            "a",
+            "b",
+            "d",
+            "g"
+          ],
+          "present": "trend",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 45531,
+            "unit": "명",
+            "period": "2021",
+            "dims": {
+              "시도별": "서울특별시",
+              "모의 연령(5세계급)별": "계",
+              "출산순위별": "총계",
+              "항목": "계"
+            },
+            "source_ref": "DT_1B81A12|T1|11|00|00|2021",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 42602,
+            "unit": "명",
+            "period": "2022",
+            "dims": {
+              "시도별": "서울특별시",
+              "모의 연령(5세계급)별": "계",
+              "출산순위별": "총계",
+              "항목": "계"
+            },
+            "source_ref": "DT_1B81A12|T1|11|00|00|2022",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 39456,
+            "unit": "명",
+            "period": "2023",
+            "dims": {
+              "시도별": "서울특별시",
+              "모의 연령(5세계급)별": "계",
+              "출산순위별": "총계",
+              "항목": "계"
+            },
+            "source_ref": "DT_1B81A12|T1|11|00|00|2023",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f4",
+            "value": 41605,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "시도별": "서울특별시",
+              "모의 연령(5세계급)별": "계",
+              "출산순위별": "총계",
+              "항목": "계"
+            },
+            "source_ref": "DT_1B81A12|T1|11|00|00|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f5",
+            "value": 45516,
+            "unit": "명",
+            "period": "2025",
+            "dims": {
+              "시도별": "서울특별시",
+              "모의 연령(5세계급)별": "계",
+              "출산순위별": "총계",
+              "항목": "계"
+            },
+            "source_ref": "DT_1B81A12|T1|11|00|00|2025",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f6",
+            "value": -15,
+            "unit": "명",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f5 - f1",
+            "round": 0,
+            "measure_kind": null,
+            "note": null
+          },
+          {
+            "id": "f7",
+            "value": -0.03,
+            "unit": "%",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "(f5 / f1 - 1) * 100",
+            "round": 2,
+            "measure_kind": null,
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "서울특별시는 2021년 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "에서 "
+        },
+        {
+          "kind": "text",
+          "text": "2025년 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f5"
+        },
+        {
+          "kind": "text",
+          "text": "으로"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f6"
+        },
+        {
+          "kind": "text",
+          "text": " 줄었습니다"
+        },
+        {
+          "kind": "text",
+          "text": "(감소율 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f7"
+        },
+        {
+          "kind": "text",
+          "text": ")"
+        },
+        {
+          "kind": "text",
+          "text": "."
+        }
+      ],
+      "text": "서울특별시는 2021년 45,531명에서 2025년 45,516명으로 15명 줄었습니다(감소율 0.03%).\n\n출처: KOSIS / 인구동향조사 / 시도/성/모의 연령(5세계급)/출산순위별 출생 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A12&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B81A12",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/성/모의 연령(5세계급)/출산순위별 출생",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B81A12&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "line",
+      "title": "서울특별시 추이",
+      "unit": "명",
+      "series": [
+        {
+          "name": "서울특별시 추이",
+          "points": [
+            {
+              "label": "2021",
+              "value": 45531,
+              "display": "45,531명",
+              "fact_id": "f1",
+              "period": "2021",
+              "highlight": true,
+              "share_pct": null
+            },
+            {
+              "label": "2022",
+              "value": 42602,
+              "display": "42,602명",
+              "fact_id": "f2",
+              "period": "2022",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2023",
+              "value": 39456,
+              "display": "39,456명",
+              "fact_id": "f3",
+              "period": "2023",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2024",
+              "value": 41605,
+              "display": "41,605명",
+              "fact_id": "f4",
+              "period": "2024",
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "2025",
+              "value": 45516,
+              "display": "45,516명",
+              "fact_id": "f5",
+              "period": "2025",
+              "highlight": true,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "trend"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B81A12"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "서울 통계 좀 보여줘 최근 5년 출생아 수 추이",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "rewrite",
+        "by": "rule",
+        "thought": "되묻기에 대한 답"
+      },
+      {
+        "step": "rewrite",
+        "action": "rewrite",
+        "by": "rule",
+        "thought": "원문(·되묻기 답)을 그대로 이어 씀"
+      },
+      {
+        "step": "sufficiency",
+        "action": "sufficient",
+        "by": "none",
+        "thought": ""
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "지표 출생아 수, 지역 서울, 기간 최근 5년(상대 시점이므로 연도로 환산하지 않음), 조건 없음"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "질문은 '최근 5년 출생아 수 추이'를 묻고 있으나, 후보 표들은 모두 5년 주기의 인구총조사(이동인구, 적생아, 부인수 등) 또는 연도별 출생성비(2025년 종료)로, 최근 5년(2021~2025)의 연도별 출생아 수 추이를 보여줄 수 있는 표가 없습니다. 특히 '추이'를 위해 연도별 데이터가 필요한데, 후보에 연도별 출생아 수(인구동향조사)가 없습니다. 하지만 지시사항에 '후보에 맞는 표가 없어 보여도 single을 고른다(없으면 다음 검색 단계가 거절한다)'고 하므로, 가장 관련성이 높은 단일 표를 선택하거나 single로 처리하여 다음 단계에서 거절되도록 합니다. 후보 중 출생아 수와 지역(서울)이 포함된 표는 [1], [2], [3], [4]가 있으나 모두 인구총조사의 특수한 지표(이동, 적생아, 부인)입니다. [5]는 출생성비입니다. 엄밀히 말하면 맞는 표가 없으므로 single로 판단하고 tables는 비워두거나 가장 가까운 것을 고르지만, 지시상 '없으면 다음 검색 단계가 거절'하므로 single이 적절합니다. 다만 multi_table/decompose가 아닌 단일 질문이므로 single입니다."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B81A12', '101_DT_1B81A11', '101_DT_1B80A03']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f7",
+        "by": "llm",
+        "thought": "추이: 최근 5년 출생아 수의 변화 추이"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "최근 5년 서울 출생아 수",
+    "key_fact_id": "f7",
+    "request_id": "682f1c2c3ea6429147381de2f4044644"
+  },
+  "2024년 출생아 수와 사망자 수 알려줘": {
+    "question": "2024년 출생아 수와 사망자 수 알려줘",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5407853448859072
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.495356440820907
+      },
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5098670113245272
+      },
+      {
+        "key": "101_INH_1B8000F_02",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_02",
+        "table_name": "사망자수, 조사망률, 기대수명",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_02&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A22&conn_path=I4",
+        "score": 0.46781561980983377
+      },
+      {
+        "key": "101_DT_1BPA004",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA004",
+        "table_name": "장래 인구변동요인(출생, 사망, 국제이동) / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA004&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.5478595764720702
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B8000F",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "table_name": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5407853448859072
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.495356440820907
+      },
+      {
+        "key": "101_INH_1B8000F_01",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_01",
+        "table_name": "출생아수, 합계출산율, 자연증가 등",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_01&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A21&conn_path=I4",
+        "score": 0.5098670113245272
+      },
+      {
+        "key": "101_INH_1B8000F_02",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_02",
+        "table_name": "사망자수, 조사망률, 기대수명",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_02&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A22&conn_path=I4",
+        "score": 0.46781561980983377
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 출생아 수는 238,317명으로, 사망자 수는 358,569명입니다.\n\n출처: KOSIS / 인구동향조사 / 인구동태건수 및 동태율 추이(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B8000F",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 출생아 수와 사망자 수 알려줘",
+        "type": "compare",
+        "item": null,
+        "periods": [
+          "2024"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [],
+        "targets": [
+          {
+            "기본항목별": "출생아수(명)"
+          },
+          {
+            "기본항목별": "사망자수(명)"
+          }
+        ],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "x",
+              "op": "select",
+              "cells": [
+                "DT_1B8000F|T1|11|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "y",
+              "op": "select",
+              "cells": [
+                "DT_1B8000F|T1|12|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            }
+          ],
+          "show": [
+            "x",
+            "y"
+          ],
+          "present": "compare",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 238317,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "기본항목별": "출생아수(명)"
+            },
+            "source_ref": "DT_1B8000F|T1|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 358569,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "기본항목별": "사망자수(명)"
+            },
+            "source_ref": "DT_1B8000F|T1|12|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 출생아 수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "으로, 사망자 수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f2"
+        },
+        {
+          "kind": "text",
+          "text": "입니다."
+        }
+      ],
+      "text": "2024년 출생아 수는 238,317명으로, 사망자 수는 358,569명입니다.\n\n출처: KOSIS / 인구동향조사 / 인구동태건수 및 동태율 추이(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B8000F",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "인구동태건수 및 동태율 추이(출생,사망,혼인,이혼)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000F&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "bar",
+      "title": "2024년",
+      "unit": "명",
+      "series": [
+        {
+          "name": "2024년",
+          "points": [
+            {
+              "label": "출생아수",
+              "value": 238317,
+              "display": "238,317명",
+              "fact_id": "f1",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "사망자수",
+              "value": 358569,
+              "display": "358,569명",
+              "fact_id": "f2",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2"
+      ],
+      "orientation": "vertical",
+      "sort": [
+        "출생아수",
+        "사망자수"
+      ],
+      "pattern": "plan"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B8000F"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 출생아 수와 사망자 수 알려줘",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(출생아 수, 사망자 수)와 기간(2024년)이 명확히 제시된 통계 질문"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "지표 둘: 출생아 수, 사망자 수. 지역 없음(전체), 기간 2024년, 연산 없음(단순 나열)"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "2024년 실제 출생아 수와 사망자 수를 묻는 질문이므로, 장래인구추계(미래 전망)가 아닌 인구동향조사(실적) 표가 필요하며, 후보 [2]에 두 지표가 모두 포함되어 있어 단일 표로 답변 가능"
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B8000F', '101_DT_1B8000G', '101_INH_1B8000F_01']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f1",
+        "by": "llm",
+        "thought": "단일: 2024년 출생아 수와 사망자 수 각각의 단일 값"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 출생아 수 사망자 수",
+    "key_fact_id": "f1",
+    "request_id": "f2408c1b7b05069114a8b2fdecbcd9d6"
+  },
+  "부산과 서울 비교해줄 수 있어?": {
+    "question": "부산과 서울 비교해줄 수 있어?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.4888901445597058
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5057667178610888
+      },
+      {
+        "key": "101_DT_1BPB004",
+        "org_id": "101",
+        "tbl_id": "DT_1BPB004",
+        "table_name": "장래 인구변동요인(출생, 사망, 인구이동)/시도",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2052)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPB004&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_30&conn_path=I4",
+        "score": 0.5303067212748666
+      },
+      {
+        "key": "101_DT_1BPA004",
+        "org_id": "101",
+        "tbl_id": "DT_1BPA004",
+        "table_name": "장래 인구변동요인(출생, 사망, 국제이동) / 전국",
+        "survey_name": "장래인구추계",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2072)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1BPA004&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A41_10&conn_path=I4",
+        "score": 0.46917561615240844
+      },
+      {
+        "key": "101_DT_1B80A11",
+        "org_id": "101",
+        "tbl_id": "DT_1B80A11",
+        "table_name": "시도/성/연령(각세)별 사망자수",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1983 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B80A11&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A22&conn_path=I4",
+        "score": 0.46415737912226973
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.4888901445597058
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5057667178610888
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 부산광역시의 출생아 수는 13,063명이고, 사망자 수는 26,816명이며, 서울특별시는 각각 41,605명과 52,725명으로, 출생아 수 차이는 28,542명 증가하였고, 사망자 수 차이는 25,909명 증가하였습니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B8000H",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 부산과 서울 출생아 수와 사망자 수 비교",
+        "type": "compare",
+        "item": "출생건수 (명)",
+        "periods": [
+          "2024"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [
+          "출생건수 (명)",
+          "사망건수 (명)"
+        ],
+        "targets": [
+          {
+            "항목": "출생건수 (명)"
+          },
+          {
+            "항목": "사망건수 (명)"
+          }
+        ],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "a1",
+              "op": "select",
+              "cells": [],
+              "table": null,
+              "item": {
+                "codes": [
+                  "T10"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별": {
+                  "codes": [
+                    "21"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "a2",
+              "op": "select",
+              "cells": [],
+              "table": null,
+              "item": {
+                "codes": [
+                  "T10"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별": {
+                  "codes": [
+                    "11"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "b1",
+              "op": "select",
+              "cells": [],
+              "table": null,
+              "item": {
+                "codes": [
+                  "T20"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별": {
+                  "codes": [
+                    "21"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "b2",
+              "op": "select",
+              "cells": [],
+              "table": null,
+              "item": {
+                "codes": [
+                  "T20"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별": {
+                  "codes": [
+                    "11"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "c1",
+              "op": "combine",
+              "a": "a1",
+              "b": "a2",
+              "fn": "diff",
+              "orient": "larger_first",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": "출생아 수 차이"
+            },
+            {
+              "id": "c2",
+              "op": "combine",
+              "a": "b1",
+              "b": "b2",
+              "fn": "diff",
+              "orient": "larger_first",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": "사망자 수 차이"
+            }
+          ],
+          "show": [
+            "a1",
+            "a2",
+            "b1",
+            "b2",
+            "c1",
+            "c2"
+          ],
+          "present": "compare",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 13063,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "부산광역시",
+              "항목": "출생건수 (명)"
+            },
+            "source_ref": "DT_1B8000H|T10|21|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 41605,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "서울특별시",
+              "항목": "출생건수 (명)"
+            },
+            "source_ref": "DT_1B8000H|T10|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 26816,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "부산광역시",
+              "항목": "사망건수 (명)"
+            },
+            "source_ref": "DT_1B8000H|T20|21|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f4",
+            "value": 52725,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "서울특별시",
+              "항목": "사망건수 (명)"
+            },
+            "source_ref": "DT_1B8000H|T20|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f5",
+            "value": 28542,
+            "unit": "명",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f2 - f1",
+            "round": 0,
+            "measure_kind": null,
+            "note": "출생아 수 차이"
+          },
+          {
+            "id": "f6",
+            "value": 25909,
+            "unit": "명",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f4 - f3",
+            "round": 0,
+            "measure_kind": null,
+            "note": "사망자 수 차이"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 부산광역시의 출생아 수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "이고, 사망자 수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f3"
+        },
+        {
+          "kind": "text",
+          "text": "이며, 서울특별시는 각각 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f2"
+        },
+        {
+          "kind": "text",
+          "text": "과 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f4"
+        },
+        {
+          "kind": "text",
+          "text": "으로, 출생아 수 차이는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f5"
+        },
+        {
+          "kind": "text",
+          "text": " 증가하였고, 사망자 수 차이는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f6"
+        },
+        {
+          "kind": "text",
+          "text": " 증가하였습니다."
+        }
+      ],
+      "text": "2024년 부산광역시의 출생아 수는 13,063명이고, 사망자 수는 26,816명이며, 서울특별시는 각각 41,605명과 52,725명으로, 출생아 수 차이는 28,542명 증가하였고, 사망자 수 차이는 25,909명 증가하였습니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "bar",
+      "title": "2024년",
+      "unit": "명",
+      "series": [
+        {
+          "name": "2024년",
+          "points": [
+            {
+              "label": "부산광역시 출생건수",
+              "value": 13063,
+              "display": "13,063명",
+              "fact_id": "f1",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "서울특별시 출생건수",
+              "value": 41605,
+              "display": "41,605명",
+              "fact_id": "f2",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "부산광역시 사망건수",
+              "value": 26816,
+              "display": "26,816명",
+              "fact_id": "f3",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "서울특별시 사망건수",
+              "value": 52725,
+              "display": "52,725명",
+              "fact_id": "f4",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2",
+        "f3",
+        "f4"
+      ],
+      "orientation": "vertical",
+      "sort": [
+        "부산광역시 출생건수",
+        "서울특별시 출생건수",
+        "부산광역시 사망건수",
+        "서울특별시 사망건수"
+      ],
+      "pattern": "plan"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B8000H"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 부산과 서울 출생아 수와 사망자 수 비교",
+    "interpreted_by": "llm",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "직전 질문의 지표(출생아 수, 사망자 수)와 연도(2024년)를 이어받아 지역을 부산과 서울로 비교 요청하는 말"
+      },
+      {
+        "step": "context",
+        "action": "search_again",
+        "by": "llm",
+        "thought": "직전 조건을 채운 문장으로 새로 찾음"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "이어 묻는 말. 지역을 부산·서울로 변경. 지표 출생아 수, 사망자 수, 기간 2024년은 직전 질문에서"
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B8000H', '101_DT_1B8000G', '101_DT_1BPB004']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f5",
+        "by": "llm",
+        "thought": "비교: 두 지역을 견준 출생아 수와 사망자 수의 차이"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 부산 서울 출생아 수 사망자 수",
+    "key_fact_id": "f5",
+    "request_id": "b2ae4cbb173cf0464d61a1ba83a51830"
+  },
+  "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘": {
+    "question": "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1MR2061",
+        "org_id": "101",
+        "tbl_id": "DT_1MR2061",
+        "table_name": "가구주의 성, 연령 및 혼인상태별 가구 - 시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1MR2061&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_10_10&conn_path=I4",
+        "score": 0.4298011064529419
+      },
+      {
+        "key": "101_DT_1JC1012",
+        "org_id": "101",
+        "tbl_id": "DT_1JC1012",
+        "table_name": "가구주의 성, 연령 및 혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2010 ~ 2010)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1JC1012&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2010_10&conn_path=I4",
+        "score": 0.4075393919670227
+      },
+      {
+        "key": "101_DT_1GA0503",
+        "org_id": "101",
+        "tbl_id": "DT_1GA0503",
+        "table_name": "가구주의 성/연령/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2005 ~ 2005)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1GA0503&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12B1&conn_path=I4",
+        "score": 0.41718099014872445
+      },
+      {
+        "key": "101_DT_1PE1510",
+        "org_id": "101",
+        "tbl_id": "DT_1PE1510",
+        "table_name": "가구주의 성별/연령별/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2015 ~ 2015)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1PE1510&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_20_10&conn_path=I4",
+        "score": 0.3999956250190735
+      },
+      {
+        "key": "101_DT_1PE2013",
+        "org_id": "101",
+        "tbl_id": "DT_1PE2013",
+        "table_name": "가구주의 성별/세대구성별/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2020 ~ 2020)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1PE2013&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_001_001&conn_path=I4",
+        "score": 0.41340510089336924
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1MR2061",
+        "org_id": "101",
+        "tbl_id": "DT_1MR2061",
+        "table_name": "가구주의 성, 연령 및 혼인상태별 가구 - 시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "년 (2022 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1MR2061&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_10_10&conn_path=I4",
+        "score": 0.4298011064529419
+      },
+      {
+        "key": "101_DT_1JC1012",
+        "org_id": "101",
+        "tbl_id": "DT_1JC1012",
+        "table_name": "가구주의 성, 연령 및 혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2010 ~ 2010)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1JC1012&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2010_10&conn_path=I4",
+        "score": 0.4075393919670227
+      },
+      {
+        "key": "101_DT_1GA0503",
+        "org_id": "101",
+        "tbl_id": "DT_1GA0503",
+        "table_name": "가구주의 성/연령/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2005 ~ 2005)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1GA0503&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12B1&conn_path=I4",
+        "score": 0.41718099014872445
+      },
+      {
+        "key": "101_DT_1PE1510",
+        "org_id": "101",
+        "tbl_id": "DT_1PE1510",
+        "table_name": "가구주의 성별/연령별/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2015 ~ 2015)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1PE1510&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_20_10&conn_path=I4",
+        "score": 0.3999956250190735
+      },
+      {
+        "key": "101_DT_1PE2013",
+        "org_id": "101",
+        "tbl_id": "DT_1PE2013",
+        "table_name": "가구주의 성별/세대구성별/혼인상태별 가구(일반가구)-시군구",
+        "survey_name": "인구총조사",
+        "organization": "국가데이터처",
+        "period": "5년 (2020 ~ 2020)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1PE2013&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_001_001&conn_path=I4",
+        "score": 0.41340510089336924
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "질문에 시점이 없어 가장 최근 시점인 2025년 기준으로 답합니다.\n2025년 서울특별시의 유배우 가구는 2,076,683으로 나타났습니다.\n\n출처: KOSIS / 인구총조사 / 가구주의 성, 연령 및 혼인상태별 가구 - 시군구 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1MR2061&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_10_10&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1MR2061",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘",
+        "type": "value",
+        "item": "일반가구_유배우",
+        "periods": [
+          "2025"
+        ],
+        "filters": {
+          "행정구역별(시군구)": "서울특별시",
+          "가구주의 연령별": "합계"
+        },
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "a",
+              "op": "select",
+              "cells": [],
+              "table": null,
+              "item": {
+                "codes": [
+                  "T3"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별(시군구)": {
+                  "codes": [
+                    "11"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2025"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            }
+          ],
+          "show": [
+            "a"
+          ],
+          "present": "value",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 2076683,
+            "unit": null,
+            "period": "2025",
+            "dims": {
+              "행정구역별(시군구)": "서울특별시",
+              "가구주의 연령별": "합계",
+              "항목": "일반가구_유배우"
+            },
+            "source_ref": "DT_1MR2061|T3|11|000|2025",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2025년 서울특별시의 유배우 가구는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "으로 나타났습니다."
+        }
+      ],
+      "text": "질문에 시점이 없어 가장 최근 시점인 2025년 기준으로 답합니다.\n2025년 서울특별시의 유배우 가구는 2,076,683으로 나타났습니다.\n\n출처: KOSIS / 인구총조사 / 가구주의 성, 연령 및 혼인상태별 가구 - 시군구 (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1MR2061&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_10_10&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {
+        "period": "latest (2025)"
+      },
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1MR2061",
+        "survey_nm": "인구총조사",
+        "tbl_nm": "가구주의 성, 연령 및 혼인상태별 가구 - 시군구",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1MR2061&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A12_2015_1_10_10&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [
+        {
+          "kind": "default_applied",
+          "text": "질문에 없는 가구주의 연령별은(는) '합계' 기준입니다.",
+          "fact_ids": []
+        }
+      ],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": null,
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1MR2061"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘",
+    "interpreted_by": "llm",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "직전 질문과 다른 주제(혼인 가구 수)로 새 질문을 시작함"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "지표 혼인 가구 수, 지역 서울, 기간 없음(최신), 조건 없음"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "질문은 '서울의 혼인 가구 수'로, 이는 가구주의 혼인상태가 '유배우'인 가구를 의미하며, 후보 표들 모두 시도별 혼인상태별 가구 수를 포함하고 있어 단일 표로 답변 가능함."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1MR2061', '101_DT_1JC1012', '101_DT_1GA0503']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f1",
+        "by": "rule",
+        "thought": "숫자 하나"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "서울 혼인 가구 수",
+    "key_fact_id": "f1",
+    "request_id": "78c50a0962b38d3f691ea639edc4b01b"
+  },
+  "2024년 서울과 경기의 혼인 건수를 비교해줘": {
+    "question": "2024년 서울과 경기의 혼인 건수를 비교해줘",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5202575505163783
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.4845800823837816
+      },
+      {
+        "key": "101_DT_1B83A07",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A07",
+        "table_name": "시도/재혼연령별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A07&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_2&conn_path=I4",
+        "score": 0.4429006738425978
+      },
+      {
+        "key": "101_DT_1B83A33",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A33",
+        "table_name": "시도/연령(5세)별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A33&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_1&conn_path=I4",
+        "score": 0.4655152934374629
+      },
+      {
+        "key": "101_DT_1B83A34",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A34",
+        "table_name": "시도/일반혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A34&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_1&conn_path=I4",
+        "score": 0.43584281740232145
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5202575505163783
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.4845800823837816
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 서울특별시와 경기도의 혼인 건수는 각각 42,471건, 62,629건으로, 경기도의 혼인 건수가 더 많으며 그 차이는 20,158건입니다. 또한, 경기도의 혼인 건수는 서울보다 약 1.47배 많습니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B8000H",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 서울과 경기의 혼인 건수를 비교해줘",
+        "type": "compare",
+        "item": "혼인건수 (건)",
+        "periods": [
+          "2024"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [],
+        "targets": [
+          {
+            "행정구역별": "서울특별시"
+          },
+          {
+            "행정구역별": "경기도"
+          }
+        ],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "x",
+              "op": "select",
+              "cells": [
+                "DT_1B8000H|T40|11|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "y",
+              "op": "select",
+              "cells": [
+                "DT_1B8000H|T40|31|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "d",
+              "op": "combine",
+              "a": "x",
+              "b": "y",
+              "fn": "diff",
+              "orient": "larger_first",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": null
+            },
+            {
+              "id": "r",
+              "op": "combine",
+              "a": "x",
+              "b": "y",
+              "fn": "ratio",
+              "orient": "larger_first",
+              "optional": true,
+              "scale": null,
+              "years": null,
+              "note": null
+            }
+          ],
+          "show": [
+            "x",
+            "y",
+            "d",
+            "r"
+          ],
+          "present": "compare",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 42471,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "서울특별시",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 62629,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "경기도",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|31|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 20158,
+            "unit": "건",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f2 - f1",
+            "round": 0,
+            "measure_kind": null,
+            "note": null
+          },
+          {
+            "id": "f4",
+            "value": 1.47,
+            "unit": "배",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f2 / f1",
+            "round": 2,
+            "measure_kind": null,
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 서울특별시와 경기도의 혼인 건수는 각각 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": ", "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f2"
+        },
+        {
+          "kind": "text",
+          "text": "으로, 경기도의 혼인 건수가 더 많으며 그 차이는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f3"
+        },
+        {
+          "kind": "text",
+          "text": "입니다. 또한, 경기도의 혼인 건수는 서울보다 약 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f4"
+        },
+        {
+          "kind": "text",
+          "text": " 많습니다."
+        }
+      ],
+      "text": "2024년 서울특별시와 경기도의 혼인 건수는 각각 42,471건, 62,629건으로, 경기도의 혼인 건수가 더 많으며 그 차이는 20,158건입니다. 또한, 경기도의 혼인 건수는 서울보다 약 1.47배 많습니다.\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "bar",
+      "title": "2024년 혼인건수 비교",
+      "unit": "건",
+      "series": [
+        {
+          "name": "2024년 혼인건수 비교",
+          "points": [
+            {
+              "label": "서울특별시",
+              "value": 42471,
+              "display": "42,471건",
+              "fact_id": "f1",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "경기도",
+              "value": 62629,
+              "display": "62,629건",
+              "fact_id": "f2",
+              "period": null,
+              "highlight": true,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2"
+      ],
+      "orientation": "vertical",
+      "sort": [
+        "서울특별시",
+        "경기도"
+      ],
+      "pattern": "compare"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B8000H"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 서울과 경기의 혼인 건수를 비교해줘",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(혼인 건수), 지역(서울, 경기), 기간(2024년)이 모두 명시되어 있어 검색 가능"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "지표 혼인 건수, 지역 서울·경기, 기간 2024년, 비교"
+      },
+      {
+        "step": "plan",
+        "action": "single",
+        "by": "llm",
+        "thought": "서울과 경기의 2024년 혼인 건수를 비교하는 것은 동일한 지표(혼인건수)의 지역 비교이므로 하나의 표로 답할 수 있다."
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B8000H', '101_DT_1B8000G', '101_DT_1B83A07']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f3",
+        "by": "llm",
+        "thought": "비교: 서울과 경기를 견주며 차이를 묻는다"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 서울 경기 혼인 건수",
+    "key_fact_id": "f3",
+    "request_id": "d7465c95bda0aa5ad3c907917e19e8b9"
+  },
+  "그러면 둘을 합치면 전국의 몇 퍼센트 정도야?": {
+    "question": "그러면 둘을 합치면 전국의 몇 퍼센트 정도야?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5424251455247093
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5215541669001218
+      },
+      {
+        "key": "101_INH_1B8000F_03",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_03",
+        "table_name": "혼인건수, 조혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4",
+        "score": 0.5542929869032416
+      },
+      {
+        "key": "101_DT_1B83A34",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A34",
+        "table_name": "시도/일반혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A34&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_1&conn_path=I4",
+        "score": 0.5113719674654121
+      },
+      {
+        "key": "101_DT_1B83A33",
+        "org_id": "101",
+        "tbl_id": "DT_1B83A33",
+        "table_name": "시도/연령(5세)별 혼인",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B83A33&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23_1&conn_path=I4",
+        "score": 0.5101639908259012
+      }
+    ],
+    "picked": [
+      {
+        "key": "101_DT_1B8000H",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "table_name": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1990 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4",
+        "score": 0.5424251455247093
+      },
+      {
+        "key": "101_DT_1B8000G",
+        "org_id": "101",
+        "tbl_id": "DT_1B8000G",
+        "table_name": "월.분기.연간 인구동향(출생,사망,혼인,이혼)",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1981 ~ 2025) , 분기 (198101 ~ 202602) , 월 (198101 ~ 202607)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000G&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A_3&conn_path=I4",
+        "score": 0.5215541669001218
+      },
+      {
+        "key": "101_INH_1B8000F_03",
+        "org_id": "101",
+        "tbl_id": "INH_1B8000F_03",
+        "table_name": "혼인건수, 조혼인율",
+        "survey_name": "인구동향조사",
+        "organization": "국가데이터처",
+        "period": "년 (1970 ~ 2025)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=INH_1B8000F_03&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A23&conn_path=I4",
+        "score": 0.5542929869032416
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 전국 혼인건수 가운데 서울특별시·경기도 비중은 47.25%입니다(42,471건 + 62,629건 / 전체 222,412건).\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "101_DT_1B8000H",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 서울과 경기의 혼인 건수를 비교해줘 그러면 둘을 합치면 전국의 몇 퍼센트 정도야?",
+        "type": "share",
+        "item": "혼인건수 (건)",
+        "periods": [
+          "2024"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "p",
+              "op": "select",
+              "cells": [
+                "DT_1B8000H|T40|11|2024",
+                "DT_1B8000H|T40|31|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "t",
+              "op": "select",
+              "cells": [
+                "DT_1B8000H|T40|00|2024"
+              ],
+              "table": null,
+              "item": null,
+              "dims": {},
+              "periods": null
+            },
+            {
+              "id": "s",
+              "op": "combine",
+              "a": "p",
+              "b": "t",
+              "fn": "share",
+              "orient": "fixed",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": null
+            }
+          ],
+          "show": [
+            "p",
+            "t",
+            "s"
+          ],
+          "present": "share",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 42471,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "서울특별시",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|11|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 62629,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "경기도",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|31|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 222412,
+            "unit": "건",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "전국",
+              "항목": "혼인건수 (건)"
+            },
+            "source_ref": "DT_1B8000H|T40|00|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_flow",
+            "note": null
+          },
+          {
+            "id": "f4",
+            "value": 47.25,
+            "unit": "%",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "(f1 + f2) / f3 * 100",
+            "round": 2,
+            "measure_kind": null,
+            "note": null
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 전국 혼인건수 가운데 서울특별시·경기도 비중은 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f4"
+        },
+        {
+          "kind": "text",
+          "text": "입니다("
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": " + "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f2"
+        },
+        {
+          "kind": "text",
+          "text": " / 전체 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f3"
+        },
+        {
+          "kind": "text",
+          "text": ")."
+        }
+      ],
+      "text": "2024년 전국 혼인건수 가운데 서울특별시·경기도 비중은 47.25%입니다(42,471건 + 62,629건 / 전체 222,412건).\n\n출처: KOSIS / 인구동향조사 / 시도/인구동태건수 및 동태율(출생,사망,혼인,이혼) (http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "101",
+        "tbl_id": "DT_1B8000H",
+        "survey_nm": "인구동향조사",
+        "tbl_nm": "시도/인구동태건수 및 동태율(출생,사망,혼인,이혼)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B8000H&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=A2_6&conn_path=I4"
+      },
+      "sources": [],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "pie",
+      "title": "2024년 전국 혼인건수 가운데 서울특별시·경기도 비중 47.25%",
+      "unit": "건",
+      "series": [
+        {
+          "name": "2024년 전국 혼인건수 가운데 서울특별시·경기도 비중 47.25%",
+          "points": [
+            {
+              "label": "서울특별시",
+              "value": 42471,
+              "display": "42,471건",
+              "fact_id": "f1",
+              "period": null,
+              "highlight": true,
+              "share_pct": 19.1
+            },
+            {
+              "label": "경기도",
+              "value": 62629,
+              "display": "62,629건",
+              "fact_id": "f2",
+              "period": null,
+              "highlight": true,
+              "share_pct": 28.2
+            },
+            {
+              "label": "그 외",
+              "value": 117312,
+              "display": "117,312건",
+              "fact_id": null,
+              "period": null,
+              "highlight": false,
+              "share_pct": 52.7
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2",
+        "f3",
+        "f4"
+      ],
+      "orientation": null,
+      "sort": null,
+      "pattern": "share"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "101_DT_1B8000H"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 서울과 경기의 혼인 건수를 비교해줘 그러면 둘을 합치면 전국의 몇 퍼센트 정도야?",
+    "interpreted_by": "rule",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "직전 질문의 지표(혼인 건수)와 지역(서울, 경기)을 이어받아 전국 대비 비율을 묻는 이어 묻기"
+      },
+      {
+        "step": "context",
+        "action": "reading_rejected",
+        "by": "rule",
+        "thought": "27B relation follow_up · 문장 검사 탈락 word:퍼센트인지,알려줘 · 쓴 문장: 2024년 서울과 경기의 혼인 건수가 전국의 몇 퍼센트인지 알려줘"
+      },
+      {
+        "step": "context",
+        "action": "search_again",
+        "by": "rule",
+        "thought": "직전 조건을 채운 문장으로 새로 찾음"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "이어 묻는 말. 직전 질문(2024년 서울·경기 혼인 건수)의 지표(혼인 건수)와 기간(2024년)을 유지. 이번 질문은 '전국'의 혼인 건수를 추가로 필요로 하며, 서울+경기 합을 전국으로 나눈 비율(퍼센트)을 구하는 복합 질문. 지역: 서울, 경기, 전국. 연산: (서울 혼인 건수 + 경기 혼인 건수) / 전국 혼인 건수 * 100"
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['101_DT_1B8000H', '101_DT_1B8000G', '101_INH_1B8000F_03']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": ""
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f4",
+        "by": "llm",
+        "thought": "비중: 전체의 몇 %를 묻는다"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 서울 경기 전국 혼인 건수",
+    "key_fact_id": "f4",
+    "request_id": "26eddc46670131fcb0724a6df9cf714b"
+  },
+  "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?": {
+    "question": "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?",
+    "route": "found",
+    "candidates": [
+      {
+        "key": "110_TX_11025_A000_A",
+        "org_id": "110",
+        "tbl_id": "TX_11025_A000_A",
+        "table_name": "시도별 외국인주민 현황",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2015 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4",
+        "score": 0.5204645681104331
+      },
+      {
+        "key": "110_DT_110025_A037_A",
+        "org_id": "110",
+        "tbl_id": "DT_110025_A037_A",
+        "table_name": "한국국적을 가지지 않은 자-외국국적동포(계)",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2016 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A037_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4",
+        "score": 0.6472270102961665
+      },
+      {
+        "key": "110_DT_110025_A039_A",
+        "org_id": "110",
+        "tbl_id": "DT_110025_A039_A",
+        "table_name": "한국국적을 가지지 않은 자-외국국적동포(여)",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2016 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A039_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4",
+        "score": 0.5817017804561995
+      },
+      {
+        "key": "110_DT_110025_A038_A",
+        "org_id": "110",
+        "tbl_id": "DT_110025_A038_A",
+        "table_name": "한국국적을 가지지 않은 자-외국국적동포(남)",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2016 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A038_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4",
+        "score": 0.5740111895200278
+      },
+      {
+        "key": "110_TX_11025_A001_A",
+        "org_id": "110",
+        "tbl_id": "TX_11025_A001_A",
+        "table_name": "시군구별 외국인주민 현황",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2015 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A001_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4",
+        "score": 0.4983752072825913
+      }
+    ],
+    "picked": [
+      {
+        "key": "110_TX_11025_A000_A",
+        "org_id": "110",
+        "tbl_id": "TX_11025_A000_A",
+        "table_name": "시도별 외국인주민 현황",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2015 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4",
+        "score": 0.5204645681104331
+      },
+      {
+        "key": "110_DT_110025_A037_A",
+        "org_id": "110",
+        "tbl_id": "DT_110025_A037_A",
+        "table_name": "한국국적을 가지지 않은 자-외국국적동포(계)",
+        "survey_name": "지방자치단체외국인주민현황",
+        "organization": "행정안전부",
+        "period": "년 (2016 ~ 2024)",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A037_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4",
+        "score": 0.6472270102961665
+      }
+    ],
+    "no_answer": false,
+    "no_answer_reason": null,
+    "answer": "2024년 경기도 외국인 주민 합계는 845,074명이고, 서울 중구 중국 외국국적 동포 수는 1,368명으로 두 수치의 차이는 843,706명 입니다.\n\n출처: KOSIS / 지방자치단체외국인주민현황 / 시도별 외국인주민 현황 (http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4); KOSIS / 지방자치단체외국인주민현황 / 한국국적을 가지지 않은 자-외국국적동포(계) (http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A037_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4)",
+    "answer_origin": "stat",
+    "table_key": "110_TX_11025_A000_A",
+    "stat_answer": {
+      "outcome": "answered",
+      "query": {
+        "question": "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?",
+        "type": "compare",
+        "item": null,
+        "periods": [
+          "2024"
+        ],
+        "filters": {},
+        "ambiguity": null,
+        "items": [],
+        "targets": [],
+        "reference": null,
+        "over": {},
+        "pick": null,
+        "plan": {
+          "plan_version": "3",
+          "steps": [
+            {
+              "id": "a",
+              "op": "select",
+              "cells": [],
+              "table": "TX_11025_A000_A",
+              "item": {
+                "codes": [
+                  "16110AAA0"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역별": {
+                  "codes": [
+                    "1110100A31"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                },
+                "거주외국인별": {
+                  "codes": [
+                    "15110AA000"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                },
+                "성별": {
+                  "codes": [
+                    "A001A"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "b",
+              "op": "select",
+              "cells": [],
+              "table": "DT_110025_A037_A",
+              "item": {
+                "codes": [
+                  "T001"
+                ],
+                "children_of": null,
+                "total": false,
+                "path": []
+              },
+              "dims": {
+                "행정구역(시군구)별": {
+                  "codes": [
+                    "11101HJG11020"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                },
+                "국적별": {
+                  "codes": [
+                    "N0202"
+                  ],
+                  "children_of": null,
+                  "total": false,
+                  "path": []
+                }
+              },
+              "periods": {
+                "kind": "list",
+                "periods": [
+                  "2024"
+                ],
+                "start": null,
+                "end": null,
+                "n": null,
+                "event": null,
+                "period": null,
+                "offset": 0,
+                "unit": null,
+                "to_latest": false,
+                "year": null,
+                "part": null
+              }
+            },
+            {
+              "id": "c",
+              "op": "combine",
+              "a": "a",
+              "b": "b",
+              "fn": "diff",
+              "orient": "fixed",
+              "optional": false,
+              "scale": null,
+              "years": null,
+              "note": "경기도 외국인주민 합계와 서울 중구 중국(한국계) 외국국적동포의 차이"
+            }
+          ],
+          "show": [
+            "a",
+            "b",
+            "c"
+          ],
+          "present": "compare",
+          "note": null,
+          "based_on": null
+        }
+      },
+      "result": {
+        "facts": [
+          {
+            "id": "f1",
+            "value": 845074,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역별": "경기도",
+              "거주외국인별": "합계",
+              "성별": "합계",
+              "항목": "시도별 외국인주민 현황"
+            },
+            "source_ref": "TX_11025_A000_A|16110AAA0|1110100A31|15110AA000|A001A|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f2",
+            "value": 1368,
+            "unit": "명",
+            "period": "2024",
+            "dims": {
+              "행정구역(시군구)별": "중구",
+              "국적별": "중국(한국계)",
+              "항목": "외국국적동포"
+            },
+            "source_ref": "DT_110025_A037_A|T001|11101HJG11020|N0202|2024",
+            "raw": null,
+            "derivation": null,
+            "round": null,
+            "measure_kind": "count_stock",
+            "note": null
+          },
+          {
+            "id": "f3",
+            "value": 843706,
+            "unit": "명",
+            "period": null,
+            "dims": null,
+            "source_ref": null,
+            "raw": null,
+            "derivation": "f1 - f2",
+            "round": 0,
+            "measure_kind": null,
+            "note": "경기도 외국인주민 합계와 서울 중구 중국(한국계) 외국국적동포의 차이"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "kind": "text",
+          "text": "2024년 경기도 외국인 주민 합계는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f1"
+        },
+        {
+          "kind": "text",
+          "text": "이고, 서울 중구 중국 외국국적 동포 수는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f2"
+        },
+        {
+          "kind": "text",
+          "text": "으로 두 수치의 차이는 "
+        },
+        {
+          "kind": "fact",
+          "fact_id": "f3"
+        },
+        {
+          "kind": "text",
+          "text": " 입니다."
+        }
+      ],
+      "text": "2024년 경기도 외국인 주민 합계는 845,074명이고, 서울 중구 중국 외국국적 동포 수는 1,368명으로 두 수치의 차이는 843,706명 입니다.\n\n출처: KOSIS / 지방자치단체외국인주민현황 / 시도별 외국인주민 현황 (http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4); KOSIS / 지방자치단체외국인주민현황 / 한국국적을 가지지 않은 자-외국국적동포(계) (http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A037_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4)",
+      "refusal": null,
+      "clarify_options": [],
+      "clarify_choices": [],
+      "default_applied": {},
+      "source": {
+        "org_id": "110",
+        "tbl_id": "TX_11025_A000_A",
+        "survey_nm": "지방자치단체외국인주민현황",
+        "tbl_nm": "시도별 외국인주민 현황",
+        "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4"
+      },
+      "sources": [
+        {
+          "org_id": "110",
+          "tbl_id": "TX_11025_A000_A",
+          "survey_nm": "지방자치단체외국인주민현황",
+          "tbl_nm": "시도별 외국인주민 현황",
+          "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=TX_11025_A000_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_10&conn_path=I4"
+        },
+        {
+          "org_id": "110",
+          "tbl_id": "DT_110025_A037_A",
+          "survey_nm": "지방자치단체외국인주민현황",
+          "tbl_nm": "한국국적을 가지지 않은 자-외국국적동포(계)",
+          "url": "http://kosis.kr/statHtml/statHtml.do?orgId=110&tblId=DT_110025_A037_A&lang_mode=ko&vw_cd=MT_ZTITLE&list_id=110_11025_2015_20&conn_path=I4"
+        }
+      ],
+      "numbers_origin": "code",
+      "numbers_verified": true,
+      "defaults_verified": true,
+      "caveats": [],
+      "context_fact_ids": [],
+      "table": null
+    },
+    "chart": {
+      "kind": "bar",
+      "title": "2024년",
+      "unit": "명",
+      "series": [
+        {
+          "name": "2024년",
+          "points": [
+            {
+              "label": "경기도 합계 합계 시도별 외국인주민 현황",
+              "value": 845074,
+              "display": "845,074명",
+              "fact_id": "f1",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            },
+            {
+              "label": "외국국적동포 중구 중국",
+              "value": 1368,
+              "display": "1,368명",
+              "fact_id": "f2",
+              "period": null,
+              "highlight": false,
+              "share_pct": null
+            }
+          ]
+        }
+      ],
+      "fact_ids": [
+        "f1",
+        "f2"
+      ],
+      "orientation": "vertical",
+      "sort": [
+        "경기도 합계 합계 시도별 외국인주민 현황",
+        "외국국적동포 중구 중국"
+      ],
+      "pattern": "plan"
+    },
+    "outcome": "answered",
+    "attempted_keys": [
+      "110_TX_11025_A000_A+110_DT_110025_A037_A"
+    ],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?",
+    "interpreted_by": "none",
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "search",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "search",
+        "by": "llm",
+        "thought": "지표(외국인주민 합계, 중국(한국계) 외국국적동포), 지역(경기도, 서울 중구), 기간(2024년)이 모두 명시되어 있어 검색 가능"
+      },
+      {
+        "step": "queries",
+        "action": "rewritten",
+        "by": "llm",
+        "thought": "지표 둘: 외국인주민 합계, 중국(한국계) 외국국적동포. 지역: 경기도, 서울 중구. 기간: 2024년. 연산: 외국인주민 합계 - 중국(한국계) 외국국적동포"
+      },
+      {
+        "step": "plan",
+        "action": "multi_table",
+        "by": "llm",
+        "thought": "질문은 2024년 경기도 외국인주민 합계(시도별 표)와 2024년 서울 중구 중국(한국계) 외국국적동포(시군구별 국적별 표)라는 서로 다른 두 지표의 값을 찾아 차이를 계산해야 하므로 multi_table이다. · 표 ['110_TX_11025_A000_A', '110_DT_110025_A037_A']"
+      },
+      {
+        "step": "verify",
+        "action": "answerable",
+        "by": "rerank2",
+        "thought": "넘길 표 ['110_TX_11025_A000_A', '110_DT_110025_A037_A', '110_DT_110025_A039_A']"
+      },
+      {
+        "step": "answer",
+        "action": "answered",
+        "by": "phase1",
+        "thought": "together 110_TX_11025_A000_A+110_DT_110025_A037_A"
+      },
+      {
+        "step": "review",
+        "action": "pass",
+        "by": "code",
+        "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f3",
+        "by": "llm",
+        "thought": "비교: 두 지역을 견줌 → 차이"
+      }
+    ],
+    "review": {
+      "numbers_verified": true,
+      "numbers": true,
+      "coverage": true,
+      "source": true,
+      "chart": true
+    },
+    "search_question": "2024년 경기도 외국인주민 합계 2024년 서울 중구 중국(한국계) 외국국적동포",
+    "key_fact_id": "f3",
+    "request_id": "f9b9406a2644ffd2b8035bcb3b7609ce"
+  },
+  "뉴욕시에 거주하는 한국 국민 수는 몇 명이야?": {
+    "question": "뉴욕시에 거주하는 한국 국민 수는 몇 명이야?",
+    "route": "skip",
+    "candidates": [],
+    "picked": [],
+    "no_answer": true,
+    "no_answer_reason": "out_of_scope",
+    "answer": "저는 KOSIS 통계표로 답하는 챗봇이라 통계와 관련 없는 질문에는 답하지 못해요. 찾고 싶은 통계의 지표·지역·기간을 알려 주세요.",
+    "answer_origin": "refusal",
+    "table_key": null,
+    "stat_answer": null,
+    "chart": null,
+    "outcome": "refused",
+    "attempted_keys": [],
+    "reused_table": false,
+    "degraded": false,
+    "resolved_question": "뉴욕시에 거주하는 한국 국민 수는 몇 명이야?",
+    "interpreted_by": null,
+    "chart_type": null,
+    "chart_note": null,
+    "sub_results": null,
+    "combined": null,
+    "intent": "template",
+    "trace": [
+      {
+        "step": "understand",
+        "action": "template",
+        "by": "llm",
+        "thought": "KOSIS는 한국 국가 통계이므로 해외(뉴욕시) 거주 한국인 수는 해당하지 않음"
+      }
+    ],
+    "review": null,
+    "search_question": null,
+    "key_fact_id": null,
+    "request_id": "ecaaf208da040e1edbe9b315c7bd5155"
+  }
+}

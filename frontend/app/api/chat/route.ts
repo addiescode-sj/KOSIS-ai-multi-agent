@@ -10,6 +10,7 @@ import { errorFrom, errorResponse, issuesText } from "@/lib/backend/errors";
 import {
   ChatResult, ChatStreamRequest, ErrorEvent, Meta, NodeEvent, QUESTION_MAX, ReadingEvent, StatEvent, TokenEvent,
 } from "@/lib/chat/schemas";
+import { demoResult } from "@/lib/chat/demo";
 import { parseSSE } from "@/lib/sse";
 import type { ChatMessage } from "@/types/chat";
 
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
   const { threadId, retryOf, inputMethod } = parsed.data;
   const question = lastQuestion(parsed.data.messages);
   if (!question) return errorResponse(422, "invalid_request", COPY.streamError.empty);
+  // ponytail: demo branch, the backend is off. Recorded result or the server-off card; the code below is unreachable here.
+  return demoResponse(question);
   // Read per request: a module-level constant would be fixed at build time in the standalone image
   const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -148,3 +151,17 @@ async function reply(res: Response): Promise<ErrorReply> {
   }
 }
 
+// The same parts a backend `result` event becomes (data-result + the answer as text), from lib/chat/demo
+function demoResponse(question: string) {
+  const result = demoResult(question);
+  const stream = createUIMessageStream<ChatMessage>({
+    execute: ({ writer }) => {
+      writer.write({ type: "start" });
+      writer.write({ type: "data-result", id: "result", data: result });
+      writer.write({ type: "text-start", id: "answer" });
+      writer.write({ type: "text-delta", id: "answer", delta: result.answer });
+      writer.write({ type: "text-end", id: "answer" });
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
+}

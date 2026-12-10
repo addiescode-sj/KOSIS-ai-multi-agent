@@ -1,6 +1,8 @@
 import { ArrowRight, ExternalLink, Table2 } from "@/components/icons";
 
+import { ServerOffSignal } from "@/components/demo/server-off-signal";
 import { Card } from "@/components/ui/card";
+import { SERVER_OFF } from "@/lib/backend/errors";
 import { DotLoader } from "@/components/ui/dot-loader";
 import { mergeTables, type TablesResult } from "@/lib/search/tables";
 
@@ -14,6 +16,7 @@ export function TableSection({ tables, q, wide }: { tables: TablesResult | undef
     <section>
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-sub"><Table2 size={16} />{COPY.search.tables} <span className="text-mute">{list.length}</span></h2>
       {!tables && <DotLoader label={COPY.search.finding} />}
+      {tables && !tables.ok && tables.message === SERVER_OFF && <ServerOffSignal />}
       {tables && !tables.ok && <Card className="px-5 py-8 text-center text-sm text-danger">{tables.message}</Card>}
       {tables?.ok && !list.length && <Card className="px-5 py-8 text-center text-sm text-sub">{tables.out.refusal_text ?? COPY.search.noTables}</Card>}
       <div className={wide ? "grid gap-3 md:grid-cols-2" : "grid gap-3"}>

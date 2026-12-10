@@ -228,6 +228,7 @@ export const REFUSALS: Record<string, { title: string; tone: Tone }> = {
   causal: { title: R.causal, tone: "red" },
   missing_value: { title: R.missing_value, tone: "gray" },
   out_of_scope: { title: R.out_of_scope, tone: "gray" },
+  server_off: { title: COPY.serverOff.title, tone: "gray" }, // demo branch (lib/chat/demo.ts)
 };
 export const UNKNOWN_REFUSAL = { title: COPY.refused.unknown, tone: "gray" as Tone };
 
