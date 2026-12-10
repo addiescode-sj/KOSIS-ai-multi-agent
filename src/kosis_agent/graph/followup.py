@@ -123,6 +123,8 @@ def answer_place(facts: list[dict], key_fact_id: str | None, cited: list[str] | 
 
     key = next((f for f in facts if f.get("id") == key_fact_id), None)
     pool = [f for f in facts if f.get("id") in set(cited)] if cited else facts
+    # T3-132: 핵심 값이 계산 값(차이·배수, dims 없음)이면 인용한 값들의 시도를 본다
+    key = key if key is not None and key.get("dims") else None
     found = places(key) if key is not None else set().union(*(places(f) for f in pool)) if pool else set()
     return next(iter(found)) if len(found) == 1 else None
 

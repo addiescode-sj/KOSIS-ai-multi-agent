@@ -53,6 +53,18 @@ def test_one_number_needs_no_judge_and_a_bad_pick_falls_back_to_the_first():
         assert key_fact("75세 이상의 비율은?", SHARE, judge=bad)["fact_id"] is None
 
 
+def test_a_comparison_offers_each_side_by_name_and_zero_means_none():
+    """T3-132: "각각 A건, B건"의 B도 이름이 보인다. 0(고를 수 없음)이면 None."""
+    pair = answer({"id": "f1", "value": 42471.0, "unit": "건", "dims": {"시도별": "서울특별시"}},
+                  {"id": "f2", "value": 62629.0, "unit": "건", "dims": {"시도별": "경기도"}},
+                  {"id": "f3", "value": 20158.0, "unit": "건", "derivation": "f2 - f1"},
+                  texts=["두 지역의 혼인 건수는 각각 ", ", ", "으로, 그 차이는 "])
+    assert [c for _, c in key_fact_cards(pair)][1] == "경기도 62,629건"
+    got = key_fact("비교해줘", pair, judge=FakeJudge(KeyFactStep(kind="비교", thought="차이", fact=3)))
+    assert got == {"fact_id": "f3", "by": "llm", "thought": "비교: 차이"}
+    assert key_fact("비교해줘", pair, judge=FakeJudge(KeyFactStep(kind="나열", fact=0)))["fact_id"] is None
+
+
 def test_a_symbol_cell_is_not_offered():
     blank = answer({"id": "f1", "value": None, "unit": "명", "raw": "-"}, {"id": "f2", "value": 3.0, "unit": "명"},
                    texts=["서울 ", ", 부산 "])

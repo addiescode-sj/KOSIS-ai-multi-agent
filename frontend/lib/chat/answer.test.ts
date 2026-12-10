@@ -55,6 +55,19 @@ test("the headline is the fact the backend picked when the answer cites it, else
   expect(headline(parse({ ...two, key_fact_id: "not-cited" }))).toMatchObject({ raw: 100 });
 });
 
+test("a gap between two places shows no sign; a change over time keeps it (T3-132)", () => {
+  const at = (period: string) => {
+    const r = structuredClone(ANSWERED);
+    const f = r.stat_answer.result.facts[0];
+    r.stat_answer.result.facts = [{ ...f, id: "f1" }, { ...f, id: "f2", value: 120, period },
+      { ...f, id: "f3", value: -20, period: null as never, derivation: "f1 - f2" as never, round: 0 as never }];
+    r.stat_answer.parts.push({ kind: "fact", fact_id: "f3" });
+    return headline(parse({ ...r, key_fact_id: "f3" }));
+  };
+  expect(at("2024")).toMatchObject({ value: "20", raw: 20 });
+  expect(at("2023")).toMatchObject({ value: "-20", raw: -20 });
+});
+
 test("display keeps a derived fact's rounding and a source cell's digits", () => {
   expect(formatValue({ value: 230028, round: null })).toBe("230,028");
   expect(formatValue({ value: 0.72, round: null })).toBe("0.72");
