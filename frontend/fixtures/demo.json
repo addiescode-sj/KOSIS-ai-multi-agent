@@ -33,7 +33,7 @@
     "review": null,
     "search_question": null,
     "key_fact_id": null,
-    "request_id": "545366719678c7cac7a444d5cd794d37"
+    "request_id": "521dbcc4f4bbd84d4a9564f4c94755c8"
   },
   "최근 5년 출생아 수 추이": {
     "question": "최근 5년 출생아 수 추이",
@@ -561,6 +561,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f7",
+        "by": "llm",
+        "thought": "추이: 최근 5년 출생아 수의 변화 추이"
       }
     ],
     "review": {
@@ -571,8 +577,8 @@
       "chart": true
     },
     "search_question": "최근 5년 서울 출생아 수",
-    "key_fact_id": null,
-    "request_id": "b73cbf21fd0901c8da3c01c206f86526"
+    "key_fact_id": "f7",
+    "request_id": "682f1c2c3ea6429147381de2f4044644"
   },
   "2024년 출생아 수와 사망자 수 알려줘": {
     "question": "2024년 출생아 수와 사망자 수 알려줘",
@@ -908,6 +914,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f1",
+        "by": "llm",
+        "thought": "단일: 2024년 출생아 수와 사망자 수 각각의 단일 값"
       }
     ],
     "review": {
@@ -918,8 +930,8 @@
       "chart": true
     },
     "search_question": "2024년 출생아 수 사망자 수",
-    "key_fact_id": null,
-    "request_id": "cba22131f7ed15e365b4902e76386ad3"
+    "key_fact_id": "f1",
+    "request_id": "f2408c1b7b05069114a8b2fdecbcd9d6"
   },
   "부산과 서울 비교해줄 수 있어?": {
     "question": "부산과 서울 비교해줄 수 있어?",
@@ -1516,6 +1528,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f5",
+        "by": "llm",
+        "thought": "비교: 두 지역을 견준 출생아 수와 사망자 수의 차이"
       }
     ],
     "review": {
@@ -1526,8 +1544,8 @@
       "chart": true
     },
     "search_question": "2024년 부산 서울 출생아 수 사망자 수",
-    "key_fact_id": null,
-    "request_id": "88acdb60ef2f5117a60d9af8dfffca02"
+    "key_fact_id": "f5",
+    "request_id": "b2ae4cbb173cf0464d61a1ba83a51830"
   },
   "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘": {
     "question": "좋아, 나 이제 다른거 알고싶어 서울의 혼인 가구 수 알려줘",
@@ -1835,6 +1853,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f1",
+        "by": "rule",
+        "thought": "숫자 하나"
       }
     ],
     "review": {
@@ -1845,8 +1869,8 @@
       "chart": true
     },
     "search_question": "서울 혼인 가구 수",
-    "key_fact_id": null,
-    "request_id": "d023e4fc48b54743f0e7a0c73b227b2f"
+    "key_fact_id": "f1",
+    "request_id": "78c50a0962b38d3f691ea639edc4b01b"
   },
   "2024년 서울과 경기의 혼인 건수를 비교해줘": {
     "question": "2024년 서울과 경기의 혼인 건수를 비교해줘",
@@ -2230,6 +2254,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f3",
+        "by": "llm",
+        "thought": "비교: 서울과 경기를 견주며 차이를 묻는다"
       }
     ],
     "review": {
@@ -2240,8 +2270,8 @@
       "chart": true
     },
     "search_question": "2024년 서울 경기 혼인 건수",
-    "key_fact_id": null,
-    "request_id": "13616926b4c5dc8a8d820c066796a87b"
+    "key_fact_id": "f3",
+    "request_id": "d7465c95bda0aa5ad3c907917e19e8b9"
   },
   "그러면 둘을 합치면 전국의 몇 퍼센트 정도야?": {
     "question": "그러면 둘을 합치면 전국의 몇 퍼센트 정도야?",
@@ -2634,6 +2664,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f4",
+        "by": "llm",
+        "thought": "비중: 전체의 몇 %를 묻는다"
       }
     ],
     "review": {
@@ -2644,8 +2680,8 @@
       "chart": true
     },
     "search_question": "2024년 서울 경기 전국 혼인 건수",
-    "key_fact_id": null,
-    "request_id": "ddd4bb9b8a2d0b222e041b139a335039"
+    "key_fact_id": "f4",
+    "request_id": "26eddc46670131fcb0724a6df9cf714b"
   },
   "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?": {
     "question": "2024년 경기도 외국인주민 합계는 몇 명이야? 그리고 2024년 서울 중구의 중국(한국계) 외국국적동포는 몇 명이야? 둘의 차이는?",
@@ -3088,6 +3124,12 @@
         "action": "pass",
         "by": "code",
         "thought": ""
+      },
+      {
+        "step": "key_fact",
+        "action": "f3",
+        "by": "llm",
+        "thought": "비교: 두 지역을 견줌 → 차이"
       }
     ],
     "review": {
@@ -3098,8 +3140,8 @@
       "chart": true
     },
     "search_question": "2024년 경기도 외국인주민 합계 2024년 서울 중구 중국(한국계) 외국국적동포",
-    "key_fact_id": null,
-    "request_id": "3387bbd2d378e73cb836203df72a3a0f"
+    "key_fact_id": "f3",
+    "request_id": "f9b9406a2644ffd2b8035bcb3b7609ce"
   },
   "뉴욕시에 거주하는 한국 국민 수는 몇 명이야?": {
     "question": "뉴욕시에 거주하는 한국 국민 수는 몇 명이야?",
@@ -3135,6 +3177,6 @@
     "review": null,
     "search_question": null,
     "key_fact_id": null,
-    "request_id": "5f8c60dc3576e6b48fd9011d76cefe4d"
+    "request_id": "ecaaf208da040e1edbe9b315c7bd5155"
   }
 }
